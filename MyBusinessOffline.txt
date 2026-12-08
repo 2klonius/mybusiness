@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Мои дела" />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
+  <title>Мои дела</title>
+  <script>
+    (function() {
+      var s = document.createElement("script");
+      s.src = ["https:/", "cdn.jsdelivr.net", "npm", "xlsx@0.18.5", "dist", "xlsx.full.min.js"].join("/");
+      document.head.appendChild(s);
+
+      var c = document.createElement("canvas");
+      c.width = 180; c.height = 180;
+      var ctx = c.getContext("2d");
+      var bg = ctx.createLinearGradient(0, 0, 180, 180);
+      bg.addColorStop(0, "#2d241b"); bg.addColorStop(1, "#120f0c");
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 180, 180);
+      ctx.strokeStyle = "rgba(224,173,99,0.55)"; ctx.lineWidth = 4; ctx.strokeRect(10, 10, 160, 160);
+      ctx.strokeStyle = "#e0ad63"; ctx.lineWidth = 16; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(52, 94); ctx.lineTo(78, 120); ctx.lineTo(130, 64); ctx.stroke();
+      var url = c.toDataURL("image/png");
+      var l1 = document.createElement("link"); l1.rel = "icon"; l1.href = url; document.head.appendChild(l1);
+      var l2 = document.createElement("link"); l2.rel = "apple-touch-icon"; l2.href = url; document.head.appendChild(l2);
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #eef1f6; --bg-grad: radial-gradient(circle at 15% 10%, #ffffff 0%, #e4e9f2 100%);
+      --card-bg: linear-gradient(145deg, rgba(255,255,255,0.92), rgba(226,232,240,0.78));
+      --card-brd: rgba(148,163,184,0.55);
+      --card-hi: inset 0 1px 1px rgba(255,255,255,0.95), inset 0 0 24px rgba(203,213,225,0.35);
+      --card-sh: 0 10px 28px rgba(71,85,105,0.10);
+      --text: #181c24; --muted: #5f697a; --acc: #3b6ea5; --acc-s: rgba(59,110,165,0.14);
+      --dock-bg: linear-gradient(180deg, rgba(255,255,255,0.74), rgba(241,245,249,0.60));
+      --dock-brd: rgba(255,255,255,0.85);
+      --ind-bg: linear-gradient(145deg, rgba(255,255,255,0.95), rgba(226,232,240,0.75));
+      --ind-brd: rgba(148,163,184,0.45);
+      --modal: #f8fafc; --inp: #e9eef5;
+      --p-red-b: rgba(220,38,38,0.11); --p-red-t: #b91c1c;
+      --p-amb-b: rgba(180,110,20,0.13); --p-amb-t: #92540c;
+      --p-grn-b: rgba(21,128,61,0.12); --p-grn-t: #166534;
+      --p-blu-b: rgba(37,99,235,0.12); --p-blu-t: #1e40af;
+      --p-gry-b: rgba(100,116,139,0.14); --p-gry-t: #334155;
+    }
+    [data-theme="dark"] {
+      --bg: #12100e; --bg-grad: radial-gradient(circle at 20% 0%, #261f18 0%, #110f0d 70%);
+      --card-bg: linear-gradient(145deg, rgba(58,47,35,0.84), rgba(33,29,25,0.94));
+      --card-brd: rgba(214,168,102,0.44);
+      --card-hi: inset 0 1px 1px rgba(255,224,175,0.28), inset 0 0 28px rgba(196,145,75,0.15);
+      --card-sh: 0 12px 30px rgba(0,0,0,0.45), 0 0 16px rgba(196,145,75,0.08);
+      --text: #f6efe6; --muted: #b3a492; --acc: #e0ad63; --acc-s: rgba(224,173,99,0.18);
+      --dock-bg: linear-gradient(180deg, rgba(44,38,32,0.70), rgba(24,21,18,0.75));
+      --dock-brd: rgba(224,173,99,0.30);
+      --ind-bg: linear-gradient(145deg, rgba(224,173,99,0.30), rgba(145,105,52,0.22));
+      --ind-brd: rgba(235,189,118,0.50);
+      --modal: #1e1a16; --inp: #2b251f;
+      --p-red-b: rgba(239,68,68,0.18); --p-red-t: #fca5a5;
+      --p-amb-b: rgba(224,173,99,0.20); --p-amb-t: #f3c882;
+      --p-grn-b: rgba(52,211,153,0.16); --p-grn-t: #6ee7b7;
+      --p-blu-b: rgba(96,165,250,0.18); --p-blu-t: #93c5fd;
+      --p-gry-b: rgba(168,162,158,0.18); --p-gry-t: #d6d3d1;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); background-image: var(--bg-grad); background-attachment: fixed; color: var(--text);
+      min-height: 100vh; padding: env(safe-area-inset-top, 16px) 0 calc(110px + env(safe-area-inset-bottom, 16px));
+      overflow-x: hidden;
+    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 16px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; flex-wrap: wrap; }
+    .header-left { display: flex; align-items: baseline; gap: 10px; }
+    h1 { font-size: 26px; font-weight: 800; }
+    .badge { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 99px; background: var(--acc-s); color: var(--acc); border: 1px solid var(--card-brd); }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+    .search-box { margin-bottom: 14px; }
+    .search-input {
+      width: 100%; padding: 11px 14px; border-radius: 15px; border: 1px solid var(--card-brd);
+      background: var(--card-bg); box-shadow: var(--card-hi), var(--card-sh); color: var(--text); font-size: 15px; outline: none;
+    }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 680px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1040px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+    .card {
+      background: var(--card-bg); border: 1px solid var(--card-brd); box-shadow: var(--card-hi), var(--card-sh);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 22px; padding: 16px 18px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px; cursor: pointer; transition: transform 0.16s;
+    }
+    .card:active { transform: scale(0.985); }
+    .card.done { opacity: 0.6; }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .card-title { font-size: 16px; font-weight: 600; line-height: 1.38; word-break: break-word; }
+    .card.done .card-title { text-decoration: line-through; color: var(--muted); }
+    .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 6px; }
+    .p-high { background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,0.65); }
+    .p-mid { background: #e0ad63; } .p-low { background: #10b981; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 10px; }
+    .c-red { background: var(--p-red-b); color: var(--p-red-t); }
+    .c-amb { background: var(--p-amb-b); color: var(--p-amb-t); }
+    .c-grn { background: var(--p-grn-b); color: var(--p-grn-t); }
+    .c-blu { background: var(--p-blu-b); color: var(--p-blu-t); }
+    .c-gry { background: var(--p-gry-b); color: var(--p-gry-t); }
+    .note-txt { font-size: 14.5px; line-height: 1.48; white-space: pre-wrap; word-break: break-word; }
+    .fab {
+      position: fixed; right: 20px; bottom: calc(96px + env(safe-area-inset-bottom, 12px)); width: 54px; height: 54px;
+      border-radius: 50%; background: var(--card-bg); border: 1px solid var(--card-brd); box-shadow: var(--card-hi), var(--card-sh);
+      color: var(--acc); font-size: 28px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 40;
+    }
+    .dock-wrap { position: fixed; bottom: calc(12px + env(safe-area-inset-bottom, 8px)); left: 0; right: 0; display: flex; justify-content: center; padding: 0 12px; z-index: 50; }
+    .dock {
+      position: relative; width: 100%; max-width: 520px; background: var(--dock-bg);
+      backdrop-filter: blur(28px) saturate(210%); -webkit-backdrop-filter: blur(28px) saturate(210%);
+      border: 1px solid var(--dock-brd); border-radius: 32px; padding: 6px;
+      display: grid; grid-template-columns: repeat(4, 1fr); box-shadow: 0 16px 38px rgba(0,0,0,0.35);
+    }
+    .dock-ind {
+      position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px) / 4); border-radius: 26px;
+      background: var(--ind-bg); border: 1px solid var(--ind-brd);
+      transition: transform 0.36s cubic-bezier(0.32, 1.18, 0.45, 1); pointer-events: none; z-index: 1;
+    }
+    .dock-btn {
+      position: relative; z-index: 2; background: transparent; border: none; border-radius: 26px; padding: 8px 4px;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); cursor: pointer;
+    }
+    .dock-btn svg { width: 21px; height: 21px; stroke-width: 2; }
+    .dock-btn span { font-size: 11px; font-weight: 600; }
+    .dock-btn.active { color: var(--acc); }
+    .btn {
+      padding: 12px 15px; border-radius: 15px; border: 1px solid transparent; font-size: 14.5px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-sm { padding: 8px 12px; font-size: 13px; border-radius: 13px; }
+    .btn-pri { background: var(--acc); color: #111; }
+    [data-theme="light"] .btn-pri { color: #fff; }
+    .btn-suc { background: #10b981; color: #fff; }
+    .btn-sec { background: var(--card-bg); border-color: var(--card-brd); color: var(--text); }
+    .btn-del { background: var(--p-red-b); color: var(--p-red-t); }
+    .thm-sw { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: var(--inp); padding: 5px; border-radius: 16px; }
+    .thm-opt { padding: 10px; border-radius: 12px; border: none; background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
+    .thm-opt.active { background: var(--card-bg); color: var(--text); }
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); z-index: 100;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .backdrop.open { display: flex; }
+    @media (min-width: 680px) { .backdrop { align-items: center; padding: 20px; } }
+    .sheet {
+      background: var(--modal); border: 1px solid var(--card-brd); box-shadow: var(--card-hi);
+      width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto; overflow-x: hidden; border-radius: 28px 28px 0 0;
+      padding: 20px 18px calc(24px + env(safe-area-inset-bottom, 16px)); display: flex; flex-direction: column; gap: 12px;
+    }
+    @media (min-width: 680px) { .sheet { border-radius: 28px; padding: 24px; } }
+    .m-head { display: flex; justify-content: space-between; align-items: center; }
+    .close-btn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--card-brd); background: var(--inp); color: var(--text); cursor: pointer; flex-shrink: 0; }
+    .fg { display: flex; flex-direction: column; gap: 5px; min-width: 0; width: 100%; }
+    .fg label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .fc {
+      width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+      padding: 11px 12px; border-radius: 14px; border: 1px solid var(--card-brd);
+      background: var(--inp); color: var(--text); font-size: 15px; font-family: inherit; outline: none;
+    }
+    input[type="date"].fc, input[type="datetime-local"].fc { -webkit-appearance: none; appearance: none; display: block; }
+    textarea.fc { min-height: 88px; resize: vertical; }
+    .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%; }
+    .rule-box { background: var(--inp); border: 1px solid var(--card-brd); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .rule-top { display: flex; gap: 6px; align-items: center; }
+    .m-foot { display: flex; gap: 10px; margin-top: 4px; }
+    .m-foot .btn { flex: 1; }
+    .toast {
+      position: fixed; top: calc(16px + env(safe-area-inset-top, 12px)); left: 50%; transform: translateX(-50%) translateY(-100px);
+      background: var(--modal); border: 1px solid var(--card-brd); color: var(--text); padding: 10px 18px;
+      border-radius: 99px; font-size: 13.5px; font-weight: 600; z-index: 200; transition: transform 0.25s;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .empty { text-align: center; padding: 44px 20px; color: var(--muted); background: var(--card-bg); border-radius: 24px; border: 1px dashed var(--card-brd); line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast">Готово</div>
+  <input type="file" id="xlsIn" accept=".xlsx,.xls" style="display:none" onchange="handleExcelUpload(event)" />
+  <div class="container">
+    <div class="header">
+      <div class="header-left"><h1 id="pTitle">Все дела</h1><span class="badge" id="pCount">0</span></div>
+      <div class="toolbar" id="toolWrap">
+        <button class="btn btn-sec btn-sm" id="btnFilter" onclick="openFilterModal()">⚡ Фильтры</button>
+        <button class="btn btn-sec btn-sm" id="btnSort" onclick="openSortModal()">⇅ Сортировка</button>
+      </div>
+    </div>
+    <div class="search-box" id="searchWrap"><input type="text" class="search-input" id="sInput" placeholder="Быстрый поиск..." oninput="renderCurrentTab()" /></div>
+    <div id="cArea"></div>
+  </div>
+  <button class="fab" id="fabAdd" onclick="openCreateModal()">+</button>
+  <div class="dock-wrap">
+    <nav class="dock">
+      <div class="dock-ind" id="dockInd"></div>
+      <button class="dock-btn active" data-tab="All" onclick="switchTab('All',0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg><span>Все дела</span></button>
+      <button class="dock-btn" data-tab="Notes" onclick="switchTab('Notes',1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span>Блокнот</span></button>
+      <button class="dock-btn" data-tab="Vacations" onclick="switchTab('Vacations',2)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><span>Отпуск</span></button>
+      <button class="dock-btn" data-tab="Settings" onclick="switchTab('Settings',3)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Меню</span></button>
+    </nav>
+  </div>
+  <div class="backdrop" id="mBack" onclick="if(event.target.id==='mBack')closeModal()"><div class="sheet" id="mSheet"></div></div>
+
+  <script>
+    var ENUMS = {
+      ПриоритетыДела: ["Высокий", "Средний", "Низкий"],
+      СтатусыДела: ["Не начато", "В работе", "Выполнено", "Отменено"],
+      СтатусыОтпуска: ["Черновик", "На согласовании", "Утвержден", "Отменен"]
+    };
+    var FIELDS_MAP = {
+      All: ["ДатаВыполнения", "Исполнитель", "Категория", "ТекстДела", "Приоритет", "СтатусДела"],
+      Notes: ["Период", "ТекстЗаписи"],
+      Vacations: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"]
+    };
+    var OPS = [
+      { id: "eq", name: "равно" },
+      { id: "neq", name: "не равно" },
+      { id: "in", name: "в списке (через ,)" },
+      { id: "nin", name: "не в списке (через ,)" },
+      { id: "inc", name: "содержит" },
+      { id: "ninc", name: "не содержит" }
+    ];
+    var TITLES = { All: "Все дела", Notes: "Блокнот", Vacations: "Отпуска", Settings: "Меню и файлы" };
+    var EMPTY = { All: [], Notes: [], Vacations: [] };
+    var appData = loadSt() || JSON.parse(JSON.stringify(EMPTY));
+    var currentTab = "All", lastFileName = localStorage.getItem("md_fn") || "МоиДела.xlsx";
+
+    var sortRules = {
+      All: [
+        { field: "ДатаВыполнения", dir: "asc" },
+        { field: "Исполнитель", dir: "asc" },
+        { field: "Категория", dir: "asc" },
+        { field: "ТекстДела", dir: "asc" }
+      ],
+      Notes: [{ field: "Период", dir: "desc" }],
+      Vacations: [{ field: "ДатаНачала", dir: "asc" }, { field: "Сотрудник", dir: "asc" }]
+    };
+
+    var filterState = {
+      All: { mode: "AND", rules: [{ field: "СтатусДела", op: "nin", val: "Выполнено, Отменено" }] },
+      Notes: { mode: "AND", rules: [] },
+      Vacations: { mode: "AND", rules: [] }
+    };
+
+    setTheme(localStorage.getItem("md_thm") || "dark", false);
+
+    function setTheme(t, n) {
+      document.documentElement.setAttribute("data-theme", t);
+      localStorage.setItem("md_thm", t);
+      if (currentTab === "Settings") renderCurrentTab();
+      if (n !== false) showToast(t === "dark" ? "Тёмная золотая тема" : "Светлая серебристая тема");
+    }
+    function saveSt() { localStorage.setItem("md_data", JSON.stringify(appData)); localStorage.setItem("md_upd", new Date().toLocaleString("ru-RU")); }
+    function loadSt() { try { var r = localStorage.getItem("md_data"); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
+    function showToast(m) { var t = document.getElementById("toast"); t.textContent = m; t.classList.add("show"); setTimeout(function() { t.classList.remove("show"); }, 2200); }
+    function esc(s) { var d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
+    function pad2(n) { return String(n).padStart(2, "0"); }
+    function genUUID() {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c) {
+        var r = Math.random() * 16 | 0, v = c === "x" ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      });
+    }
+
+    function getDicts() {
+      var cats = new Set(), emps = new Set();
+      (appData.All || []).forEach(function(r) {
+        if (r.Категория && String(r.Категория).trim()) cats.add(String(r.Категория).trim());
+        if (r.Исполнитель && String(r.Исполнитель).trim()) emps.add(String(r.Исполнитель).trim());
+      });
+      (appData.Vacations || []).forEach(function(r) { if (r.Сотрудник && String(r.Сотрудник).trim()) emps.add(String(r.Сотрудник).trim()); });
+      return { categories: Array.from(cats).sort(), employees: Array.from(emps).sort() };
+    }
+
+    function parseRuDate(str) {
+      if (!str) return null;
+      if (str instanceof Date) return str;
+      var m = String(str).trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+      if (m) return new Date(+m[3], +m[2] - 1, +m[1], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0, m[6] ? +m[6] : 0);
+      var d = new Date(str); return isNaN(d.getTime()) ? null : d;
+    }
+    function toInDT(s) { var d = parseRuDate(s) || new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + "T" + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
+    function fromInDT(v) { if (!v) return ""; var d = new Date(v); return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear() + " " + d.getHours() + ":" + pad2(d.getMinutes()) + ":00"; }
+    function toInD(s) { var d = parseRuDate(s) || new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+    function fromInD(v) { if (!v) return ""; var p = v.split("-"); return p[2] + "." + p[1] + "." + p[0] + " 0:00:00"; }
+
+    function fmtDate(str, wt) {
+      var d = parseRuDate(str); if (!d) return str || "Без даты";
+      var now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), t1 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      var diff = Math.round((t1 - t0) / 86400000);
+      var lbl = diff === 0 ? "Сегодня" : diff === 1 ? "Завтра" : diff === -1 ? "Вчера" : (pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear());
+      if (wt && (d.getHours() > 0 || d.getMinutes() > 0)) lbl += " в " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+      return lbl;
+    }
+
+    function matchRule(item, r) {
+      var raw = String(item[r.field] == null ? "" : item[r.field]).trim().toLowerCase();
+      var val = String(r.val || "").trim().toLowerCase();
+      if (r.op === "eq") return raw === val;
+      if (r.op === "neq") return raw !== val;
+      if (r.op === "inc") return raw.indexOf(val) !== -1;
+      if (r.op === "ninc") return raw.indexOf(val) === -1;
+      var arr = val.split(",").map(function(x) { return x.trim(); }).filter(Boolean);
+      if (r.op === "in") return arr.indexOf(raw) !== -1;
+      if (r.op === "nin") return arr.indexOf(raw) === -1;
+      return true;
+    }
+
+    function applyFilterAndSort(list, tab) {
+      var fs = filterState[tab];
+      if (fs && fs.rules.length) {
+        list = list.filter(function(it) {
+          return fs.mode === "AND"
+            ? fs.rules.every(function(r) { return matchRule(it, r); })
+            : fs.rules.some(function(r) { return matchRule(it, r); });
+        });
+      }
+      var sr = sortRules[tab] || [];
+      var dateFields = ["ДатаВыполнения", "Период", "ДатаНачала", "ДатаОкончания"];
+      list.sort(function(a, b) {
+        for (var i = 0; i < sr.length; i++) {
+          var f = sr[i].field, mult = sr[i].dir === "desc" ? -1 : 1, cmp = 0;
+          if (dateFields.indexOf(f) !== -1) {
+            var da = parseRuDate(a[f]) || new Date(0), db = parseRuDate(b[f]) || new Date(0);
+            cmp = da - db;
+          } else if (f === "КоличествоДней") {
+            cmp = (Number(a[f]) || 0) - (Number(b[f]) || 0);
+          } else {
+            cmp = String(a[f] || "").localeCompare(String(b[f] || ""), "ru");
+          }
+          if (cmp !== 0) return cmp * mult;
+        }
+        return 0;
+      });
+      return list;
+    }
+
+    function switchTab(tab, idx) {
+      currentTab = tab;
+      document.querySelectorAll(".dock-btn").forEach(function(b) { b.classList.toggle("active", b.dataset.tab === tab); });
+      var ind = document.getElementById("dockInd");
+      if (ind && typeof idx === "number") ind.style.transform = "translateX(" + (idx * 100) + "%)";
+      document.getElementById("pTitle").textContent = TITLES[tab];
+      document.getElementById("sInput").value = "";
+      var isS = tab === "Settings";
+      document.getElementById("searchWrap").style.display = isS ? "none" : "block";
+      document.getElementById("toolWrap").style.display = isS ? "none" : "flex";
+      document.getElementById("fabAdd").style.display = isS ? "none" : "flex";
+      renderCurrentTab();
+    }
+
+    function renderCurrentTab() {
+      var area = document.getElementById("cArea"), badge = document.getElementById("pCount");
+      if (currentTab === "Settings") { badge.textContent = "Excel"; renderSettings(area); return; }
+      var fc = (filterState[currentTab] ? filterState[currentTab].rules.length : 0);
+      document.getElementById("btnFilter").textContent = fc ? ("⚡ Фильтры (" + fc + ")") : "⚡ Фильтры";
+      var q = document.getElementById("sInput").value.trim().toLowerCase();
+      var list = (appData[currentTab] || []).map(function(it, i) { return Object.assign({}, it, { _i: i }); });
+      if (q) list = list.filter(function(it) { return Object.values(it).some(function(v) { return String(v).toLowerCase().indexOf(q) !== -1; }); });
+      list = applyFilterAndSort(list, currentTab);
+      badge.textContent = list.length;
+      if (!list.length) { area.innerHTML = '<div class="empty">Записей не найдено.<br>Проверьте <b>Фильтры</b> или загрузите файл <b>.xlsx</b> в разделе <b>Меню</b>.</div>'; return; }
+      var h = '<div class="grid">';
+      if (currentTab === "All") h += list.map(cardTask).join("");
+      else if (currentTab === "Notes") h += list.map(cardNote).join("");
+      else if (currentTab === "Vacations") h += list.map(cardVac).join("");
+      area.innerHTML = h + '</div>';
+    }
+
+    function cardTask(it) {
+      var done = it.СтатусДела === "Выполнено" || it.СтатусДела === "Отменено";
+      var pc = it.Приоритет === "Высокий" ? "p-high" : it.Приоритет === "Низкий" ? "p-low" : "p-mid";
+      var sc = it.СтатусДела === "Выполнено" ? "c-grn" : it.СтатусДела === "В работе" ? "c-blu" : it.СтатусДела === "Отменено" ? "c-red" : "c-gry";
+      var p = '<span class="pill c-red">' + fmtDate(it.ДатаВыполнения, true) + '</span>';
+      if (it.Категория) p += '<span class="pill c-amb">' + esc(it.Категория) + '</span>';
+      p += '<span class="pill ' + sc + '">' + esc(it.СтатусДела || "Не начато") + '</span>';
+      if (it.Исполнитель) p += '<span class="pill c-grn">' + esc(it.Исполнитель) + '</span>';
+      return '<div class="card ' + (done ? "done" : "") + '" onclick="openEdit(\'All\',' + it._i + ')"><div class="card-top"><div class="card-title">' + esc(it.ТекстДела || "Без названия") + '</div><span class="dot ' + pc + '"></span></div><div class="pills">' + p + '</div></div>';
+    }
+    function cardNote(it) {
+      return '<div class="card" onclick="openEdit(\'Notes\',' + it._i + ')"><div class="note-txt">' + esc(it.ТекстЗаписи || "") + '</div><div class="pills"><span class="pill c-grn">' + fmtDate(it.Период, true) + '</span></div></div>';
+    }
+    function cardVac(it) {
+      var sc = it.Статус === "Утвержден" ? "c-grn" : it.Статус === "На согласовании" ? "c-amb" : it.Статус === "Отменен" ? "c-red" : "c-gry";
+      var cm = it.Комментарий ? '<div style="font-size:13.5px;color:var(--muted)">' + esc(it.Комментарий) + '</div>' : '';
+      return '<div class="card" onclick="openEdit(\'Vacations\',' + it._i + ')"><div class="card-top"><div class="card-title">' + esc(it.Сотрудник || "Без сотрудника") + '</div><span class="pill ' + sc + '">' + esc(it.Статус || "Черновик") + '</span></div>' + cm + '<div class="pills"><span class="pill c-red">' + fmtDate(it.ДатаНачала) + '</span><span class="pill c-red">' + fmtDate(it.ДатаОкончания) + '</span><span class="pill c-blu">' + (it.КоличествоДней || 0) + ' дн.</span></div></div>';
+    }
+
+    function openFilterModal() {
+      var fs = filterState[currentTab], flds = FIELDS_MAP[currentTab], m = document.getElementById("mSheet");
+      var rows = fs.rules.map(function(r, idx) {
+        var fo = flds.map(function(f) { return '<option value="' + f + '"' + (f === r.field ? ' selected' : '') + '>' + f + '</option>'; }).join("");
+        var oo = OPS.map(function(o) { return '<option value="' + o.id + '"' + (o.id === r.op ? ' selected' : '') + '>' + o.name + '</option>'; }).join("");
+        return '<div class="rule-box">' +
+          '<div class="rule-top"><select class="fc" onchange="filterState[currentTab].rules[' + idx + '].field=this.value">' + fo + '</select>' +
+          '<button class="btn btn-del btn-sm" onclick="filterState[currentTab].rules.splice(' + idx + ',1);openFilterModal()">✕</button></div>' +
+          '<div class="row2"><select class="fc" onchange="filterState[currentTab].rules[' + idx + '].op=this.value">' + oo + '</select>' +
+          '<input type="text" class="fc" placeholder="Значение..." value="' + esc(r.val) + '" oninput="filterState[currentTab].rules[' + idx + '].val=this.value" /></div>' +
+        '</div>';
+      }).join("");
+      m.innerHTML =
+        '<div class="m-head"><h2>Фильтры списка</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
+        '<div class="thm-sw"><button class="thm-opt ' + (fs.mode === "AND" ? "active" : "") + '" onclick="filterState[currentTab].mode=\'AND\';openFilterModal()">Группа «И» (все)</button>' +
+        '<button class="thm-opt ' + (fs.mode === "OR" ? "active" : "") + '" onclick="filterState[currentTab].mode=\'OR\';openFilterModal()">Группа «ИЛИ» (любое)</button></div>' +
+        (rows || '<div style="text-align:center;color:var(--muted);padding:12px">Условия не заданы</div>') +
+        '<button class="btn btn-sec" onclick="filterState[currentTab].rules.push({field:FIELDS_MAP[currentTab][0],op:\'eq\',val:\'\'});openFilterModal()">+ Добавить условие</button>' +
+        '<div class="m-foot"><button class="btn btn-del" onclick="filterState[currentTab].rules=[];closeModal();renderCurrentTab()">Сбросить</button>' +
+        '<button class="btn btn-pri" onclick="closeModal();renderCurrentTab()">Применить</button></div>';
+      document.getElementById("mBack").classList.add("open");
+    }
+
+    function openSortModal() {
+      var sr = sortRules[currentTab], flds = FIELDS_MAP[currentTab], m = document.getElementById("mSheet");
+      var rows = sr.map(function(r, idx) {
+        var fo = flds.map(function(f) { return '<option value="' + f + '"' + (f === r.field ? ' selected' : '') + '>' + f + '</option>'; }).join("");
+        return '<div class="rule-top">' +
+          '<span class="badge">' + (idx + 1) + '</span>' +
+          '<select class="fc" onchange="sortRules[currentTab][' + idx + '].field=this.value">' + fo + '</select>' +
+          '<select class="fc" style="max-width:110px" onchange="sortRules[currentTab][' + idx + '].dir=this.value">' +
+            '<option value="asc"' + (r.dir === "asc" ? ' selected' : '') + '>По возр. ↑</option>' +
+            '<option value="desc"' + (r.dir === "desc" ? ' selected' : '') + '>По убыв. ↓</option>' +
+          '</select>' +
+          '<button class="btn btn-del btn-sm" onclick="sortRules[currentTab].splice(' + idx + ',1);openSortModal()">✕</button>' +
+        '</div>';
+      }).join("");
+      m.innerHTML =
+        '<div class="m-head"><h2>Порядок сортировки</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
+        (rows || '<div style="text-align:center;color:var(--muted);padding:12px">Сортировка не задана</div>') +
+        '<button class="btn btn-sec" onclick="sortRules[currentTab].push({field:FIELDS_MAP[currentTab][0],dir:\'asc\'});openSortModal()">+ Добавить колонку</button>' +
+        '<div class="m-foot"><button class="btn btn-pri" onclick="closeModal();renderCurrentTab()">Применить</button></div>';
+      document.getElementById("mBack").classList.add("open");
+    }
+
+    function renderSettings(area) {
+      var isD = document.documentElement.getAttribute("data-theme") === "dark";
+      var upd = localStorage.getItem("md_upd") || "ещё не сохранялось";
+      var tot = ["All", "Notes", "Vacations"].reduce(function(s, k) { return s + (appData[k] ? appData[k].length : 0); }, 0);
+      area.innerHTML =
+        '<div class="grid">' +
+          '<div class="card" style="cursor:default"><h3>1. Загрузить Excel</h3><p style="font-size:13.5px;color:var(--muted)">Выберите файл <b>.xlsx</b> из папки Google Drive или iCloud.</p><button class="btn btn-pri" onclick="document.getElementById(\'xlsIn\').click()">📂 Открыть Excel-файл</button><div style="font-size:12.5px;color:var(--muted)">Файл: <b>' + esc(lastFileName) + '</b> (записей: ' + tot + ')</div></div>' +
+          '<div class="card" style="cursor:default"><h3>2. Выгрузить в Excel</h3><p style="font-size:13.5px;color:var(--muted)">Выгружает листы <b>All</b>, <b>Notes</b> и <b>Vacations</b> с идентификаторами для 1С.</p><button class="btn btn-suc" onclick="exportToExcel()">💾 Сохранить и выгрузить</button><div style="font-size:12.5px;color:var(--muted)">Кэш: ' + upd + '</div></div>' +
+          '<div class="card" style="cursor:default"><h3>Оформление</h3><div class="thm-sw"><button class="thm-opt ' + (!isD ? "active" : "") + '" onclick="setTheme(\'light\')">☀️ Серебристая</button><button class="thm-opt ' + (isD ? "active" : "") + '" onclick="setTheme(\'dark\')">🌙 Золотая</button></div></div>' +
+          '<div class="card" style="cursor:default"><h3>Сброс памяти</h3><button class="btn btn-del" onclick="clearAll()">🗑 Очистить кэш</button></div>' +
+        '</div>';
+    }
+
+    function opts(arr, sel) {
+      var l = arr.slice();
+      if (sel && l.indexOf(sel) === -1) l.unshift(sel);
+      if (!l.length) return '<option value="">— Пусто (загрузите Excel) —</option>';
+      return l.map(function(v) { return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join("");
+    }
+
+    function openEdit(sh, idx) {
+      var it = appData[sh][idx], d = getDicts(), m = document.getElementById("mSheet");
+      if (sh === "All") {
+        m.innerHTML =
+          '<div class="m-head"><h2>Редактирование дела</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
+          '<div class="fg"><label>Текст дела</label><textarea class="fc" id="f_t">' + esc(it.ТекстДела || "") + '</textarea></div>' +
+          '<div class="row2"><div class="fg"><label>Статус</label><select class="fc" id="f_s">' + opts(ENUMS.СтатусыДела, it.СтатусДела || "Не начато") + '</select></div>' +
+          '<div class="fg"><label>Приоритет</label><select class="fc" id="f_p">' + opts(ENUMS.ПриоритетыДела, it.Приоритет || "Средний") + '</select></div></div>' +
+          '<div class="fg"><label>Категория</label><select class="fc" id="f_c">' + opts(d.categories, it.Категория) + '</select></div>' +
+          '<div class="fg"><label>Исполнитель</label><select class="fc" id="f_e">' + opts(d.employees, it.Исполнитель) + '</select></div>' +
+          '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" /></div>' +
+          '<div class="m-foot"><button class="btn btn-sec" onclick="closeModal()">Отмена</button><button class="btn btn-pri" onclick="saveTask(' + idx + ')">Сохранить</button></div>';
+      } else if (sh === "Notes") {
+        m.innerHTML =
+          '<div class="m-head"><h2>Заметка</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
+          '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.Период) + '" /></div>' +
+          '<div class="fg"><label>Текст</label><textarea class="fc" style="min-height:140px" id="f_t">' + esc(it.ТекстЗаписи || "") + '</textarea></div>' +
+          '<div class="m-foot"><button class="btn btn-del" onclick="delRow(\'Notes\',' + idx + ')">Удалить</button><button class="btn btn-pri" onclick="saveNote(' + idx + ')">Сохранить</button></div>';
+      } else if (sh === "Vacations") {
+        m.innerHTML =
+          '<div class="m-head"><h2>Отпуск</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
+          '<div class="fg"><label>Сотрудник</label><select class="fc" id="f_e">' + opts(d.employees, it.Сотрудник) + '</select></div>' +
+          '<div class="row2"><div class="fg"><label>Статус</label><select class="fc" id="f_s">' + opts(ENUMS.СтатусыОтпуска, it.Статус || "Черновик") + '</select></div>' +
+          '<div class="fg"><label>Дней</label><input type="number" class="fc" id="f_n" value="' + (it.КоличествоДней || 1) + '" /></div></div>' +
+          '<div class="row2"><div class="fg"><label>Начало</label><input type="date" class="fc" id="f_d1" value="' + toInD(it.ДатаНачала) + '" onchange="calcDays()" /></div>' +
+          '<div class="fg"><label>Окончание</label><input type="date" class="fc" id="f_d2" value="' + toInD(it.ДатаОкончания) + '" onchange="calcDays()" /></div></div>' +
+          '<div class="fg"><label>Комментарий</label><textarea class="fc" id="f_c">' + esc(it.Комментарий || "") + '</textarea></div>' +
+          '<div class="m-foot"><button class="btn btn-sec" onclick="closeModal()">Отмена</button><button class="btn btn-pri" onclick="saveVac(' + idx + ')">Сохранить</button></div>';
+      }
+      document.getElementById("mBack").classList.add("open");
+    }
+
+    function openCreateModal() {
+      var d = getDicts(), now = fromInDT(toInDT(new Date())), newId = genUUID();
+      if (currentTab === "All") appData.All.unshift({ ДатаВыполнения: now, Категория: d.categories[0] || "", Исполнитель: d.employees[0] || "", ТекстДела: "", Приоритет: "Средний", СтатусДела: "Не начато", Идентификатор: newId });
+      else if (currentTab === "Notes") appData.Notes.unshift({ Период: now, ТекстЗаписи: "", Идентификатор: newId });
+      else if (currentTab === "Vacations") { var t = toInD(new Date()); appData.Vacations.unshift({ ДатаНачала: fromInD(t), ДатаОкончания: fromInD(t), Сотрудник: d.employees[0] || "", КоличествоДней: 1, Статус: "Черновик", Комментарий: "", Идентификатор: newId }); }
+      openEdit(currentTab, 0);
+    }
+
+    function calcDays() {
+      var d1 = document.getElementById("f_d1").value, d2 = document.getElementById("f_d2").value;
+      if (d1 && d2) { var df = Math.round((new Date(d2) - new Date(d1)) / 86400000) + 1; if (df > 0) document.getElementById("f_n").value = df; }
+    }
+    function saveTask(i) {
+      var oldId = appData.All[i].Идентификатор || genUUID();
+      appData.All[i] = { ДатаВыполнения: fromInDT(document.getElementById("f_d").value), Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim(), Приоритет: document.getElementById("f_p").value, СтатусДела: document.getElementById("f_s").value, Идентификатор: oldId };
+      saveSt(); closeModal(); renderCurrentTab(); showToast("Дело сохранено");
+    }
+    function saveNote(i) {
+      var oldId = appData.Notes[i].Идентификатор || genUUID();
+      appData.Notes[i] = { Период: fromInDT(document.getElementById("f_d").value), ТекстЗаписи: document.getElementById("f_t").value.trim(), Идентификатор: oldId };
+      saveSt(); closeModal(); renderCurrentTab(); showToast("Заметка сохранена");
+    }
+    function saveVac(i) {
+      var oldId = appData.Vacations[i].Идентификатор || genUUID();
+      appData.Vacations[i] = { ДатаНачала: fromInD(document.getElementById("f_d1").value), ДатаОкончания: fromInD(document.getElementById("f_d2").value), Сотрудник: document.getElementById("f_e").value, КоличествоДней: Number(document.getElementById("f_n").value) || 0, Статус: document.getElementById("f_s").value, Комментарий: document.getElementById("f_c").value.trim(), Идентификатор: oldId };
+      saveSt(); closeModal(); renderCurrentTab(); showToast("Отпуск сохранён");
+    }
+    function delRow(sh, i) { appData[sh].splice(i, 1); saveSt(); closeModal(); renderCurrentTab(); showToast("Удалено"); }
+    function closeModal() { document.getElementById("mBack").classList.remove("open"); }
+
+    function handleExcelUpload(ev) {
+      var f = ev.target.files[0]; if (!f) return;
+      if (typeof XLSX === "undefined") { alert("Библиотека Excel не загрузилась. Проверьте интернет."); return; }
+      lastFileName = f.name; localStorage.setItem("md_fn", lastFileName);
+      var rd = new FileReader();
+      rd.onload = function(e) {
+        try {
+          var wb = XLSX.read(new Uint8Array(e.target.result), { type: "array", cellDates: false }), cnt = 0;
+          ["All", "Notes", "Vacations"].forEach(function(nm) {
+            if (wb.Sheets[nm]) {
+              appData[nm] = XLSX.utils.sheet_to_json(wb.Sheets[nm], { defval: "" });
+              cnt++;
+            }
+          });
+          saveSt(); showToast("Загружено листов: " + cnt); switchTab("All", 0);
+        } catch (err) { alert("Ошибка Excel: " + err.message); }
+      };
+      rd.readAsArrayBuffer(f); ev.target.value = "";
+    }
+
+    function exportToExcel() {
+      if (typeof XLSX === "undefined") { alert("Библиотека Excel не загружена."); return; }
+      try {
+        var wb = XLSX.utils.book_new();
+        var sch = {
+          All: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Идентификатор"],
+          Notes: ["Период", "ТекстЗаписи", "Идентификатор"],
+          Vacations: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий", "Идентификатор"]
+        };
+        Object.keys(sch).forEach(function(sn) {
+          var hd = sch[sn];
+          var rw = (appData[sn] || []).map(function(r) {
+            var o = {};
+            hd.forEach(function(h) { o[h] = r[h] !== undefined ? r[h] : ""; });
+            if (!o.Идентификатор) o.Идентификатор = genUUID();
+            return o;
+          });
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rw, { header: hd }), sn);
+        });
+        var out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+        var url = URL.createObjectURL(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        var a = document.createElement("a"); a.href = url; a.download = lastFileName || "МоиДела.xlsx";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+        showToast("Файл Excel сохранён!");
+      } catch (err) { alert("Ошибка сохранения: " + err.message); }
+    }
+
+    function clearAll() {
+      if (confirm("Удалить все загруженные записи?")) { appData = JSON.parse(JSON.stringify(EMPTY)); localStorage.removeItem("md_data"); localStorage.removeItem("md_upd"); renderCurrentTab(); showToast("Кэш очищен"); }
+    }
+
+    renderCurrentTab();
+  </script>
+</body>
+</html>
