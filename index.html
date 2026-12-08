@@ -2,12 +2,10 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Мои дела" />
-  <link rel="icon" type="image/png" href="icon.png" />
-  <link rel="apple-touch-icon" href="icon.png" />
   <title>Мои дела</title>
   <script>
     (function() {
@@ -16,21 +14,86 @@
       document.head.appendChild(s);
 
       var c = document.createElement("canvas");
-      c.width = 180; c.height = 180;
+      c.width = 512; c.height = 512;
       var ctx = c.getContext("2d");
-      var bg = ctx.createLinearGradient(0, 0, 180, 180);
-      bg.addColorStop(0, "#2d241b"); bg.addColorStop(1, "#120f0c");
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, 180, 180);
-      ctx.strokeStyle = "rgba(224,173,99,0.55)"; ctx.lineWidth = 4; ctx.strokeRect(10, 10, 160, 160);
-      ctx.strokeStyle = "#e0ad63"; ctx.lineWidth = 16; ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.beginPath(); ctx.moveTo(52, 94); ctx.lineTo(78, 120); ctx.lineTo(130, 64); ctx.stroke();
+
+      function rr(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      var bg = ctx.createLinearGradient(0, 0, 512, 512);
+      bg.addColorStop(0, "#2c2219");
+      bg.addColorStop(0.55, "#171310");
+      bg.addColorStop(1, "#0b0908");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 512);
+
+      var glow = ctx.createRadialGradient(256, 265, 16, 256, 256, 240);
+      glow.addColorStop(0, "rgba(240, 190, 110, 0.42)");
+      glow.addColorStop(0.55, "rgba(196, 145, 75, 0.14)");
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 512, 512);
+
+      ctx.save();
+      rr(44, 44, 424, 424, 96);
+      var plate = ctx.createLinearGradient(44, 44, 468, 468);
+      plate.addColorStop(0, "rgba(255, 232, 195, 0.16)");
+      plate.addColorStop(0.5, "rgba(255, 224, 175, 0.04)");
+      plate.addColorStop(1, "rgba(214, 168, 102, 0.14)");
+      ctx.fillStyle = plate;
+      ctx.fill();
+      var brd = ctx.createLinearGradient(44, 44, 468, 468);
+      brd.addColorStop(0, "rgba(255, 235, 198, 0.85)");
+      brd.addColorStop(0.5, "rgba(214, 168, 102, 0.30)");
+      brd.addColorStop(1, "rgba(255, 224, 175, 0.72)");
+      ctx.strokeStyle = brd;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      ctx.clip();
+      var sheen = ctx.createLinearGradient(0, 30, 0, 250);
+      sheen.addColorStop(0, "rgba(255, 246, 230, 0.24)");
+      sheen.addColorStop(1, "rgba(255, 246, 230, 0)");
+      ctx.fillStyle = sheen;
+      ctx.beginPath();
+      ctx.ellipse(256, 55, 290, 165, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      var gold = ctx.createLinearGradient(150, 160, 365, 360);
+      gold.addColorStop(0, "#fff5e0");
+      gold.addColorStop(0.45, "#e6b468");
+      gold.addColorStop(1, "#9c6723");
+
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 42;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.shadowColor = "rgba(224, 173, 99, 0.65)";
+      ctx.shadowBlur = 30;
+      ctx.shadowOffsetY = 12;
+
+      ctx.beginPath();
+      ctx.moveTo(162, 266);
+      ctx.lineTo(230, 334);
+      ctx.lineTo(356, 190);
+      ctx.stroke();
+
       var url = c.toDataURL("image/png");
-      var l1 = document.createElement("link"); l1.rel = "icon"; l1.href = url; document.head.appendChild(l1);
+      var l1 = document.createElement("link"); l1.rel = "icon"; l1.type = "image/png"; l1.href = url; document.head.appendChild(l1);
       var l2 = document.createElement("link"); l2.rel = "apple-touch-icon"; l2.href = url; document.head.appendChild(l2);
     })();
   </script>
   <style>
     :root {
+      color-scheme: light;
       --bg: #eef1f6; --bg-grad: radial-gradient(circle at 15% 10%, #ffffff 0%, #e4e9f2 100%);
       --card-bg: linear-gradient(145deg, rgba(255,255,255,0.92), rgba(226,232,240,0.78));
       --card-brd: rgba(148,163,184,0.55);
@@ -41,7 +104,8 @@
       --dock-brd: rgba(255,255,255,0.85);
       --ind-bg: linear-gradient(145deg, rgba(255,255,255,0.95), rgba(226,232,240,0.75));
       --ind-brd: rgba(148,163,184,0.45);
-      --modal: #f8fafc; --inp: #e9eef5;
+      --modal: #f8fafc; --inp: #e9eef5; --dd-bg: rgba(255,255,255,0.96);
+      --sb-thumb: rgba(100,116,139,0.35); --sb-hover: rgba(100,116,139,0.55);
       --p-red-b: rgba(220,38,38,0.11); --p-red-t: #b91c1c;
       --p-amb-b: rgba(180,110,20,0.13); --p-amb-t: #92540c;
       --p-grn-b: rgba(21,128,61,0.12); --p-grn-t: #166534;
@@ -49,6 +113,7 @@
       --p-gry-b: rgba(100,116,139,0.14); --p-gry-t: #334155;
     }
     [data-theme="dark"] {
+      color-scheme: dark;
       --bg: #12100e; --bg-grad: radial-gradient(circle at 20% 0%, #261f18 0%, #110f0d 70%);
       --card-bg: linear-gradient(145deg, rgba(58,47,35,0.84), rgba(33,29,25,0.94));
       --card-brd: rgba(214,168,102,0.44);
@@ -59,20 +124,31 @@
       --dock-brd: rgba(224,173,99,0.30);
       --ind-bg: linear-gradient(145deg, rgba(224,173,99,0.30), rgba(145,105,52,0.22));
       --ind-brd: rgba(235,189,118,0.50);
-      --modal: #1e1a16; --inp: #2b251f;
+      --modal: #1e1a16; --inp: #2b251f; --dd-bg: rgba(34,29,24,0.98);
+      --sb-thumb: rgba(224,173,99,0.32); --sb-hover: rgba(224,173,99,0.55);
       --p-red-b: rgba(239,68,68,0.18); --p-red-t: #fca5a5;
       --p-amb-b: rgba(224,173,99,0.20); --p-amb-t: #f3c882;
       --p-grn-b: rgba(52,211,153,0.16); --p-grn-t: #6ee7b7;
       --p-blu-b: rgba(96,165,250,0.18); --p-blu-t: #93c5fd;
       --p-gry-b: rgba(168,162,158,0.18); --p-gry-t: #d6d3d1;
     }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; }
+    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 99px; }
+    *::-webkit-scrollbar-thumb:hover { background: var(--sb-hover); }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       background: var(--bg); background-image: var(--bg-grad); background-attachment: fixed; color: var(--text);
       min-height: 100vh; padding: env(safe-area-inset-top, 16px) 0 calc(110px + env(safe-area-inset-bottom, 16px));
       overflow-x: hidden;
     }
+    body::before {
+      content: ""; position: fixed; top: -20%; left: -10%; width: 70vw; height: 70vw; border-radius: 50%;
+      background: radial-gradient(circle, var(--acc-s) 0%, transparent 70%);
+      pointer-events: none; z-index: -1; animation: ambientFloat 12s ease-in-out infinite alternate;
+    }
+    @keyframes ambientFloat { 0% { transform: translate(0, 0) scale(1); } 100% { transform: translate(18vw, 12vh) scale(1.15); } }
     .container { max-width: 1200px; margin: 0 auto; padding: 16px; }
     .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; flex-wrap: wrap; }
     .header-left { display: flex; align-items: baseline; gap: 10px; }
@@ -87,12 +163,27 @@
     .grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
     @media (min-width: 680px) { .grid { grid-template-columns: repeat(2, 1fr); } }
     @media (min-width: 1040px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+    @keyframes cardEnter { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
     .card {
+      position: relative; overflow: hidden;
       background: var(--card-bg); border: 1px solid var(--card-brd); box-shadow: var(--card-hi), var(--card-sh);
       backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 22px; padding: 16px 18px;
-      display: flex; flex-direction: column; justify-content: space-between; gap: 12px; cursor: pointer; transition: transform 0.16s;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px; cursor: pointer;
+      animation: cardEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;
     }
-    .card:active { transform: scale(0.985); }
+    .card:nth-child(1) { animation-delay: 0.02s; } .card:nth-child(2) { animation-delay: 0.05s; }
+    .card:nth-child(3) { animation-delay: 0.08s; } .card:nth-child(4) { animation-delay: 0.11s; }
+    .card:nth-child(5) { animation-delay: 0.14s; } .card:nth-child(n+6) { animation-delay: 0.17s; }
+    .card::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.14) 50%, transparent 70%);
+      transform: translateX(-120%); transition: transform 0.65s ease; pointer-events: none;
+    }
+    @media (hover: hover) {
+      .card:hover { transform: translateY(-3px); border-color: var(--acc); }
+      .card:hover::after { transform: translateX(120%); }
+    }
     .card.done { opacity: 0.6; }
     .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
     .card-title { font-size: 16px; font-weight: 600; line-height: 1.38; word-break: break-word; }
@@ -129,9 +220,13 @@
       position: relative; z-index: 2; background: transparent; border: none; border-radius: 26px; padding: 8px 4px;
       display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); cursor: pointer;
     }
-    .dock-btn svg { width: 21px; height: 21px; stroke-width: 2; }
+    .dock-btn svg { width: 21px; height: 21px; stroke-width: 2; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
     .dock-btn span { font-size: 11px; font-weight: 600; }
     .dock-btn.active { color: var(--acc); }
+    .dock-btn.active svg { transform: translateY(-2px) scale(1.12); }
+    .btn, .fab, .dock-btn { transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s, color 0.25s, box-shadow 0.25s; }
+    .btn:active, .fab:active, .dock-btn:active { transform: scale(0.92); }
+    @media (hover: hover) { .fab:hover { transform: scale(1.07) rotate(90deg); } }
     .btn {
       padding: 12px 15px; border-radius: 15px; border: 1px solid transparent; font-size: 14.5px; font-weight: 600;
       cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -145,39 +240,67 @@
     .thm-sw { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: var(--inp); padding: 5px; border-radius: 16px; }
     .thm-opt { padding: 10px; border-radius: 12px; border: none; background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
     .thm-opt.active { background: var(--card-bg); color: var(--text); }
+    @keyframes backdropFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes sheetSlide { from { transform: translateY(48px) scale(0.96); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
     .backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); z-index: 100;
       display: none; align-items: flex-end; justify-content: center;
     }
-    .backdrop.open { display: flex; }
+    .backdrop.open { display: flex; animation: backdropFade 0.24s ease forwards; }
     @media (min-width: 680px) { .backdrop { align-items: center; padding: 20px; } }
     .sheet {
       background: var(--modal); border: 1px solid var(--card-brd); box-shadow: var(--card-hi);
-      width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto; overflow-x: hidden; border-radius: 28px 28px 0 0;
+      width: 100%; max-width: 540px; max-height: 92vh; overflow-y: auto; overflow-x: hidden; border-radius: 28px 28px 0 0;
       padding: 20px 18px calc(24px + env(safe-area-inset-bottom, 16px)); display: flex; flex-direction: column; gap: 12px;
     }
-    @media (min-width: 680px) { .sheet { border-radius: 28px; padding: 24px; } }
+    .backdrop.open .sheet { animation: sheetSlide 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @media (min-width: 680px) { .sheet { border-radius: 28px; padding: 24px; overflow: visible; } }
     .m-head { display: flex; justify-content: space-between; align-items: center; }
-    .close-btn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--card-brd); background: var(--inp); color: var(--text); cursor: pointer; flex-shrink: 0; }
+    .close-btn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--card-brd); background: var(--inp); color: var(--text); cursor: pointer; flex-shrink: 0; transition: transform 0.25s ease; }
+    .close-btn:hover { transform: rotate(90deg); }
     .fg { display: flex; flex-direction: column; gap: 5px; min-width: 0; width: 100%; }
     .fg label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
-    .fc {
-      width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
-      padding: 11px 12px; border-radius: 14px; border: 1px solid var(--card-brd);
-      background: var(--inp); color: var(--text); font-size: 15px; font-family: inherit; outline: none;
-    }
+    .fc { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; padding: 11px 12px; border-radius: 14px; border: 1px solid var(--card-brd); background: var(--inp); color: var(--text); font-size: 15px; font-family: inherit; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
+    .fc:focus { border-color: var(--acc); }
     input[type="date"].fc, input[type="datetime-local"].fc { -webkit-appearance: none; appearance: none; display: block; }
-    textarea.fc { min-height: 88px; resize: vertical; }
+    textarea.fc { min-height: 84px; resize: vertical; }
+    .csel { position: relative; width: 100%; min-width: 0; }
+    .csel-btn {
+      width: 100%; padding: 11px 13px; border-radius: 14px; border: 1px solid var(--card-brd);
+      background: var(--inp); color: var(--text); font-size: 15px; font-family: inherit;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; text-align: left;
+      transition: border-color 0.22s, box-shadow 0.22s, background 0.22s;
+    }
+    .csel.open .csel-btn { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-s); }
+    .csel-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .csel-arr { flex-shrink: 0; width: 16px; height: 16px; color: var(--muted); transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s; }
+    .csel.open .csel-arr { transform: rotate(180deg); color: var(--acc); }
+    @keyframes ddPopDown { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes ddPopUp { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .csel-list {
+      position: absolute; top: calc(100% + 6px); bottom: auto; left: 0; right: 0; z-index: 80;
+      background: var(--dd-bg); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--card-brd); border-radius: 18px; padding: 6px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.48), var(--card-hi);
+      max-height: 215px; overflow-y: auto; display: none; flex-direction: column; gap: 3px;
+    }
+    .csel.open .csel-list { display: flex; animation: ddPopDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .csel.open.drop-up .csel-list { top: auto; bottom: calc(100% + 6px); animation: ddPopUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .csel-opt {
+      padding: 10px 12px; border-radius: 12px; font-size: 14.5px; color: var(--text); cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      transition: background 0.16s, color 0.16s, transform 0.15s;
+    }
+    .csel-opt:hover { background: var(--acc-s); }
+    .csel-opt:active { transform: scale(0.98); }
+    .csel-opt.sel { background: var(--acc-s); color: var(--acc); font-weight: 600; }
+    .csel-chk { font-size: 13px; font-weight: 800; color: var(--acc); }
     .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%; }
     .rule-box { background: var(--inp); border: 1px solid var(--card-brd); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
     .rule-top { display: flex; gap: 6px; align-items: center; }
     .m-foot { display: flex; gap: 10px; margin-top: 4px; }
     .m-foot .btn { flex: 1; }
-    .toast {
-      position: fixed; top: calc(16px + env(safe-area-inset-top, 12px)); left: 50%; transform: translateX(-50%) translateY(-100px);
-      background: var(--modal); border: 1px solid var(--card-brd); color: var(--text); padding: 10px 18px;
-      border-radius: 99px; font-size: 13.5px; font-weight: 600; z-index: 200; transition: transform 0.25s;
-    }
+    .toast { position: fixed; top: calc(16px + env(safe-area-inset-top, 12px)); left: 50%; transform: translateX(-50%) translateY(-100px); background: var(--modal); border: 1px solid var(--card-brd); color: var(--text); padding: 10px 18px; border-radius: 99px; font-size: 13.5px; font-weight: 600; z-index: 200; transition: transform 0.25s; }
     .toast.show { transform: translateX(-50%) translateY(0); }
     .empty { text-align: center; padding: 44px 20px; color: var(--muted); background: var(--card-bg); border-radius: 24px; border: 1px dashed var(--card-brd); line-height: 1.6; }
   </style>
@@ -220,12 +343,9 @@
       Vacations: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"]
     };
     var OPS = [
-      { id: "eq", name: "равно" },
-      { id: "neq", name: "не равно" },
-      { id: "in", name: "в списке (через ,)" },
-      { id: "nin", name: "не в списке (через ,)" },
-      { id: "inc", name: "содержит" },
-      { id: "ninc", name: "не содержит" }
+      { id: "eq", name: "равно" }, { id: "neq", name: "не равно" },
+      { id: "in", name: "в списке (через ,)" }, { id: "nin", name: "не в списке (через ,)" },
+      { id: "inc", name: "содержит" }, { id: "ninc", name: "не содержит" }
     ];
     var TITLES = { All: "Все дела", Notes: "Блокнот", Vacations: "Отпуска", Settings: "Меню и файлы" };
     var EMPTY = { All: [], Notes: [], Vacations: [] };
@@ -233,22 +353,62 @@
     var currentTab = "All", lastFileName = localStorage.getItem("md_fn") || "МоиДела.xlsx";
 
     var sortRules = {
-      All: [
-        { field: "ДатаВыполнения", dir: "asc" },
-        { field: "Исполнитель", dir: "asc" },
-        { field: "Категория", dir: "asc" },
-        { field: "ТекстДела", dir: "asc" }
-      ],
+      All: [{ field: "ДатаВыполнения", dir: "asc" }, { field: "Исполнитель", dir: "asc" }, { field: "Категория", dir: "asc" }, { field: "ТекстДела", dir: "asc" }],
       Notes: [{ field: "Период", dir: "desc" }],
       Vacations: [{ field: "ДатаНачала", dir: "asc" }, { field: "Сотрудник", dir: "asc" }]
     };
-
     var filterState = {
       All: { mode: "AND", rules: [{ field: "СтатусДела", op: "nin", val: "Выполнено, Отменено" }] },
       Notes: { mode: "AND", rules: [] },
       Vacations: { mode: "AND", rules: [] }
     };
 
+    document.addEventListener("click", function(e) {
+      if (!e.target.closest(".csel")) document.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); });
+    });
+
+    function buildSelect(id, items, selVal, onChg, st) {
+      var list = (items || []).map(function(x) { return typeof x === "object" ? x : { v: String(x), l: String(x) }; });
+      if (selVal && !list.some(function(x) { return x.v === selVal; })) list.unshift({ v: selVal, l: selVal });
+      if (!list.length) list = [{ v: "", l: "— Пусто (загрузите Excel) —" }];
+      var cur = list.find(function(x) { return x.v === selVal; }) || list[0];
+      var idAttr = id ? ' id="' + id + '"' : '';
+      var chAttr = onChg ? ' data-chg="' + esc(onChg) + '"' : '';
+      var stAttr = st ? ' style="' + st + '"' : '';
+      var optsHtml = list.map(function(o) {
+        var isS = o.v === cur.v;
+        return '<div class="csel-opt' + (isS ? ' sel' : '') + '" data-v="' + esc(o.v) + '" onclick="pickCSel(this,event)"><span>' + esc(o.l) + '</span>' + (isS ? '<span class="csel-chk">✓</span>' : '') + '</div>';
+      }).join("");
+      return '<div class="csel"' + stAttr + '><input type="hidden"' + idAttr + ' value="' + esc(cur.v) + '"' + chAttr + ' /><button type="button" class="csel-btn" onclick="toggleCSel(this,event)"><span class="csel-val">' + esc(cur.l) + '</span><svg class="csel-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button><div class="csel-list">' + optsHtml + '</div></div>';
+    }
+    function toggleCSel(btn, ev) {
+      ev.stopPropagation();
+      var box = btn.closest(".csel"), wasOpen = box.classList.contains("open");
+      document.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); });
+      if (!wasOpen) {
+        var rect = btn.getBoundingClientRect();
+        var spaceBelow = window.innerHeight - rect.bottom;
+        if (spaceBelow < 235 && rect.top > spaceBelow) box.classList.add("drop-up");
+        box.classList.add("open");
+        var listEl = box.querySelector(".csel-list"), selOpt = listEl.querySelector(".sel");
+        if (selOpt) listEl.scrollTop = selOpt.offsetTop - listEl.clientHeight / 2 + selOpt.clientHeight / 2;
+      }
+    }
+    function pickCSel(opt, ev) {
+      ev.stopPropagation();
+      var box = opt.closest(".csel"), inp = box.querySelector("input[type=hidden]"), val = opt.getAttribute("data-v");
+      inp.value = val;
+      box.querySelector(".csel-val").textContent = opt.querySelector("span").textContent;
+      box.querySelectorAll(".csel-opt").forEach(function(o) {
+        o.classList.remove("sel");
+        var chk = o.querySelector(".csel-chk"); if (chk) chk.remove();
+      });
+      opt.classList.add("sel");
+      opt.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>');
+      box.classList.remove("open", "drop-up");
+      var fn = inp.getAttribute("data-chg");
+      if (fn) (new Function("value", fn))(val);
+    }
     setTheme(localStorage.getItem("md_thm") || "dark", false);
 
     function setTheme(t, n) {
@@ -264,12 +424,8 @@
     function pad2(n) { return String(n).padStart(2, "0"); }
     function genUUID() {
       if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c) {
-        var r = Math.random() * 16 | 0, v = c === "x" ? r : (r & 0x3 | 0x8);
-        return v.toString(16);
-      });
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c) { var r = Math.random() * 16 | 0, v = c === "x" ? r : (r & 0x3 | 0x8); return v.toString(16); });
     }
-
     function getDicts() {
       var cats = new Set(), emps = new Set();
       (appData.All || []).forEach(function(r) {
@@ -279,7 +435,6 @@
       (appData.Vacations || []).forEach(function(r) { if (r.Сотрудник && String(r.Сотрудник).trim()) emps.add(String(r.Сотрудник).trim()); });
       return { categories: Array.from(cats).sort(), employees: Array.from(emps).sort() };
     }
-
     function parseRuDate(str) {
       if (!str) return null;
       if (str instanceof Date) return str;
@@ -291,7 +446,6 @@
     function fromInDT(v) { if (!v) return ""; var d = new Date(v); return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear() + " " + d.getHours() + ":" + pad2(d.getMinutes()) + ":00"; }
     function toInD(s) { var d = parseRuDate(s) || new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
     function fromInD(v) { if (!v) return ""; var p = v.split("-"); return p[2] + "." + p[1] + "." + p[0] + " 0:00:00"; }
-
     function fmtDate(str, wt) {
       var d = parseRuDate(str); if (!d) return str || "Без даты";
       var now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), t1 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -300,7 +454,6 @@
       if (wt && (d.getHours() > 0 || d.getMinutes() > 0)) lbl += " в " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
       return lbl;
     }
-
     function matchRule(item, r) {
       var raw = String(item[r.field] == null ? "" : item[r.field]).trim().toLowerCase();
       var val = String(r.val || "").trim().toLowerCase();
@@ -313,42 +466,38 @@
       if (r.op === "nin") return arr.indexOf(raw) === -1;
       return true;
     }
-
     function applyFilterAndSort(list, tab) {
       var fs = filterState[tab];
       if (fs && fs.rules.length) {
         list = list.filter(function(it) {
-          return fs.mode === "AND"
-            ? fs.rules.every(function(r) { return matchRule(it, r); })
-            : fs.rules.some(function(r) { return matchRule(it, r); });
+          return fs.mode === "AND" ? fs.rules.every(function(r) { return matchRule(it, r); }) : fs.rules.some(function(r) { return matchRule(it, r); });
         });
       }
-      var sr = sortRules[tab] || [];
-      var dateFields = ["ДатаВыполнения", "Период", "ДатаНачала", "ДатаОкончания"];
+      var sr = sortRules[tab] || [], dateFields = ["ДатаВыполнения", "Период", "ДатаНачала", "ДатаОкончания"];
       list.sort(function(a, b) {
         for (var i = 0; i < sr.length; i++) {
           var f = sr[i].field, mult = sr[i].dir === "desc" ? -1 : 1, cmp = 0;
-          if (dateFields.indexOf(f) !== -1) {
-            var da = parseRuDate(a[f]) || new Date(0), db = parseRuDate(b[f]) || new Date(0);
-            cmp = da - db;
-          } else if (f === "КоличествоДней") {
-            cmp = (Number(a[f]) || 0) - (Number(b[f]) || 0);
-          } else {
-            cmp = String(a[f] || "").localeCompare(String(b[f] || ""), "ru");
-          }
+          if (dateFields.indexOf(f) !== -1) cmp = (parseRuDate(a[f]) || new Date(0)) - (parseRuDate(b[f]) || new Date(0));
+          else if (f === "КоличествоДней") cmp = (Number(a[f]) || 0) - (Number(b[f]) || 0);
+          else cmp = String(a[f] || "").localeCompare(String(b[f] || ""), "ru");
           if (cmp !== 0) return cmp * mult;
         }
         return 0;
       });
       return list;
     }
-
     function switchTab(tab, idx) {
       currentTab = tab;
       document.querySelectorAll(".dock-btn").forEach(function(b) { b.classList.toggle("active", b.dataset.tab === tab); });
       var ind = document.getElementById("dockInd");
       if (ind && typeof idx === "number") ind.style.transform = "translateX(" + (idx * 100) + "%)";
-      document.getElementById("pTitle").textContent = TITLES[tab];
+      var titleEl = document.getElementById("pTitle");
+      titleEl.style.opacity = "0"; titleEl.style.transform = "translateY(4px)";
+      setTimeout(function() {
+        titleEl.textContent = TITLES[tab];
+        titleEl.style.transition = "opacity 0.25s ease, transform 0.25s ease";
+        titleEl.style.opacity = "1"; titleEl.style.transform = "translateY(0)";
+      }, 90);
       document.getElementById("sInput").value = "";
       var isS = tab === "Settings";
       document.getElementById("searchWrap").style.display = isS ? "none" : "block";
@@ -356,11 +505,10 @@
       document.getElementById("fabAdd").style.display = isS ? "none" : "flex";
       renderCurrentTab();
     }
-
     function renderCurrentTab() {
       var area = document.getElementById("cArea"), badge = document.getElementById("pCount");
       if (currentTab === "Settings") { badge.textContent = "Excel"; renderSettings(area); return; }
-      var fc = (filterState[currentTab] ? filterState[currentTab].rules.length : 0);
+      var fc = filterState[currentTab] ? filterState[currentTab].rules.length : 0;
       document.getElementById("btnFilter").textContent = fc ? ("⚡ Фильтры (" + fc + ")") : "⚡ Фильтры";
       var q = document.getElementById("sInput").value.trim().toLowerCase();
       var list = (appData[currentTab] || []).map(function(it, i) { return Object.assign({}, it, { _i: i }); });
@@ -374,7 +522,6 @@
       else if (currentTab === "Vacations") h += list.map(cardVac).join("");
       area.innerHTML = h + '</div>';
     }
-
     function cardTask(it) {
       var done = it.СтатусДела === "Выполнено" || it.СтатусДела === "Отменено";
       var pc = it.Приоритет === "Высокий" ? "p-high" : it.Приоритет === "Низкий" ? "p-low" : "p-mid";
@@ -393,104 +540,45 @@
       var cm = it.Комментарий ? '<div style="font-size:13.5px;color:var(--muted)">' + esc(it.Комментарий) + '</div>' : '';
       return '<div class="card" onclick="openEdit(\'Vacations\',' + it._i + ')"><div class="card-top"><div class="card-title">' + esc(it.Сотрудник || "Без сотрудника") + '</div><span class="pill ' + sc + '">' + esc(it.Статус || "Черновик") + '</span></div>' + cm + '<div class="pills"><span class="pill c-red">' + fmtDate(it.ДатаНачала) + '</span><span class="pill c-red">' + fmtDate(it.ДатаОкончания) + '</span><span class="pill c-blu">' + (it.КоличествоДней || 0) + ' дн.</span></div></div>';
     }
-
     function openFilterModal() {
       var fs = filterState[currentTab], flds = FIELDS_MAP[currentTab], m = document.getElementById("mSheet");
+      var opItems = OPS.map(function(o) { return { v: o.id, l: o.name }; });
       var rows = fs.rules.map(function(r, idx) {
-        var fo = flds.map(function(f) { return '<option value="' + f + '"' + (f === r.field ? ' selected' : '') + '>' + f + '</option>'; }).join("");
-        var oo = OPS.map(function(o) { return '<option value="' + o.id + '"' + (o.id === r.op ? ' selected' : '') + '>' + o.name + '</option>'; }).join("");
-        return '<div class="rule-box">' +
-          '<div class="rule-top"><select class="fc" onchange="filterState[currentTab].rules[' + idx + '].field=this.value">' + fo + '</select>' +
-          '<button class="btn btn-del btn-sm" onclick="filterState[currentTab].rules.splice(' + idx + ',1);openFilterModal()">✕</button></div>' +
-          '<div class="row2"><select class="fc" onchange="filterState[currentTab].rules[' + idx + '].op=this.value">' + oo + '</select>' +
-          '<input type="text" class="fc" placeholder="Значение..." value="' + esc(r.val) + '" oninput="filterState[currentTab].rules[' + idx + '].val=this.value" /></div>' +
-        '</div>';
+        var fSel = buildSelect("", flds, r.field, "filterState[currentTab].rules[" + idx + "].field=value");
+        var oSel = buildSelect("", opItems, r.op, "filterState[currentTab].rules[" + idx + "].op=value");
+        return '<div class="rule-box"><div class="rule-top">' + fSel + '<button class="btn btn-del btn-sm" onclick="filterState[currentTab].rules.splice(' + idx + ',1);openFilterModal()">✕</button></div><div class="row2">' + oSel + '<input type="text" class="fc" placeholder="Значение..." value="' + esc(r.val) + '" oninput="filterState[currentTab].rules[' + idx + '].val=this.value" /></div></div>';
       }).join("");
-      m.innerHTML =
-        '<div class="m-head"><h2>Фильтры списка</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
-        '<div class="thm-sw"><button class="thm-opt ' + (fs.mode === "AND" ? "active" : "") + '" onclick="filterState[currentTab].mode=\'AND\';openFilterModal()">Группа «И» (все)</button>' +
-        '<button class="thm-opt ' + (fs.mode === "OR" ? "active" : "") + '" onclick="filterState[currentTab].mode=\'OR\';openFilterModal()">Группа «ИЛИ» (любое)</button></div>' +
-        (rows || '<div style="text-align:center;color:var(--muted);padding:12px">Условия не заданы</div>') +
-        '<button class="btn btn-sec" onclick="filterState[currentTab].rules.push({field:FIELDS_MAP[currentTab][0],op:\'eq\',val:\'\'});openFilterModal()">+ Добавить условие</button>' +
-        '<div class="m-foot"><button class="btn btn-del" onclick="filterState[currentTab].rules=[];closeModal();renderCurrentTab()">Сбросить</button>' +
-        '<button class="btn btn-pri" onclick="closeModal();renderCurrentTab()">Применить</button></div>';
+      m.innerHTML = '<div class="m-head"><h2>Фильтры списка</h2><button class="close-btn" onclick="closeModal()">✕</button></div><div class="thm-sw"><button class="thm-opt ' + (fs.mode === "AND" ? "active" : "") + '" onclick="filterState[currentTab].mode=\'AND\';openFilterModal()">Группа «И» (все)</button><button class="thm-opt ' + (fs.mode === "OR" ? "active" : "") + '" onclick="filterState[currentTab].mode=\'OR\';openFilterModal()">Группа «ИЛИ» (любое)</button></div>' + (rows || '<div style="text-align:center;color:var(--muted);padding:12px">Условия не заданы</div>') + '<button class="btn btn-sec" onclick="filterState[currentTab].rules.push({field:FIELDS_MAP[currentTab][0],op:\'eq\',val:\'\'});openFilterModal()">+ Добавить условие</button><div class="m-foot"><button class="btn btn-del" onclick="filterState[currentTab].rules=[];closeModal();renderCurrentTab()">Сбросить</button><button class="btn btn-pri" onclick="closeModal();renderCurrentTab()">Применить</button></div>';
       document.getElementById("mBack").classList.add("open");
     }
-
     function openSortModal() {
       var sr = sortRules[currentTab], flds = FIELDS_MAP[currentTab], m = document.getElementById("mSheet");
+      var dirItems = [{ v: "asc", l: "По возр. ↑" }, { v: "desc", l: "По убыв. ↓" }];
       var rows = sr.map(function(r, idx) {
-        var fo = flds.map(function(f) { return '<option value="' + f + '"' + (f === r.field ? ' selected' : '') + '>' + f + '</option>'; }).join("");
-        return '<div class="rule-top">' +
-          '<span class="badge">' + (idx + 1) + '</span>' +
-          '<select class="fc" onchange="sortRules[currentTab][' + idx + '].field=this.value">' + fo + '</select>' +
-          '<select class="fc" style="max-width:110px" onchange="sortRules[currentTab][' + idx + '].dir=this.value">' +
-            '<option value="asc"' + (r.dir === "asc" ? ' selected' : '') + '>По возр. ↑</option>' +
-            '<option value="desc"' + (r.dir === "desc" ? ' selected' : '') + '>По убыв. ↓</option>' +
-          '</select>' +
-          '<button class="btn btn-del btn-sm" onclick="sortRules[currentTab].splice(' + idx + ',1);openSortModal()">✕</button>' +
-        '</div>';
+        var fSel = buildSelect("", flds, r.field, "sortRules[currentTab][" + idx + "].field=value");
+        var dSel = buildSelect("", dirItems, r.dir, "sortRules[currentTab][" + idx + "].dir=value", "max-width:130px");
+        return '<div class="rule-top"><span class="badge">' + (idx + 1) + '</span>' + fSel + dSel + '<button class="btn btn-del btn-sm" onclick="sortRules[currentTab].splice(' + idx + ',1);openSortModal()">✕</button></div>';
       }).join("");
-      m.innerHTML =
-        '<div class="m-head"><h2>Порядок сортировки</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
-        (rows || '<div style="text-align:center;color:var(--muted);padding:12px">Сортировка не задана</div>') +
-        '<button class="btn btn-sec" onclick="sortRules[currentTab].push({field:FIELDS_MAP[currentTab][0],dir:\'asc\'});openSortModal()">+ Добавить колонку</button>' +
-        '<div class="m-foot"><button class="btn btn-pri" onclick="closeModal();renderCurrentTab()">Применить</button></div>';
+      m.innerHTML = '<div class="m-head"><h2>Порядок сортировки</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' + (rows || '<div style="text-align:center;color:var(--muted);padding:12px">Сортировка не задана</div>') + '<button class="btn btn-sec" onclick="sortRules[currentTab].push({field:FIELDS_MAP[currentTab][0],dir:\'asc\'});openSortModal()">+ Добавить колонку</button><div class="m-foot"><button class="btn btn-pri" onclick="closeModal();renderCurrentTab()">Применить</button></div>';
       document.getElementById("mBack").classList.add("open");
     }
-
     function renderSettings(area) {
       var isD = document.documentElement.getAttribute("data-theme") === "dark";
       var upd = localStorage.getItem("md_upd") || "ещё не сохранялось";
       var tot = ["All", "Notes", "Vacations"].reduce(function(s, k) { return s + (appData[k] ? appData[k].length : 0); }, 0);
-      area.innerHTML =
-        '<div class="grid">' +
-          '<div class="card" style="cursor:default"><h3>1. Загрузить Excel</h3><p style="font-size:13.5px;color:var(--muted)">Выберите файл <b>.xlsx</b> из папки Google Drive или iCloud.</p><button class="btn btn-pri" onclick="document.getElementById(\'xlsIn\').click()">📂 Открыть Excel-файл</button><div style="font-size:12.5px;color:var(--muted)">Файл: <b>' + esc(lastFileName) + '</b> (записей: ' + tot + ')</div></div>' +
-          '<div class="card" style="cursor:default"><h3>2. Выгрузить в Excel</h3><p style="font-size:13.5px;color:var(--muted)">Выгружает листы <b>All</b>, <b>Notes</b> и <b>Vacations</b> с идентификаторами для 1С.</p><button class="btn btn-suc" onclick="exportToExcel()">💾 Сохранить и выгрузить</button><div style="font-size:12.5px;color:var(--muted)">Кэш: ' + upd + '</div></div>' +
-          '<div class="card" style="cursor:default"><h3>Оформление</h3><div class="thm-sw"><button class="thm-opt ' + (!isD ? "active" : "") + '" onclick="setTheme(\'light\')">☀️ Серебристая</button><button class="thm-opt ' + (isD ? "active" : "") + '" onclick="setTheme(\'dark\')">🌙 Золотая</button></div></div>' +
-          '<div class="card" style="cursor:default"><h3>Сброс памяти</h3><button class="btn btn-del" onclick="clearAll()">🗑 Очистить кэш</button></div>' +
-        '</div>';
+      area.innerHTML = '<div class="grid"><div class="card" style="cursor:default"><h3>1. Загрузить Excel</h3><p style="font-size:13.5px;color:var(--muted)">Выберите файл <b>.xlsx</b> из папки Google Drive или iCloud.</p><button class="btn btn-pri" onclick="document.getElementById(\'xlsIn\').click()">📂 Открыть Excel-файл</button><div style="font-size:12.5px;color:var(--muted)">Файл: <b>' + esc(lastFileName) + '</b> (записей: ' + tot + ')</div></div><div class="card" style="cursor:default"><h3>2. Выгрузить в Excel</h3><p style="font-size:13.5px;color:var(--muted)">Выгружает листы <b>All</b>, <b>Notes</b> и <b>Vacations</b> с идентификаторами для 1С.</p><button class="btn btn-suc" onclick="exportToExcel()">💾 Сохранить и выгрузить</button><div style="font-size:12.5px;color:var(--muted)">Кэш: ' + upd + '</div></div><div class="card" style="cursor:default"><h3>Оформление</h3><div class="thm-sw"><button class="thm-opt ' + (!isD ? "active" : "") + '" onclick="setTheme(\'light\')">☀️ Серебристая</button><button class="thm-opt ' + (isD ? "active" : "") + '" onclick="setTheme(\'dark\')">🌙 Золотая</button></div></div><div class="card" style="cursor:default"><h3>Сброс памяти</h3><button class="btn btn-del" onclick="clearAll()">🗑 Очистить кэш</button></div></div>';
     }
-
-    function opts(arr, sel) {
-      var l = arr.slice();
-      if (sel && l.indexOf(sel) === -1) l.unshift(sel);
-      if (!l.length) return '<option value="">— Пусто (загрузите Excel) —</option>';
-      return l.map(function(v) { return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join("");
-    }
-
     function openEdit(sh, idx) {
       var it = appData[sh][idx], d = getDicts(), m = document.getElementById("mSheet");
       if (sh === "All") {
-        m.innerHTML =
-          '<div class="m-head"><h2>Редактирование дела</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
-          '<div class="fg"><label>Текст дела</label><textarea class="fc" id="f_t">' + esc(it.ТекстДела || "") + '</textarea></div>' +
-          '<div class="row2"><div class="fg"><label>Статус</label><select class="fc" id="f_s">' + opts(ENUMS.СтатусыДела, it.СтатусДела || "Не начато") + '</select></div>' +
-          '<div class="fg"><label>Приоритет</label><select class="fc" id="f_p">' + opts(ENUMS.ПриоритетыДела, it.Приоритет || "Средний") + '</select></div></div>' +
-          '<div class="fg"><label>Категория</label><select class="fc" id="f_c">' + opts(d.categories, it.Категория) + '</select></div>' +
-          '<div class="fg"><label>Исполнитель</label><select class="fc" id="f_e">' + opts(d.employees, it.Исполнитель) + '</select></div>' +
-          '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" /></div>' +
-          '<div class="m-foot"><button class="btn btn-sec" onclick="closeModal()">Отмена</button><button class="btn btn-pri" onclick="saveTask(' + idx + ')">Сохранить</button></div>';
+        m.innerHTML = '<div class="m-head"><h2>Редактирование дела</h2><button class="close-btn" onclick="closeModal()">✕</button></div><div class="fg"><label>Текст дела</label><textarea class="fc" id="f_t">' + esc(it.ТекстДела || "") + '</textarea></div><div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний") + '</div></div><div class="fg"><label>Категория</label>' + buildSelect("f_c", d.categories, it.Категория) + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("f_e", d.employees, it.Исполнитель) + '</div><div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" /></div><div class="m-foot"><button class="btn btn-sec" onclick="closeModal()">Отмена</button><button class="btn btn-pri" onclick="saveTask(' + idx + ')">Сохранить</button></div>';
       } else if (sh === "Notes") {
-        m.innerHTML =
-          '<div class="m-head"><h2>Заметка</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
-          '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.Период) + '" /></div>' +
-          '<div class="fg"><label>Текст</label><textarea class="fc" style="min-height:140px" id="f_t">' + esc(it.ТекстЗаписи || "") + '</textarea></div>' +
-          '<div class="m-foot"><button class="btn btn-del" onclick="delRow(\'Notes\',' + idx + ')">Удалить</button><button class="btn btn-pri" onclick="saveNote(' + idx + ')">Сохранить</button></div>';
+        m.innerHTML = '<div class="m-head"><h2>Заметка</h2><button class="close-btn" onclick="closeModal()">✕</button></div><div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.Период) + '" /></div><div class="fg"><label>Текст</label><textarea class="fc" style="min-height:140px" id="f_t">' + esc(it.ТекстЗаписи || "") + '</textarea></div><div class="m-foot"><button class="btn btn-del" onclick="delRow(\'Notes\',' + idx + ')">Удалить</button><button class="btn btn-pri" onclick="saveNote(' + idx + ')">Сохранить</button></div>';
       } else if (sh === "Vacations") {
-        m.innerHTML =
-          '<div class="m-head"><h2>Отпуск</h2><button class="close-btn" onclick="closeModal()">✕</button></div>' +
-          '<div class="fg"><label>Сотрудник</label><select class="fc" id="f_e">' + opts(d.employees, it.Сотрудник) + '</select></div>' +
-          '<div class="row2"><div class="fg"><label>Статус</label><select class="fc" id="f_s">' + opts(ENUMS.СтатусыОтпуска, it.Статус || "Черновик") + '</select></div>' +
-          '<div class="fg"><label>Дней</label><input type="number" class="fc" id="f_n" value="' + (it.КоличествоДней || 1) + '" /></div></div>' +
-          '<div class="row2"><div class="fg"><label>Начало</label><input type="date" class="fc" id="f_d1" value="' + toInD(it.ДатаНачала) + '" onchange="calcDays()" /></div>' +
-          '<div class="fg"><label>Окончание</label><input type="date" class="fc" id="f_d2" value="' + toInD(it.ДатаОкончания) + '" onchange="calcDays()" /></div></div>' +
-          '<div class="fg"><label>Комментарий</label><textarea class="fc" id="f_c">' + esc(it.Комментарий || "") + '</textarea></div>' +
-          '<div class="m-foot"><button class="btn btn-sec" onclick="closeModal()">Отмена</button><button class="btn btn-pri" onclick="saveVac(' + idx + ')">Сохранить</button></div>';
+        m.innerHTML = '<div class="m-head"><h2>Отпуск</h2><button class="close-btn" onclick="closeModal()">✕</button></div><div class="fg"><label>Сотрудник</label>' + buildSelect("f_e", d.employees, it.Сотрудник) + '</div><div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыОтпуска, it.Статус || "Черновик") + '</div><div class="fg"><label>Дней</label><input type="number" class="fc" id="f_n" value="' + (it.КоличествоДней || 1) + '" /></div></div><div class="row2"><div class="fg"><label>Начало</label><input type="date" class="fc" id="f_d1" value="' + toInD(it.ДатаНачала) + '" onchange="calcDays()" /></div><div class="fg"><label>Окончание</label><input type="date" class="fc" id="f_d2" value="' + toInD(it.ДатаОкончания) + '" onchange="calcDays()" /></div></div><div class="fg"><label>Комментарий</label><textarea class="fc" id="f_c">' + esc(it.Комментарий || "") + '</textarea></div><div class="m-foot"><button class="btn btn-sec" onclick="closeModal()">Отмена</button><button class="btn btn-pri" onclick="saveVac(' + idx + ')">Сохранить</button></div>';
       }
       document.getElementById("mBack").classList.add("open");
     }
-
     function openCreateModal() {
       var d = getDicts(), now = fromInDT(toInDT(new Date())), newId = genUUID();
       if (currentTab === "All") appData.All.unshift({ ДатаВыполнения: now, Категория: d.categories[0] || "", Исполнитель: d.employees[0] || "", ТекстДела: "", Приоритет: "Средний", СтатусДела: "Не начато", Идентификатор: newId });
@@ -498,7 +586,6 @@
       else if (currentTab === "Vacations") { var t = toInD(new Date()); appData.Vacations.unshift({ ДатаНачала: fromInD(t), ДатаОкончания: fromInD(t), Сотрудник: d.employees[0] || "", КоличествоДней: 1, Статус: "Черновик", Комментарий: "", Идентификатор: newId }); }
       openEdit(currentTab, 0);
     }
-
     function calcDays() {
       var d1 = document.getElementById("f_d1").value, d2 = document.getElementById("f_d2").value;
       if (d1 && d2) { var df = Math.round((new Date(d2) - new Date(d1)) / 86400000) + 1; if (df > 0) document.getElementById("f_n").value = df; }
@@ -520,7 +607,6 @@
     }
     function delRow(sh, i) { appData[sh].splice(i, 1); saveSt(); closeModal(); renderCurrentTab(); showToast("Удалено"); }
     function closeModal() { document.getElementById("mBack").classList.remove("open"); }
-
     function handleExcelUpload(ev) {
       var f = ev.target.files[0]; if (!f) return;
       if (typeof XLSX === "undefined") { alert("Библиотека Excel не загрузилась. Проверьте интернет."); return; }
@@ -529,18 +615,12 @@
       rd.onload = function(e) {
         try {
           var wb = XLSX.read(new Uint8Array(e.target.result), { type: "array", cellDates: false }), cnt = 0;
-          ["All", "Notes", "Vacations"].forEach(function(nm) {
-            if (wb.Sheets[nm]) {
-              appData[nm] = XLSX.utils.sheet_to_json(wb.Sheets[nm], { defval: "" });
-              cnt++;
-            }
-          });
+          ["All", "Notes", "Vacations"].forEach(function(nm) { if (wb.Sheets[nm]) { appData[nm] = XLSX.utils.sheet_to_json(wb.Sheets[nm], { defval: "" }); cnt++; } });
           saveSt(); showToast("Загружено листов: " + cnt); switchTab("All", 0);
         } catch (err) { alert("Ошибка Excel: " + err.message); }
       };
       rd.readAsArrayBuffer(f); ev.target.value = "";
     }
-
     function exportToExcel() {
       if (typeof XLSX === "undefined") { alert("Библиотека Excel не загружена."); return; }
       try {
@@ -568,11 +648,9 @@
         showToast("Файл Excel сохранён!");
       } catch (err) { alert("Ошибка сохранения: " + err.message); }
     }
-
     function clearAll() {
       if (confirm("Удалить все загруженные записи?")) { appData = JSON.parse(JSON.stringify(EMPTY)); localStorage.removeItem("md_data"); localStorage.removeItem("md_upd"); renderCurrentTab(); showToast("Кэш очищен"); }
     }
-
     renderCurrentTab();
   </script>
 </body>
