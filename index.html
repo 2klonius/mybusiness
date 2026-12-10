@@ -2,69 +2,61 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Мои дела" />
-  <meta name="theme-color" content="#181310" />
+  <meta name="theme-color" content="#12100e" />
   <title>Мои дела</title>
-  <link id="appleIcon" rel="apple-touch-icon" href="" />
-  <link id="favIcon" rel="icon" href="" />
+  <link id="favIcon" rel="icon" type="image/png" />
+  <link id="appleIcon" rel="apple-touch-icon" />
   <link rel="stylesheet" href="styles.css" />
   <script>
     (function() {
-      var s = document.createElement('script');
-      s.src = 'https://jsdelivr.net' + '/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      var s = document.createElement("script");
+      s.src = ["https:/", "cdn.jsdelivr.net", "npm", "xlsx@0.18.5", "dist", "xlsx.full.min.js"].join("/");
       document.head.appendChild(s);
     })();
   </script>
 </head>
 <body>
   <div id="splash"><img id="splashIcon" alt="Мои дела" /></div>
-  <div id="mainApp">
-    <div class="app-wrap">
-      <header class="hdr">
-        <div class="hdr-top">
-          <div class="hdr-title-wrap">
-            <h1 id="pageTitle">Мои дела</h1>
-            <span class="mode-badge" id="connBadge" onclick="syncAllFromElement(true)">Проверка...</span>
-          </div>
-          <div class="hdr-acts">
-            <button type="button" class="icon-btn" id="btnSync" title="Синхронизировать с 1С:Элемент" onclick="syncAllFromElement(true)">↻</button>
-            <button type="button" class="icon-btn" id="btnSort" title="Сортировка" onclick="openSortModal()">⇅</button>
-            <button type="button" class="icon-btn" id="btnFilt" title="Фильтр" onclick="openFilterModal()">⧩</button>
-          </div>
-        </div>
-        <div class="search-row" id="searchBox">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="searchIn" placeholder="Поиск..." oninput="onSearchInput(this.value)" />
-          <button type="button" class="search-clr" id="searchClr" onclick="clearSearch()">✕</button>
-        </div>
-        <div class="quick-bar" id="quickBar"></div>
-      </header>
-      <div class="sel-bar" id="selBar"><span id="selCount">Выбрано: 0</span><button type="button" class="btn btn-sec btn-sm" onclick="clearSelection()">Снять выделение</button></div>
-      <main class="main" id="contentArea"></main>
-      <button type="button" class="fab" id="fabBtn" onclick="openCreateModal()">+</button>
-      <nav class="tabbar">
-        <button type="button" class="tab active" onclick="switchTab('All',0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Дела</button>
-        <button type="button" class="tab" onclick="switchTab('Notes',1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Заметки</button>
-        <button type="button" class="tab" onclick="switchTab('Vacations',2)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>Отпуска</button>
-        <button type="button" class="tab" onclick="switchTab('Settings',3)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Настройки</button>
-      </nav>
-    </div>
-  </div>
+  <div class="toast" id="toast">Готово</div>
+  <input type="file" id="xlsIn" accept=".xlsx,.xls" style="display:none" onchange="handleExcelUpload(event)" />
+
   <div class="lock-ov" id="lockOverlay">
     <div class="lock-box">
       <div class="lock-ico">🔒</div>
       <div class="lock-title">Мои дела защищены</div>
       <div class="lock-sub" id="lockSubText">Подтвердите вход с помощью Face ID / Touch ID</div>
       <button type="button" class="btn btn-pri" onclick="verifyFaceID()">Разблокировать с Face ID</button>
-      <button type="button" class="btn btn-sec btn-sm" id="lockBypassBtn" style="display:none" onclick="unlockApp()">Продолжить без биометрии</button>
+      <button type="button" class="btn btn-sec" id="lockBypassBtn" style="display:none" onclick="unlockApp()">Продолжить без биометрии</button>
     </div>
   </div>
-  <div class="modal-ov" id="mOv" onclick="if(event.target===this)attemptCloseModal()"><div class="modal" id="mSheet"></div></div>
-  <div class="toast" id="toast"></div>
-  <input type="file" id="xlsIn" accept=".xlsx,.xls" style="display:none" onchange="handleExcelUpload(event)" />
+
+  <div id="mainApp">
+    <header class="hdr" id="appHdr">
+      <div class="hdr-inner">
+        <div class="hdr-top">
+          <div class="hdr-title-wrap"><h1 id="pageTitle">Дела</h1><span class="mode-badge" id="connBadge">Офлайн · Файл</span></div>
+          <div class="hdr-acts"><button type="button" class="icon-btn" id="btnFilt" onclick="openFilterModal()">⚡</button><button type="button" class="icon-btn" id="btnSort" onclick="openSortModal()">⇅</button></div>
+        </div>
+        <div class="search-row" id="searchBox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="searchIn" placeholder="Быстрый поиск..." oninput="onSearchInput(this.value)" /><button type="button" class="search-clr" id="searchClr" onclick="clearSearch()">✕</button></div>
+        <div class="quick-bar" id="quickBar"></div>
+      </div>
+      <div class="sel-bar" id="selBar"><div class="sel-inner"><span id="selCount">Выбрано: 0</span><button type="button" class="btn btn-sm btn-pri" onclick="clearSelection()">Снять выделение</button></div></div>
+    </header>
+    <div class="app-wrap"><main class="main" id="contentArea"></main></div>
+    <button type="button" class="fab" id="fabBtn" onclick="openCreateModal()">+</button>
+    <div class="bottom-fade"></div>
+    <nav class="tabbar">
+      <button type="button" class="tab active" title="Дела" onclick="switchTab('All',0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></button>
+      <button type="button" class="tab" title="Блокнот" onclick="switchTab('Notes',1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></button>
+      <button type="button" class="tab" title="Отпуск" onclick="switchTab('Vacations',2)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></button>
+      <button type="button" class="tab" title="Меню" onclick="switchTab('Settings',3)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    </nav>
+  </div>
+  <div class="modal-ov" id="mOv" onclick="if(event.target.id==='mOv')attemptCloseModal()"><div class="modal" id="mSheet"></div></div>
   <script src="core.js"></script>
   <script src="ui.js"></script>
 </body>

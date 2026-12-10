@@ -3,10 +3,10 @@
     var c = document.createElement("canvas"); c.width = size; c.height = size;
     var ctx = c.getContext("2d"), r = size * 0.225;
     var g = ctx.createLinearGradient(0, 0, size, size);
-    if (isLight) { g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#e2e8f0"); }
-    else { g.addColorStop(0, "#241d18"); g.addColorStop(1, "#181310"); }
+    if (isLight) { g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#e4e9f2"); }
+    else { g.addColorStop(0, "#2c2219"); g.addColorStop(1, "#110f0d"); }
     ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(0, 0, size, size, r); ctx.fill();
-    ctx.strokeStyle = isLight ? "#64748b" : "#d4af37"; ctx.lineWidth = size * 0.11;
+    ctx.strokeStyle = isLight ? "#3b6ea5" : "#e0ad63"; ctx.lineWidth = size * 0.11;
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.beginPath();
     ctx.moveTo(size * 0.27, size * 0.52);
@@ -97,8 +97,8 @@ function applyThemeDynamic(showMsg) {
   var eff = resolveEffectiveTheme();
   document.documentElement.setAttribute("data-theme", eff);
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", eff === "light" ? "#f4f5f7" : "#181310");
-  if (showMsg) showToast("Тема: " + (themeMode === "auto" ? "Авто (" + (eff === "light" ? "белое серебро" : "коричневое золото") + ")" : (eff === "light" ? "Белое серебро" : "Коричневое золото")));
+  if (meta) meta.setAttribute("content", eff === "light" ? "#eef1f6" : "#12100e");
+  if (showMsg) showToast("Тема: " + (themeMode === "auto" ? "Авто (" + (eff === "light" ? "серебристая" : "золотая") + ")" : (eff === "light" ? "Серебристая" : "Золотая")));
 }
 function setThemeMode(m) {
   themeMode = m; localStorage.setItem("md_theme_mode", m);
@@ -216,12 +216,44 @@ async function verifyFaceID() {
   }
 }
 function unlockApp() { document.getElementById("lockOverlay").classList.remove("show"); }
+document.addEventListener("click", function(e) {
+  if (!e.target.closest(".csel")) document.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); });
+});
 function buildSelect(id, items, curVal, onChg, styleStr) {
-  var opts = items.map(function(it) {
-    var v = typeof it === "object" ? it.v : it, l = typeof it === "object" ? it.l : it;
-    return '<option value="' + esc(v) + '"' + (String(v) === String(curVal) ? " selected" : "") + '>' + esc(l) + '</option>';
+  var list = (items || []).map(function(x) { return typeof x === "object" ? x : { v: String(x), l: String(x) }; });
+  if (curVal && !list.some(function(x) { return String(x.v) === String(curVal); })) list.unshift({ v: String(curVal), l: String(curVal) });
+  if (!list.length) list = [{ v: "", l: "— Пусто —" }];
+  var cur = list.find(function(x) { return String(x.v) === String(curVal); }) || list[0];
+  var idAttr = id ? ' id="' + id + '"' : '';
+  var chAttr = onChg ? ' data-chg="' + esc(onChg) + '"' : '';
+  var stAttr = styleStr ? ' style="' + styleStr + '"' : '';
+  var optsHtml = list.map(function(o) {
+    var isS = String(o.v) === String(cur.v);
+    return '<div class="csel-opt' + (isS ? ' sel' : '') + '" data-v="' + esc(o.v) + '" onclick="pickCSel(this,event)"><span>' + esc(o.l) + '</span>' + (isS ? '<span class="csel-chk">✓</span>' : '') + '</div>';
   }).join("");
-  return '<select class="fc"' + (id ? ' id="' + id + '"' : '') + (styleStr ? ' style="' + styleStr + '"' : '') + ' onchange="' + onChg + '">' + opts + '</select>';
+  return '<div class="csel"' + stAttr + '><input type="hidden"' + idAttr + ' value="' + esc(cur.v) + '"' + chAttr + ' /><button type="button" class="csel-btn" onclick="toggleCSel(this,event)"><span class="csel-val">' + esc(cur.l) + '</span><svg class="csel-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button><div class="csel-list">' + optsHtml + '</div></div>';
+}
+function toggleCSel(btn, ev) {
+  ev.stopPropagation();
+  var box = btn.closest(".csel"), wasOpen = box.classList.contains("open");
+  document.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); });
+  if (!wasOpen) {
+    var rect = btn.getBoundingClientRect(), spaceBelow = window.innerHeight - rect.bottom;
+    if (spaceBelow < 235 && rect.top > spaceBelow) box.classList.add("drop-up");
+    box.classList.add("open");
+  }
+}
+function pickCSel(opt, ev) {
+  ev.stopPropagation();
+  var box = opt.closest(".csel"), inp = box.querySelector("input[type=hidden]"), val = opt.getAttribute("data-v");
+  inp.value = val;
+  box.querySelector(".csel-val").textContent = opt.querySelector("span").textContent;
+  box.querySelectorAll(".csel-opt").forEach(function(o) { o.classList.remove("sel"); var c = o.querySelector(".csel-chk"); if (c) c.remove(); });
+  opt.classList.add("sel");
+  opt.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>');
+  box.classList.remove("open", "drop-up");
+  var fn = inp.getAttribute("data-chg");
+  if (fn) (new Function("value", fn))(val);
 }
 function getDicts() {
   var cats = new Set(["Общее"]), emps = new Set();
