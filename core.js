@@ -1,34 +1,37 @@
 (function setupIcon() {
   window.buildAppIconDataURL = function(size) {
     var c = document.createElement("canvas"); c.width = size; c.height = size;
-    var ctx = c.getContext("2d");
-    var g = ctx.createLinearGradient(0, 0, size, size);
-    g.addColorStop(0, "#0A84FF"); g.addColorStop(0.52, "#4F46E5"); g.addColorStop(1, "#7C3AED");
+    var ctx = c.getContext("2d"), s = size / 512;
+    ctx.fillStyle = "#0c0203"; ctx.fillRect(0, 0, size, size);
+    var g = ctx.createRadialGradient(256 * s, 256 * s, 20 * s, 256 * s, 256 * s, 340 * s);
+    g.addColorStop(0, "#3a0f0a"); g.addColorStop(0.55, "#1c0605"); g.addColorStop(1, "#0c0203");
     ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
-    var rg = ctx.createRadialGradient(size * 0.24, size * 0.12, 0, size * 0.24, size * 0.12, size * 0.95);
-    rg.addColorStop(0, "rgba(255,255,255,0.30)"); rg.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = rg; ctx.fillRect(0, 0, size, size);
+    function path() {
+      ctx.beginPath();
+      ctx.moveTo(104 * s, 306 * s); ctx.lineTo(207 * s, 424 * s); ctx.lineTo(428 * s, 165 * s);
+    }
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(0,0,0,0.16)"; ctx.lineWidth = size * 0.135;
-    ctx.beginPath(); ctx.moveTo(size * 0.255, size * 0.535); ctx.lineTo(size * 0.43, size * 0.705); ctx.lineTo(size * 0.755, size * 0.34); ctx.stroke();
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = size * 0.125;
-    ctx.beginPath(); ctx.moveTo(size * 0.255, size * 0.52); ctx.lineTo(size * 0.43, size * 0.69); ctx.lineTo(size * 0.755, size * 0.325); ctx.stroke();
-    ctx.fillStyle = "#FFD60A"; ctx.beginPath(); ctx.arc(size * 0.765, size * 0.215, size * 0.047, 0, Math.PI * 2); ctx.fill();
+    path(); ctx.strokeStyle = "#47140d"; ctx.lineWidth = 64 * s; ctx.stroke();
+    path(); ctx.strokeStyle = "#ff5a12"; ctx.lineWidth = 18 * s; ctx.shadowColor = "#ff4a00"; ctx.shadowBlur = 26 * s; ctx.stroke();
+    path(); ctx.strokeStyle = "#ff7a1a"; ctx.lineWidth = 10 * s; ctx.shadowColor = "#ff8a20"; ctx.shadowBlur = 16 * s; ctx.stroke();
+    path(); ctx.strokeStyle = "#ffd25a"; ctx.lineWidth = 3.5 * s; ctx.shadowColor = "#ffb030"; ctx.shadowBlur = 8 * s; ctx.stroke();
+    ctx.shadowBlur = 0;
     return c.toDataURL("image/png");
   };
 })();
 
 var EMPTY = { All: [], Notes: [], Vacations: [] };
 var appData = JSON.parse(localStorage.getItem("md_data") || "null") || JSON.parse(JSON.stringify(EMPTY));
-var lastFileName = localStorage.getItem("md_fn") || "МоиДела.xlsx";
 
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "",
-  dataMode: "auto",
   elUse: false, elHost: "", elClientId: "", elClientSecret: "",
-  elTokenPath: "/oauth2/token", elSendUrl: "/hs/api/", elRecvUrl: "/hs/api/"
+  elTokenPath: "/oauth2/token", elSendUrl: "/hs/api/", elRecvUrl: "/hs/api/",
+  exp: { use: false, host: "", clientId: "", clientSecret: "", tokenPath: "/oauth2/token", sendUrl: "/hs/api/", recvUrl: "/hs/api/" }
 }, JSON.parse(localStorage.getItem("md_cfg") || "{}"));
+if (!appSettings.exp || typeof appSettings.exp !== "object") appSettings.exp = { use: false, host: "", clientId: "", clientSecret: "", tokenPath: "/oauth2/token", sendUrl: "/hs/api/", recvUrl: "/hs/api/" };
+if (appSettings.dataMode) { delete appSettings.dataMode; }
 
 var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = "";
@@ -275,19 +278,21 @@ function unlockWithAnim(method) {
   if (navigator.vibrate) navigator.vibrate(15);
   clearTimeout(LOCK.unlockTimer);
   LOCK.unlockTimer = setTimeout(function() {
-    var ov = document.getElementById("lockOverlay");
+    var ov = document.getElementById("lockOverlay"), ma = document.getElementById("mainApp");
     if (ov) ov.classList.add("hide-out");
+    if (ma) ma.classList.add("list-enter");
     setTimeout(function() {
       if (ov) ov.classList.remove("show", "hide-out");
       if (box) box.classList.remove("unlocked");
       if (chk) chk.classList.remove("show");
       LOCK.busy = false;
     }, 380);
-  }, 720);
+  }, 640);
 }
 function unlockApp() {
-  var ov = document.getElementById("lockOverlay");
+  var ov = document.getElementById("lockOverlay"), ma = document.getElementById("mainApp");
   if (ov) ov.classList.remove("show", "hide-out");
+  if (ma) ma.classList.add("list-enter");
   LOCK.busy = false;
 }
 function savePinFromSettings() {
@@ -402,14 +407,16 @@ function getDicts() {
   (appData.Vacations || []).forEach(function(r) { if (r.Сотрудник) emps.add(r.Сотрудник); });
   return { categories: Array.from(cats), employees: Array.from(emps) };
 }
-function isFileMode() { return appSettings.dataMode === "file"; }
+function isFileMode() { return false; }
 function updateConnBadge(isOn, text) {
   onlineMode = !!isOn;
   var b = document.getElementById("connBadge"); if (!b) return;
-  if (!text) text = onlineMode ? "Онлайн" : (isFileMode() ? "Файл" : "Офлайн");
-  var cls = onlineMode ? "online" : (/Синхронизация|Подключение/.test(text) ? "syncing" : "offline");
-  b.className = "mode-badge " + cls;
-  b.innerHTML = '<span class="conn-dot"></span><span class="conn-txt">' + esc(text) + '</span>';
+  if (onlineMode) { b.style.display = "none"; b.classList.remove("syncing", "offline"); return; }
+  b.style.display = "inline-flex";
+  var syncing = /Синхронизация|Подключение/.test(text || "");
+  b.classList.toggle("syncing", syncing);
+  b.classList.add("offline");
+  b.title = text || "Офлайн-режим";
 }
 function buildElUrl(path) {
   var h = String(appSettings.elHost || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
@@ -468,7 +475,7 @@ function sendItemToElement(kind, item, isDelete) {
   return Promise.resolve();
 }
 async function flushElementQueue() {
-  if (isFileMode() || !appSettings.elUse || !navigator.onLine) return;
+  if (!appSettings.elUse || !navigator.onLine) return;
   var q = readQueue();
   while (q.length) {
     var op = q[0];
@@ -477,24 +484,19 @@ async function flushElementQueue() {
   }
 }
 function pushItemToElement(kind, item, isDelete) {
-  if (isFileMode() || !appSettings.elUse) return;
+  if (!appSettings.elUse) return;
   if (!onlineMode || !navigator.onLine) { queueElementPush(kind, item, isDelete); return; }
   sendItemToElement(kind, item, isDelete)
     .then(function() {
-      flushElementQueue().catch(function() { updateConnBadge(false, navigator.onLine ? "Офлайн" : "Нет сети"); });
+      flushElementQueue().catch(function() { updateConnBadge(false, "Офлайн"); });
     })
-    .catch(function() { updateConnBadge(false, navigator.onLine ? "Офлайн" : "Нет сети"); queueElementPush(kind, item, isDelete); });
+    .catch(function() { updateConnBadge(false, "Офлайн"); queueElementPush(kind, item, isDelete); });
 }
 async function syncAllFromElement(manual) {
-  if (isFileMode()) {
-    updateConnBadge(false, "Файл");
-    if (manual) showToast("Включён режим файла (вручную)");
-    return false;
-  }
   if (syncBusy) return false;
   if (!appSettings.elUse || !appSettings.elHost || !appSettings.elClientId || !navigator.onLine) {
     updateConnBadge(false, navigator.onLine ? "Офлайн" : "Нет сети");
-    if (manual) showToast(!appSettings.elUse || !appSettings.elHost ? "Включите обмен с 1С:Элемент в настройках" : "Нет сети — работаем с офлайн-кэшем");
+    if (manual) showToast(!appSettings.elUse || !appSettings.elHost ? "Настройте обмен с 1С:Элемент" : "Нет сети — работаем с кэшем");
     return false;
   }
   syncBusy = true; updateConnBadge(false, "Синхронизация…");
@@ -504,34 +506,26 @@ async function syncAllFromElement(manual) {
     if (Array.isArray(res[0])) appData.All = res[0].map(mapTaskFrom1C);
     if (Array.isArray(res[1])) appData.Notes = res[1].filter(function(x) { return !x.Удален; }).map(mapNoteFrom1C);
     if (Array.isArray(res[2])) appData.Vacations = res[2].map(mapVacFrom1C);
-    saveSt(); updateConnBadge(true, "Онлайн");
+    saveSt(); updateConnBadge(true, "");
     if (currentTab !== "Settings") renderCurrentTab();
     if (manual) showToast("Синхронизировано с 1С:Элемент");
     return true;
   } catch (e) {
-    updateConnBadge(false, navigator.onLine ? "Офлайн" : "Нет сети");
-    if (manual) showToast("Нет связи с 1С:Элемент — данные сохранены в офлайн-кэше");
+    updateConnBadge(false, "Офлайн");
+    if (manual) showToast("Нет связи с 1С:Элемент — данные сохранены в кэше");
     return false;
   } finally { syncBusy = false; }
 }
-function setDataMode(mode) {
-  appSettings.dataMode = mode === "file" ? "file" : "auto";
-  if (appSettings.dataMode === "auto" && appSettings.elHost && appSettings.elClientId) appSettings.elUse = true;
-  saveCfg();
-  if (appSettings.dataMode === "file") { updateConnBadge(false, "Файл"); showToast("Режим: файл (вручную)"); }
-  else { showToast("Режим: авто (1С:Элемент / офлайн-кэш)"); syncAllFromElement(false); }
-  if (currentTab === "Settings") renderCurrentTab();
-}
 var syncTimer = null;
 function startSyncLoop() {
-  window.addEventListener("online", function() { if (!isFileMode() && appSettings.elUse) syncAllFromElement(false); else if (!isFileMode()) updateConnBadge(false, "Офлайн"); });
-  window.addEventListener("offline", function() { if (!isFileMode()) updateConnBadge(false, "Нет сети"); });
+  window.addEventListener("online", function() { if (appSettings.elUse) syncAllFromElement(false); else updateConnBadge(false, "Офлайн"); });
+  window.addEventListener("offline", function() { updateConnBadge(false, "Нет сети"); });
   document.addEventListener("visibilitychange", function() {
-    if (!document.hidden && !isFileMode() && appSettings.elUse && navigator.onLine && !syncBusy) syncAllFromElement(false);
+    if (!document.hidden && appSettings.elUse && navigator.onLine && !syncBusy) syncAllFromElement(false);
   });
   if (syncTimer) clearInterval(syncTimer);
   syncTimer = setInterval(function() {
-    if (document.hidden || isFileMode() || !appSettings.elUse || !appSettings.elHost || !appSettings.elClientId || !navigator.onLine || syncBusy) return;
+    if (document.hidden || !appSettings.elUse || !appSettings.elHost || !appSettings.elClientId || !navigator.onLine || syncBusy) return;
     syncAllFromElement(false);
   }, 30000);
 }
