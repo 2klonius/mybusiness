@@ -14,8 +14,9 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="splash"><img id="splashIcon" alt="Мои дела" /></div>
+  <div id="splash"><svg id="splashIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-label="Мои дела"><polyline points="20 6 9 17 4 12"/></svg></div>
   <div class="toast" id="toast">Готово</div>
+  <div class="hdr-blur" aria-hidden="true"></div>
 
   <div class="lock-ov" id="lockOverlay">
     <div class="lock-box" id="lockBox">
@@ -61,14 +62,15 @@
             <h1 id="pageTitle">Дела</h1>
           </div>
           <div class="hdr-acts">
+            <button type="button" class="icon-btn sel-clear" id="selClearBtn" onclick="clearSelection()" title="Снять выделение" aria-label="Снять выделение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span class="q-cnt-badge" id="selCnt"></span></button>
             <button type="button" class="icon-btn conn-btn offline" id="connBadge" onclick="syncAllFromElement(true)" title="Офлайн-режим" aria-label="Офлайн-режим"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="3" y1="3" x2="21" y2="21"/></svg></button>
             <div class="quick-bar" id="quickBar"></div>
             <button type="button" class="icon-btn" id="btnFilt" onclick="openFilterModal()" title="Фильтр" aria-label="Фильтр"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span class="q-cnt-badge" id="filtCnt"></span></button>
             <button type="button" class="icon-btn" id="btnSort" onclick="openSortModal()" title="Сортировка" aria-label="Сортировка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M21 16l-4 4-4-4"/></svg><span class="q-cnt-badge" id="sortCnt"></span></button>
+            <button type="button" class="icon-btn settings-close" id="settingsCloseBtn" onclick="closeSettings()" title="Закрыть настройки" aria-label="Закрыть настройки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
           </div>
         </div>
       </div>
-      <div class="sel-bar" id="selBar"><div class="sel-inner"><span id="selCount">Выбрано: 0</span><button type="button" class="btn btn-sm btn-pri" onclick="clearSelection()">Снять выделение</button></div></div>
     </header>
     <button type="button" class="pull-refresh" id="pullRefresh" onclick="doPullRefresh()" title="Обновить список" aria-label="Обновить список"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
     <div class="app-wrap"><main class="main" id="contentArea"></main></div>
@@ -91,12 +93,13 @@
       <button type="button" class="pp-item" data-tab="Notes" onclick="pickPage('Notes',1)"><span class="pp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span><span class="pp-lbl">Блокнот</span></button>
       <button type="button" class="pp-item" data-tab="Vacations" onclick="pickPage('Vacations',2)"><span class="pp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="pp-lbl">Отпуск</span></button>
       <div class="pp-sep"></div>
-      <button type="button" class="pp-item locked" disabled aria-disabled="true"><span class="pp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="pp-lbl">Расходы</span><span class="pp-lock">скоро</span></button>
+      <button type="button" class="pp-item" data-tab="Expenses" onclick="pickPage('Expenses',3)"><span class="pp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 15h4"/></svg></span><span class="pp-lbl">Расходы</span></button>
       <div class="pp-sep"></div>
-      <button type="button" class="pp-item" data-tab="Settings" onclick="pickPage('Settings',3)"><span class="pp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="pp-lbl">Настройки</span></button>
+      <button type="button" class="pp-item" data-tab="Settings" onclick="pickPage('Settings',4)"><span class="pp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="pp-lbl">Настройки</span></button>
     </div>
   </div>
   <div class="modal-ov" id="mOv" onclick="if(event.target.id==='mOv')attemptCloseModal()"><div class="modal" id="mSheet"></div></div>
+  <div class="modal-ov ask-ov" id="askOv" onclick="if(event.target.id==='askOv')closeAsk()"><div class="modal ask-modal" id="askSheet"></div></div>
   <script src="core.js"></script>
   <script src="ui.js"></script>
 </body>

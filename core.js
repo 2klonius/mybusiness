@@ -20,24 +20,27 @@
   };
 })();
 
-var EMPTY = { All: [], Notes: [], Vacations: [] };
+var EMPTY = { All: [], Notes: [], Vacations: [], Expenses: [] };
 var appData = JSON.parse(localStorage.getItem("md_data") || "null") || JSON.parse(JSON.stringify(EMPTY));
+["All", "Notes", "Vacations", "Expenses"].forEach(function(k) { if (!Array.isArray(appData[k])) appData[k] = []; });
 
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "",
-  elUse: false, elHost: "", elClientId: "", elClientSecret: "",
+  elUse: true, elHost: "", elClientId: "", elClientSecret: "",
   elTokenPath: "/oauth2/token", elSendUrl: "/hs/api/", elRecvUrl: "/hs/api/",
   exp: { use: false, host: "", clientId: "", clientSecret: "", tokenPath: "/oauth2/token", sendUrl: "/hs/api/", recvUrl: "/hs/api/" }
 }, JSON.parse(localStorage.getItem("md_cfg") || "{}"));
-if (!appSettings.exp || typeof appSettings.exp !== "object") appSettings.exp = { use: false, host: "", clientId: "", clientSecret: "", tokenPath: "/oauth2/token", sendUrl: "/hs/api/", recvUrl: "/hs/api/" };
+var EXP_DEFAULT = { use: false, host: "", clientId: "", clientSecret: "", tokenPath: "/oauth2/token", sendUrl: "/hs/api/", recvUrl: "/hs/api/" };
+if (!appSettings.exp || typeof appSettings.exp !== "object") appSettings.exp = Object.assign({}, EXP_DEFAULT);
+appSettings.exp = Object.assign({}, EXP_DEFAULT, appSettings.exp);
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 
 var themeMode = localStorage.getItem("md_theme_mode") || "auto";
-var currentTab = "All", searchQuery = "", quickFilter = "";
+var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var onlineMode = false, syncBusy = false;
+var onlineMode = false, syncBusy = false, expOnlineMode = false, expSyncBusy = false;
 
 var ENUMS = {
   ПриоритетыДела: ["Высокий", "Средний", "Низкий"],
@@ -53,7 +56,8 @@ var VAC_1C_TO_RU = { "Черновик": "Черновик", "НаСогласо
 var FIELDS_MAP = {
   All: ["ТекстДела", "ДатаВыполнения", "Категория", "Исполнитель", "Приоритет", "СтатусДела"],
   Notes: ["ТекстЗаписи", "Период"],
-  Vacations: ["Сотрудник", "ДатаНачала", "ДатаОкончания", "КоличествоДней", "Статус", "Комментарий"]
+  Vacations: ["Сотрудник", "ДатаНачала", "ДатаОкончания", "КоличествоДней", "Статус", "Комментарий"],
+  Expenses: ["Содержание", "Дата", "Сумма", "Номер", "ВидРасхода"]
 };
 var OPS = [
   { id: "contains", name: "Содержит" }, { id: "not_contains", name: "Не содержит" },
@@ -66,26 +70,56 @@ var DEFAULT_FILTERS = {
     { type: "rule", field: "СтатусДела", op: "neq", val: "Отменено" }
   ]},
   Notes: { type: "group", op: "AND", children: [] },
-  Vacations: { type: "group", op: "AND", children: [] }
+  Vacations: { type: "group", op: "AND", children: [] },
+  Expenses: { type: "group", op: "AND", children: [] }
 };
 var DEFAULT_SORTS = {
   All: [{ field: "ДатаВыполнения", dir: "asc" }, { field: "Приоритет", dir: "asc" }],
   Notes: [{ field: "Период", dir: "desc" }],
-  Vacations: [{ field: "ДатаНачала", dir: "asc" }]
+  Vacations: [{ field: "ДатаНачала", dir: "asc" }],
+  Expenses: [{ field: "Дата", dir: "desc" }]
 };
 var filterTree = JSON.parse(localStorage.getItem("md_flt") || "null") || JSON.parse(JSON.stringify(DEFAULT_FILTERS));
 var sortRules = JSON.parse(localStorage.getItem("md_srt") || "null") || JSON.parse(JSON.stringify(DEFAULT_SORTS));
+["All", "Notes", "Vacations", "Expenses"].forEach(function(k) {
+  if (!filterTree[k]) filterTree[k] = JSON.parse(JSON.stringify(DEFAULT_FILTERS[k]));
+  if (!sortRules[k]) sortRules[k] = JSON.parse(JSON.stringify(DEFAULT_SORTS[k]));
+});
 var MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 var DAYS_RU = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
 
 function saveSt() {
   localStorage.setItem("md_data", JSON.stringify(appData));
   localStorage.setItem("md_upd", fmtRuDT(getTZNow()));
+  localStorage.setItem("md_upd_ts", String(Date.now()));
 }
 function saveCfg() {
   localStorage.setItem("md_cfg", JSON.stringify(appSettings));
   localStorage.setItem("md_flt", JSON.stringify(filterTree));
   localStorage.setItem("md_srt", JSON.stringify(sortRules));
+}
+var CACHE_LOCK_MS = 2 * 60 * 60 * 1000, lastStaleLockAt = 0;
+if (!localStorage.getItem("md_upd_ts") && !localStorage.getItem("md_sync_ts")) localStorage.setItem("md_upd_ts", String(Date.now()));
+function cacheLastTs() {
+  var s = Number(localStorage.getItem("md_sync_ts") || 0);
+  if (s) return s;
+  var u = Number(localStorage.getItem("md_upd_ts") || 0);
+  if (u) return u;
+  var d = parseRuDate(localStorage.getItem("md_upd") || "");
+  return d ? d.getTime() : 0;
+}
+function cacheIsStale() {
+  var t = cacheLastTs();
+  return !t || (Date.now() - t) > CACHE_LOCK_MS;
+}
+function enforceStaleLock() {
+  if (!cacheIsStale() || Date.now() - lastStaleLockAt < 30 * 60 * 1000) return;
+  var ov = document.getElementById("lockOverlay");
+  if (ov && ov.classList.contains("show")) return;
+  if (document.body.classList.contains("modal-open")) { try { closeModal(true); } catch (e) {} }
+  lastStaleLockAt = Date.now();
+  LOCK.busy = false; LOCK.input = "";
+  initLockScreen();
 }
 function getTZNow() {
   var d = new Date(), utc = d.getTime() + d.getTimezoneOffset() * 60000;
@@ -268,8 +302,21 @@ function pinPress(d) {
 }
 function pinBackspace() { if (LOCK.busy) return; LOCK.input = LOCK.input.slice(0, -1); setLockMsg(""); updateLockUI(); }
 function pinClear() { if (LOCK.busy) return; LOCK.input = ""; setLockMsg(""); updateLockUI(); }
+function startListEnter(ma) {
+  if (!ma) return;
+  ma.classList.remove("list-shown");
+  ma.classList.add("list-enter");
+  var aw = ma.querySelector(".app-wrap"), done = false;
+  function finish() {
+    if (done) return; done = true;
+    ma.classList.remove("list-enter"); ma.classList.add("list-shown");
+  }
+  if (aw) aw.addEventListener("animationend", finish, { once: true });
+  setTimeout(finish, 780);
+}
 function unlockWithAnim(method) {
   LOCK.busy = true;
+  lastStaleLockAt = Date.now();
   var box = document.getElementById("lockBox"), chk = document.getElementById("lockCheck"), sub = document.getElementById("lockSubText");
   if (box) box.classList.add("unlocked");
   if (chk) { chk.classList.remove("show"); void chk.offsetWidth; chk.classList.add("show"); }
@@ -280,7 +327,7 @@ function unlockWithAnim(method) {
   LOCK.unlockTimer = setTimeout(function() {
     var ov = document.getElementById("lockOverlay"), ma = document.getElementById("mainApp");
     if (ov) ov.classList.add("hide-out");
-    if (ma) ma.classList.add("list-enter");
+    if (ma) startListEnter(ma);
     setTimeout(function() {
       if (ov) ov.classList.remove("show", "hide-out");
       if (box) box.classList.remove("unlocked");
@@ -291,8 +338,9 @@ function unlockWithAnim(method) {
 }
 function unlockApp() {
   var ov = document.getElementById("lockOverlay"), ma = document.getElementById("mainApp");
+  lastStaleLockAt = Date.now();
   if (ov) ov.classList.remove("show", "hide-out");
-  if (ma) ma.classList.add("list-enter");
+  startListEnter(ma);
   LOCK.busy = false;
 }
 function savePinFromSettings() {
@@ -383,8 +431,16 @@ function toggleCSel(btn, ev) {
   var box = btn.closest(".csel"), wasOpen = box.classList.contains("open");
   document.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); });
   if (!wasOpen) {
-    var rect = btn.getBoundingClientRect(), spaceBelow = window.innerHeight - rect.bottom;
-    if (spaceBelow < 235 && rect.top > spaceBelow) box.classList.add("drop-up");
+    var rect = btn.getBoundingClientRect();
+    var body = btn.closest(".modal-body");
+    var host = body || btn.closest(".modal");
+    var hostRect = host ? host.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    var below = Math.max(60, Math.min(window.innerHeight, hostRect.bottom) - rect.bottom - 8);
+    var above = Math.max(60, rect.top - Math.max(0, hostRect.top) - 8);
+    var useUp = below < 235 && above > below;
+    var list = box.querySelector(".csel-list");
+    if (list) list.style.maxHeight = Math.max(72, Math.min(218, useUp ? above : below)) + "px";
+    if (useUp) box.classList.add("drop-up"); else box.classList.remove("drop-up");
     box.classList.add("open");
   }
 }
@@ -418,19 +474,32 @@ function updateConnBadge(isOn, text) {
   b.classList.add("offline");
   b.title = text || "Офлайн-режим";
 }
-function buildElUrl(path) {
-  var h = String(appSettings.elHost || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+function buildElUrl(path, cfg) {
+  cfg = cfg || appSettings;
+  var h = String((cfg === appSettings ? cfg.elHost : cfg.host) || cfg.elHost || cfg.host || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
   return "https://" + h + "/" + String(path || "").replace(/^\/+/, "");
+}
+function elUseOn(kind) { return kind === "Expenses" ? !!appSettings.exp.use : !!appSettings.elUse; }
+function elCfgReady(kind) {
+  var cfg = kind === "Expenses" ? appSettings.exp : appSettings;
+  var host = cfg === appSettings ? (cfg.elHost || cfg.host) : (cfg.host || cfg.elHost);
+  var cid = cfg === appSettings ? (cfg.elClientId || cfg.clientId) : (cfg.clientId || cfg.elClientId);
+  return !!(elUseOn(kind) && host && cid);
 }
 async function fetchWithTimeout(url, opts, ms) {
   var ctrl = new AbortController(), id = setTimeout(function() { ctrl.abort(); }, ms || 6000);
   try { return await fetch(url, Object.assign({}, opts, { signal: ctrl.signal })); }
   finally { clearTimeout(id); }
 }
-async function getElementToken() {
-  if (!appSettings.elUse || !appSettings.elHost || !appSettings.elClientId) return "";
-  var url = buildElUrl(appSettings.elTokenPath || "/oauth2/token");
-  var auth = btoa(unescape(encodeURIComponent(appSettings.elClientId + ":" + (appSettings.elClientSecret || ""))));
+async function getElementToken(isExp) {
+  var cfg = isExp ? appSettings.exp : appSettings;
+  if (!elCfgReady(isExp ? "Expenses" : "All")) return "";
+  var host = isExp ? (cfg.host || cfg.elHost) : (cfg.elHost || cfg.host);
+  var cid = isExp ? (cfg.clientId || cfg.elClientId) : (cfg.elClientId || cfg.clientId);
+  var secret = isExp ? (cfg.clientSecret || cfg.elClientSecret || "") : (cfg.elClientSecret || cfg.clientSecret || "");
+  var tokenPath = isExp ? (cfg.tokenPath || "/oauth2/token") : (cfg.elTokenPath || cfg.tokenPath || "/oauth2/token");
+  var url = buildElUrl(tokenPath, cfg);
+  var auth = btoa(unescape(encodeURIComponent(cid + ":" + secret)));
   var resp = await fetchWithTimeout(url, {
     method: "POST",
     headers: { "Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
@@ -440,11 +509,12 @@ async function getElementToken() {
   var json = await resp.json();
   return json.id_token || json.access_token || "";
 }
-async function postElement(endpoint, payload, isSend) {
-  var tok = await getElementToken();
+async function postElement(endpoint, payload, isSend, isExp) {
+  var cfg = isExp ? appSettings.exp : appSettings;
+  var tok = await getElementToken(!!isExp);
   if (!tok) throw new Error("Нет токена");
-  var base = isSend ? (appSettings.elSendUrl || "/hs/api/") : (appSettings.elRecvUrl || "/hs/api/");
-  var url = buildElUrl(base.replace(/\/?$/, "/") + endpoint);
+  var base = isSend ? (isExp ? (cfg.sendUrl || cfg.elSendUrl || "/hs/api/") : (cfg.elSendUrl || cfg.sendUrl || "/hs/api/")) : (isExp ? (cfg.recvUrl || cfg.elRecvUrl || "/hs/api/") : (cfg.elRecvUrl || cfg.recvUrl || "/hs/api/"));
+  var url = buildElUrl(base.replace(/\/?$/, "/") + endpoint, cfg);
   var opts = { method: "POST", headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" } };
   if (payload !== undefined) opts.body = JSON.stringify(payload);
   var resp = await fetchWithTimeout(url, opts, 8000);
@@ -460,6 +530,41 @@ function mapNoteFrom1C(r) {
 function mapVacFrom1C(r) {
   return { Идентификатор: r.Ид || genUUID(), Дата: fmtRuDT(parseRuDate(r.Дата)), Номер: r.Номер || "", Сотрудник: r.ПользовательНаименование || "", СотрудникИд: r.Сотрудник || "", ДатаНачала: fmtRuDT(parseRuDate(r.ДатаНачала)), ДатаОкончания: fmtRuDT(parseRuDate(r.ДатаОкончания)), КоличествоДней: Number(r.КоличествоДней) || 0, Статус: VAC_1C_TO_RU[r.Статус] || r.Статус || "Черновик", Комментарий: r.Комментарий || "" };
 }
+function expNum(v) { if (typeof v === "number") return isFinite(v) ? v : 0; var s = String(v == null ? "" : v).replace(/[\s\u00a0]/g, "").replace(",", "."); var n = parseFloat(s); return isFinite(n) ? n : 0; }
+function round2(n) { n = Number(n) || 0; return Math.round((n + Number.EPSILON) * 100) / 100; }
+function parseMoney(v) { return expNum(v); }
+function sumExpenseRows(rows) { var s = 0; (rows || []).forEach(function(r) { s += round2(expNum(r.СуммаРасхода)); }); return round2(s); }
+function mapExpenseRowFrom1C(x) {
+  x = x || {};
+  return {
+    ВидРасхода: x.ВидРасхода || "",
+    ВидРасходаНаименование: x.ВидРасходаНаименование || "",
+    СуммаРасхода: round2(expNum(x.СуммаРасхода !== undefined ? x.СуммаРасхода : x.Сумма)),
+    ДатаПлановаяОплаты: fmtRuDT(parseRuDate(x.ДатаПлановаяОплаты)),
+    ДатаФактическаяОплаты: fmtRuDT(parseRuDate(x.ДатаФактическаяОплаты)),
+    Идентификатор: x.Идентификатор || genUUID(),
+    Описание: x.Описание || ""
+  };
+}
+function mapExpenseFrom1C(r) {
+  r = r || {};
+  var rows = (Array.isArray(r.Расходы) ? r.Расходы : []).map(mapExpenseRowFrom1C);
+  var d = fmtRuDT(parseRuDate(r.Дата));
+  rows.forEach(function(x) { if (!x.ДатаФактическаяОплаты) x.ДатаФактическаяОплаты = d; if (!x.ДатаПлановаяОплаты) x.ДатаПлановаяОплаты = d; });
+  var total = (r.Сумма !== undefined && r.Сумма !== null && r.Сумма !== "") ? round2(expNum(r.Сумма)) : (r.СуммаРасхода !== undefined ? round2(expNum(r.СуммаРасхода)) : sumExpenseRows(rows));
+  if (!total && rows.length) total = sumExpenseRows(rows);
+  return { Идентификатор: r.Ид || r.Идентификатор || genUUID(), Дата: d, Номер: String(r.Номер || ""), Сумма: total, Содержание: r.Содержание || "", Изменен: r.Изменен || "", Обновлен: r.Обновлен || "", Расходы: rows };
+}
+function expenseTo1C(item) {
+  item = item || {};
+  var total = round2(expNum(item.Сумма) || sumExpenseRows(item.Расходы));
+  return {
+    Ид: item.Идентификатор || genUUID(), Дата: toIso1C(item.Дата), Номер: String(item.Номер || ""), Сумма: total, СуммаРасхода: total, Содержание: item.Содержание || "",
+    Расходы: (item.Расходы || []).map(function(r) {
+      return { ВидРасхода: r.ВидРасхода || "", ВидРасходаНаименование: r.ВидРасходаНаименование || "", СуммаРасхода: round2(expNum(r.СуммаРасхода)), ДатаПлановаяОплаты: toIso1C(r.ДатаПлановаяОплаты || item.Дата), ДатаФактическаяОплаты: toIso1C(r.ДатаФактическаяОплаты || item.Дата), Идентификатор: r.Идентификатор || genUUID(), Описание: r.Описание || "" };
+    })
+  };
+}
 function readQueue() { try { return JSON.parse(localStorage.getItem("md_queue") || "[]"); } catch (e) { return []; } }
 function writeQueue(q) { localStorage.setItem("md_queue", JSON.stringify(q)); }
 function queueElementPush(kind, item, isDelete) {
@@ -472,27 +577,44 @@ function sendItemToElement(kind, item, isDelete) {
   if (kind === "All") return postElement("business", [{ Ид: item.Идентификатор || genUUID(), Дата: toIso1C(item.Дата) || nowIso, Номер: item.Номер || "", Категория: item.КатегорияИд || "", КатегорияНаименование: item.Категория || "Общее", КатегорияОписание: "", Исполнитель: item.ИсполнительИд || "", ИсполнительНаименование: item.Исполнитель || "", ТекстДела: item.ТекстДела || "", ДатаВыполнения: toIso1C(item.ДатаВыполнения), Приоритет: PRIO_RU_TO_1C[item.Приоритет] || "Средний", ДляВсех: !!item.ДляВсех, Выполнено: item.СтатусДела === "Выполнено", СтатусДела: STAT_RU_TO_1C[item.СтатусДела] || "НеНачато" }], true);
   if (kind === "Notes") return postElement(isDelete ? "deletenotes" : "notes", [{ Ид: item.Идентификатор || genUUID(), Дата: toIso1C(item.Период) || nowIso, Пользователь: item.ПользовательИд || genUUID(), ПользовательНаименование: item.ПользовательНаименование || appSettings.defEmp || "", ТекстЗаписи: isDelete ? "" : (item.ТекстЗаписи || ""), ПеренесеноВДело: !!item.ПеренесеноВДело, ДатаПереноса: toIso1C(item.ДатаПереноса) || nowIso, Удален: false }], true);
   if (kind === "Vacations") return postElement("vacation", [{ Ид: item.Идентификатор || genUUID(), Дата: toIso1C(item.Дата) || nowIso, Номер: item.Номер || "", Сотрудник: item.СотрудникИд || "", ПользовательНаименование: item.Сотрудник || "", ДатаНачала: toIso1C(item.ДатаНачала), ДатаОкончания: toIso1C(item.ДатаОкончания), КоличествоДней: Number(item.КоличествоДней) || 0, Статус: VAC_RU_TO_1C[item.Статус] || "Черновик", Комментарий: item.Комментарий || "" }], true);
+  if (kind === "Expenses") return postElement("expenses", [expenseTo1C(item)], true, true);
   return Promise.resolve();
 }
-async function flushElementQueue() {
-  if (!appSettings.elUse || !navigator.onLine) return;
-  var q = readQueue();
-  while (q.length) {
-    var op = q[0];
-    await sendItemToElement(op.kind, op.item, op.isDelete);
-    q.shift(); writeQueue(q);
+async function flushElementQueue(domain) {
+  if (!navigator.onLine) return;
+  var q = readQueue(), i = 0;
+  while (i < q.length) {
+    var op = q[i], isExp = op.kind === "Expenses", dom = isExp ? "expenses" : "tasks";
+    if (domain && domain !== dom) { i++; continue; }
+    if (!elCfgReady(op.kind)) { i++; continue; }
+    if (domain) {
+      await sendItemToElement(op.kind, op.item, op.isDelete);
+    } else {
+      try { await sendItemToElement(op.kind, op.item, op.isDelete); } catch (e) { i++; continue; }
+    }
+    q.splice(i, 1); writeQueue(q);
   }
 }
 function pushItemToElement(kind, item, isDelete) {
-  if (!appSettings.elUse) return;
-  if (!onlineMode || !navigator.onLine) { queueElementPush(kind, item, isDelete); return; }
+  var isExp = kind === "Expenses";
+  if (!elUseOn(kind)) return;
+  var online = isExp ? expOnlineMode : onlineMode;
+  if (!online || !navigator.onLine) { queueElementPush(kind, item, isDelete); return; }
   sendItemToElement(kind, item, isDelete)
     .then(function() {
-      flushElementQueue().catch(function() { updateConnBadge(false, "Офлайн"); });
+      flushElementQueue(isExp ? "expenses" : "tasks").catch(function() {
+        if (isExp) { expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); }
+        else updateConnBadge(false, "Офлайн");
+      });
     })
-    .catch(function() { updateConnBadge(false, "Офлайн"); queueElementPush(kind, item, isDelete); });
+    .catch(function() {
+      if (isExp) { expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); }
+      else updateConnBadge(false, "Офлайн");
+      queueElementPush(kind, item, isDelete);
+    });
 }
 async function syncAllFromElement(manual) {
+  if (typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
   if (syncBusy) return false;
   if (!appSettings.elUse || !appSettings.elHost || !appSettings.elClientId || !navigator.onLine) {
     updateConnBadge(false, navigator.onLine ? "Офлайн" : "Нет сети");
@@ -501,31 +623,71 @@ async function syncAllFromElement(manual) {
   }
   syncBusy = true; updateConnBadge(false, "Синхронизация…");
   try {
-    await flushElementQueue();
+    await flushElementQueue("tasks");
     var res = await Promise.all([postElement("business"), postElement("notes"), postElement("vacation")]);
     if (Array.isArray(res[0])) appData.All = res[0].map(mapTaskFrom1C);
     if (Array.isArray(res[1])) appData.Notes = res[1].filter(function(x) { return !x.Удален; }).map(mapNoteFrom1C);
     if (Array.isArray(res[2])) appData.Vacations = res[2].map(mapVacFrom1C);
-    saveSt(); updateConnBadge(true, "");
+    saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0; updateConnBadge(true, ""); if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (currentTab !== "Settings") renderCurrentTab();
     if (manual) showToast("Синхронизировано с 1С:Элемент");
     return true;
   } catch (e) {
-    updateConnBadge(false, "Офлайн");
+    updateConnBadge(false, "Офлайн"); if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (manual) showToast("Нет связи с 1С:Элемент — данные сохранены в кэше");
     return false;
   } finally { syncBusy = false; }
 }
+async function syncExpensesFromElement(manual) {
+  if (typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
+  if (expSyncBusy) return false;
+  var cfg = appSettings.exp;
+  if (!cfg.use || !cfg.host || !cfg.clientId || !navigator.onLine) {
+    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
+    if (manual) showToast(!cfg.use || !cfg.host ? "Настройте обмен расходами с 1С:Элемент" : "Нет сети — работаем с кэшем");
+    return false;
+  }
+  expSyncBusy = true; expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote("Синхронизация…");
+  try {
+    await flushElementQueue("expenses");
+    var res = await postElement("expenses", undefined, false, true);
+    var arr = Array.isArray(res) ? res : (res && Array.isArray(res.value) ? res.value : (res && Array.isArray(res.Расходы) ? [res] : null));
+    if (arr) appData.Expenses = arr.map(mapExpenseFrom1C);
+    saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0;
+    expOnlineMode = true; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
+    if (currentTab === "Expenses") renderCurrentTab();
+    if (manual) showToast("Расходы синхронизированы с 1С:Элемент");
+    return true;
+  } catch (e) {
+    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
+    if (manual) showToast("Нет связи с 1С:Элемент — расходы сохранены в кэше");
+    return false;
+  } finally { expSyncBusy = false; }
+}
 var syncTimer = null;
 function startSyncLoop() {
-  window.addEventListener("online", function() { if (appSettings.elUse) syncAllFromElement(false); else updateConnBadge(false, "Офлайн"); });
-  window.addEventListener("offline", function() { updateConnBadge(false, "Нет сети"); });
-  document.addEventListener("visibilitychange", function() {
-    if (!document.hidden && appSettings.elUse && navigator.onLine && !syncBusy) syncAllFromElement(false);
+  window.addEventListener("online", function() {
+    if (appSettings.elUse) syncAllFromElement(false); else updateConnBadge(false, "Офлайн");
+    if (appSettings.exp.use) syncExpensesFromElement(false);
   });
+  window.addEventListener("offline", function() {
+    updateConnBadge(false, "Нет сети");
+    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
+  });
+  document.addEventListener("visibilitychange", function() {
+    document.body.classList.toggle("app-hidden", !!document.hidden);
+    if (!document.hidden) {
+      enforceStaleLock();
+      if (appSettings.elUse && navigator.onLine && !syncBusy) syncAllFromElement(false);
+      if (appSettings.exp.use && appSettings.exp.host && appSettings.exp.clientId && navigator.onLine && !expSyncBusy) syncExpensesFromElement(false);
+    }
+  });
+  document.body.classList.toggle("app-hidden", !!document.hidden);
   if (syncTimer) clearInterval(syncTimer);
   syncTimer = setInterval(function() {
-    if (document.hidden || !appSettings.elUse || !appSettings.elHost || !appSettings.elClientId || !navigator.onLine || syncBusy) return;
-    syncAllFromElement(false);
-  }, 30000);
+    if (document.hidden) return;
+    enforceStaleLock();
+    if (appSettings.elUse && appSettings.elHost && appSettings.elClientId && navigator.onLine && !syncBusy) syncAllFromElement(false);
+    if (appSettings.exp.use && appSettings.exp.host && appSettings.exp.clientId && navigator.onLine && !expSyncBusy) syncExpensesFromElement(false);
+  }, 60000);
 }

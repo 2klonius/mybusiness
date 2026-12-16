@@ -11,20 +11,49 @@ function getTaskDayState(it) {
   return "future";
 }
 var suppressClickUntil = 0;
-var FLAME_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5c.6 3.7-2.2 5.4-3.6 7.6-1.4 2.2-1 5.3 1 7.1 1.9 1.7 4.7 1.8 6.7.1 2.3-1.9 2.7-5.2 1.1-7.7-.6 1-1.5 1.5-2.3 1.6.7-3.2-.4-6.2-2.9-8.7Z"/><path d="M12 21c2 0 3.7-1.4 3.7-3.3 0-1.5-.9-2.4-1.8-3.2-.5.9-1.2 1.3-1.9 1.3-1.6 0-2.7 1-2.7 2.5C9.3 19.9 10.5 21 12 21Z"/></svg>';
+var FLAME_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.4c.9 3.5-1.7 5.4-2.9 7.4-1.3 2.2-.9 4.8.9 6.4 1.8 1.6 4.5 1.6 6.2-.1 1.9-1.8 2-4.7.4-6.9-.6.8-1.3 1.2-2 1.4.5-3.1-.4-6-2.6-8.2Z"/></svg>';
 var CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>';
 var X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+var stickyFadeRaf = 0;
+function updateStickyFade() {
+  document.body.classList.toggle("exp-hdr-cover", currentTab === "Expenses" && window.scrollY > 2);
+  var cs = getComputedStyle(document.documentElement);
+  var hdrH = parseFloat(cs.getPropertyValue("--hdr-h")) || 0;
+  var dateH = parseFloat(cs.getPropertyValue("--date-h")) || 36;
+  var empH = parseFloat(cs.getPropertyValue("--emp-h")) || 38;
+  document.querySelectorAll(".grp-date").forEach(function(el) {
+    var over = hdrH - el.getBoundingClientRect().top;
+    el.style.opacity = over > 0.5 ? String(Math.max(0, 1 - over / dateH)) : "";
+  });
+  document.querySelectorAll(".grp-emp").forEach(function(el) {
+    var over = (hdrH + dateH) - el.getBoundingClientRect().top;
+    el.style.opacity = over > 0.5 ? String(Math.max(0, 1 - over / empH)) : "";
+  });
+}
+function initStickyFade() {
+  window.addEventListener("scroll", function() {
+    if (stickyFadeRaf) return;
+    stickyFadeRaf = requestAnimationFrame(function() { stickyFadeRaf = 0; updateStickyFade(); });
+  }, { passive: true });
+  updateStickyFade();
+}
 function updateHeaderHeight() {
   var h = document.getElementById("appHdr"); if (!h) return;
   var r = h.getBoundingClientRect();
   document.documentElement.style.setProperty("--hdr-h", Math.round(r.height) + "px");
+  updateStickyFade();
 }
 function updateViewportVars() {
   var vv = window.visualViewport;
   var vh = vv ? vv.height : window.innerHeight;
+  var top = vv ? vv.offsetTop : 0;
   var kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
   document.documentElement.style.setProperty("--vvh", Math.round(vh) + "px");
+  document.documentElement.style.setProperty("--vv-top", Math.round(top) + "px");
   document.documentElement.style.setProperty("--kb-h", Math.round(kb) + "px");
+  document.body.classList.toggle("kb-open", kb > 80);
+  var ae = document.activeElement;
+  if (kb > 80 && ae && ae.id === "searchIn" && window.scrollY > 0) window.scrollTo(0, 0);
 }
 function countFilterRules(node) {
   if (!node) return 0;
@@ -44,10 +73,36 @@ function fmtDateCompact(s, withTime) {
   if (withTime && (d.getHours() || d.getMinutes())) base += " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
   return base;
 }
+var FUTURE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+var PAST_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.7-6.4"/><polyline points="3 4 3 10 9 10"/><polyline points="12 8 12 12 15 14"/></svg>';
+function getExpenseDayState(it) {
+  var d = parseRuDate(it && it.Дата);
+  if (!d) return "past";
+  var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  if (d0 === t0) return "today";
+  return d0 > t0 ? "future" : "past";
+}
 function renderQuickBar() {
   var qb = document.getElementById("quickBar");
   updateFilterSortBadges();
   if (!qb) return;
+  if (currentTab === "Expenses") {
+    var fCnt = 0, pCnt = 0;
+    (appData.Expenses || []).forEach(function(it) {
+      if (it.Удалена) return;
+      var st = getExpenseDayState(it);
+      if (st === "future") fCnt++; else if (st === "past") pCnt++;
+    });
+    if (quickFilter.indexOf("expFuture") !== -1 && fCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "expFuture"; });
+    if (quickFilter.indexOf("expPast") !== -1 && pCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "expPast"; });
+    var ehtml = "";
+    if (fCnt > 0) ehtml += '<button type="button" class="icon-btn q-btn q-exp-future ' + (quickFilter.indexOf("expFuture") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'expFuture\')" title="Будущие расходы: ' + fCnt + '" aria-label="Будущие расходы">' + FUTURE_SVG + '<span class="q-cnt-badge">' + fCnt + '</span></button>';
+    if (pCnt > 0) ehtml += '<button type="button" class="icon-btn q-btn q-exp-past ' + (quickFilter.indexOf("expPast") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'expPast\')" title="Прошлые расходы: ' + pCnt + '" aria-label="Прошлые расходы">' + PAST_SVG + '<span class="q-cnt-badge">' + pCnt + '</span></button>';
+    qb.innerHTML = ehtml;
+    updateHeaderHeight();
+    return;
+  }
   if (currentTab !== "All") { qb.innerHTML = ""; updateHeaderHeight(); return; }
   var ovCnt = 0, tdCnt = 0;
   (appData.All || []).forEach(function(it) {
@@ -56,11 +111,11 @@ function renderQuickBar() {
     if (st === "overdue") ovCnt++;
     else if (st === "today") tdCnt++;
   });
-  if (quickFilter === "overdue" && ovCnt === 0) quickFilter = "";
-  if (quickFilter === "today" && tdCnt === 0) quickFilter = "";
+  if (quickFilter.indexOf("overdue") !== -1 && ovCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "overdue"; });
+  if (quickFilter.indexOf("today") !== -1 && tdCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "today"; });
   var html = "";
-  if (ovCnt > 0) html += '<button type="button" class="icon-btn q-btn overdue ' + (quickFilter === "overdue" ? "active" : "") + '" onclick="toggleQuickFilter(\'overdue\')" title="Просрочено: ' + ovCnt + '" aria-label="Просрочено">' + FLAME_SVG + '<span class="q-cnt-badge">' + ovCnt + '</span></button>';
-  if (tdCnt > 0) html += '<button type="button" class="icon-btn q-btn today ' + (quickFilter === "today" ? "active" : "") + '" onclick="toggleQuickFilter(\'today\')" title="Сегодня: ' + tdCnt + '" aria-label="Сегодня">' + CAL_SVG + '<span class="q-cnt-badge">' + tdCnt + '</span></button>';
+  if (ovCnt > 0) html += '<button type="button" class="icon-btn q-btn overdue ' + (quickFilter.indexOf("overdue") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'overdue\')" title="Просрочено: ' + ovCnt + '" aria-label="Просрочено">' + FLAME_SVG + '<span class="q-cnt-badge">' + ovCnt + '</span></button>';
+  if (tdCnt > 0) html += '<button type="button" class="icon-btn q-btn today ' + (quickFilter.indexOf("today") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'today\')" title="Сегодня: ' + tdCnt + '" aria-label="Сегодня">' + CAL_SVG + '<span class="q-cnt-badge">' + tdCnt + '</span></button>';
   qb.innerHTML = html;
   updateHeaderHeight();
 }
@@ -75,30 +130,34 @@ function animateListChange(mutator) {
   requestAnimationFrame(function() {
     area.querySelectorAll(".sw-wrap[data-uid]").forEach(function(el) {
       var oldR = prev[el.dataset.uid], newR = el.getBoundingClientRect();
+      clearTimeout(el._animCleanTm);
       if (oldR) {
         var dx = oldR.left - newR.left, dy = oldR.top - newR.top;
         if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
           el.style.transition = "none";
-          el.style.transform = "translate(" + dx + "px," + dy + "px)";
+          el.style.transform = "translate3d(" + dx + "px," + dy + "px,0)";
+          el.style.willChange = "transform";
           void el.offsetWidth;
-          el.style.transition = "transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)";
+          el.style.transition = "transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)";
           el.style.transform = "";
+          el._animCleanTm = setTimeout(function() {
+            el.style.transition = ""; el.style.willChange = ""; el.style.transform = "";
+          }, 400);
         }
       } else {
-        el.style.opacity = "0"; el.style.transform = "scale(0.95)";
+        el.style.opacity = "0"; el.style.transform = "scale(0.96)"; el.style.willChange = "transform, opacity";
         void el.offsetWidth;
-        el.style.transition = "opacity 0.28s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)";
+        el.style.transition = "opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
         el.style.opacity = "1"; el.style.transform = "";
+        el._animCleanTm = setTimeout(function() {
+          el.style.transition = ""; el.style.willChange = ""; el.style.opacity = ""; el.style.transform = "";
+        }, 320);
       }
     });
   });
 }
-function animateRemoveTargets(targets, after) {
-  var wraps = [];
-  targets.forEach(function(i) {
-    var el = document.querySelector('.sw-wrap[data-tab="' + currentTab + '"][data-idx="' + i + '"]');
-    if (el && wraps.indexOf(el) === -1) wraps.push(el);
-  });
+function animateRemoveWraps(wraps, after) {
+  wraps = (wraps || []).filter(function(el) { return el && el.isConnected && !el.classList.contains("removing"); });
   if (!wraps.length) { after(); return; }
   wraps.forEach(function(el) {
     var h = el.getBoundingClientRect().height;
@@ -107,13 +166,30 @@ function animateRemoveTargets(targets, after) {
     requestAnimationFrame(function() {
       el.style.height = "0px";
       el.style.opacity = "0";
-      el.style.transform = "translateX(" + (el.classList.contains("sw-open-l") ? "-42px" : "42px") + ") scale(0.93)";
+      el.style.transform = "translate3d(" + (el.classList.contains("sw-open-l") ? "-42px" : "42px") + ",0,0) scale(0.94)";
     });
   });
   setTimeout(after, 330);
 }
+function animateRemoveTargets(targets, after) {
+  var wraps = [];
+  targets.forEach(function(i) {
+    var el = document.querySelector('.sw-wrap[data-tab="' + currentTab + '"][data-idx="' + i + '"]');
+    if (el && wraps.indexOf(el) === -1) wraps.push(el);
+  });
+  animateRemoveWraps(wraps, after);
+}
 function toggleQuickFilter(code) {
-  animateListChange(function() { quickFilter = (quickFilter === code) ? "" : code; renderCurrentTab(); });
+  animateListChange(function() {
+    var k = quickFilter.indexOf(code);
+    if (k >= 0) quickFilter.splice(k, 1);
+    else {
+      quickFilter.push(code);
+      if (code === "expFuture") expFutureCollapsed = false;
+      if (code === "expPast") expPastCollapsed = false;
+    }
+    renderCurrentTab();
+  });
 }
 function evalFilterNode(node, row) {
   if (!node) return true;
@@ -128,6 +204,10 @@ function evalFilterNode(node, row) {
   if (node.op === "not_contains") return a.indexOf(b) === -1;
   if (node.op === "eq") return a === b;
   if (node.op === "neq") return a !== b;
+  if (node.field === "Сумма" || node.field === "СуммаРасхода" || node.field === "КоличествоДней") {
+    var na = expNum(raw), nb = expNum(v);
+    return node.op === "gt" ? na > nb : na < nb;
+  }
   var da = parseRuDate(raw), db = parseRuDate(v);
   if (da && db) return node.op === "gt" ? da > db : da < db;
   return node.op === "gt" ? a > b : a < b;
@@ -137,6 +217,11 @@ function compareRows(a, b, rules) {
   for (var i = 0; i < rules.length; i++) {
     var f = rules[i].field, dir = rules[i].dir === "desc" ? -1 : 1, va = a[f], vb = b[f];
     if (f === "Приоритет") { var pa = prMap[va] || 9, pb = prMap[vb] || 9; if (pa !== pb) return (pa - pb) * dir; continue; }
+    if (f === "Сумма" || f === "СуммаРасхода" || f === "КоличествоДней") {
+      var na = Number(va) || 0, nb = Number(vb) || 0;
+      if (na !== nb) return (na - nb) * dir;
+      continue;
+    }
     var da = parseRuDate(va), db = parseRuDate(vb);
     if (da && db) { if (da.getTime() !== db.getTime()) return (da - db) * dir; continue; }
     var cmp = String(va || "").localeCompare(String(vb || ""), "ru", { numeric: true });
@@ -154,17 +239,23 @@ function clearSearch() {
   document.getElementById("searchClr").style.display = "none";
   animateListChange(function() { renderCurrentTab(); });
 }
+var lastPageTab = "All";
 function syncTabUI(tab) {
-  var titles = { All: "Дела", Notes: "Блокнот", Vacations: "Отпуска", Settings: "Меню" };
+  var titles = { All: "Дела", Notes: "Блокнот", Vacations: "Отпуска", Expenses: "Расходы", Settings: "Настройки" };
   document.getElementById("pageTitle").textContent = titles[tab] || "Дела";
   var isSet = tab === "Settings";
   var dock = document.getElementById("dock"); if (dock) dock.classList.toggle("settings-mode", isSet);
-  document.getElementById("btnSort").style.display = isSet ? "none" : "inline-flex";
-  document.getElementById("btnFilt").style.display = isSet ? "none" : "inline-flex";
+  var sb = document.getElementById("searchBox"); if (sb) sb.style.display = isSet ? "none" : "flex";
+  var sortBtn = document.getElementById("btnSort"); if (sortBtn) sortBtn.style.display = isSet ? "none" : "inline-flex";
+  var filtBtn = document.getElementById("btnFilt"); if (filtBtn) filtBtn.style.display = isSet ? "none" : "inline-flex";
+  var scb = document.getElementById("settingsCloseBtn"); if (scb) scb.style.display = isSet ? "inline-flex" : "none";
   document.body.classList.toggle("tab-all", tab === "All");
+  document.body.classList.toggle("tab-settings", isSet);
+  document.body.classList.toggle("tab-expenses", tab === "Expenses");
   document.querySelectorAll(".pp-item").forEach(function(b) { b.classList.toggle("active", b.dataset.tab === tab); });
   renderQuickBar();
 }
+function closeSettings() { switchTab(lastPageTab || "All"); }
 function togglePageChooser(ev) {
   if (ev) ev.stopPropagation();
   var p = document.getElementById("pagePicker");
@@ -177,8 +268,10 @@ function pickPage(tab, idx) { closePageChooser(); switchTab(tab, idx); }
 function switchTab(tab, idx) {
   closePageChooser();
   if (currentTab === tab) return;
+  if (tab === "Settings") { if (currentTab && currentTab !== "Settings") lastPageTab = currentTab; }
+  else lastPageTab = tab;
   currentTab = tab; clearSelection();
-  if (tab !== "All") quickFilter = "";
+  quickFilter = [];
   syncTabUI(tab);
   var area = document.getElementById("contentArea");
   area.classList.add("fade-out");
@@ -198,22 +291,44 @@ function toggleGroupCollapse(key, hdrEl) {
 function renderCurrentTab() {
   renderQuickBar();
   var area = document.getElementById("contentArea");
-  if (currentTab === "Settings") { renderSettings(area); return; }
+  if (currentTab === "Settings") { document.body.classList.remove("empty-list"); renderSettings(area); return; }
   var raw = appData[currentTab] || [], list = [];
   for (var i = 0; i < raw.length; i++) {
-    var it = raw[i]; if (it.Удалена) continue;
-    if (currentTab === "All" && quickFilter && (!isTaskActive(it) || getTaskDayState(it) !== quickFilter)) continue;
-    if (!evalFilterNode(filterTree[currentTab], it)) continue;
-    if (searchQuery && Object.values(it).join(" ").toLowerCase().indexOf(searchQuery) === -1) continue;
-    list.push(Object.assign({ _i: i }, it));
+    var it = raw[i];
+    var pActive = typeof pendingSwipes !== "undefined" && pendingSwipes.some(function(r) { return r.tabAt === currentTab && r.targets.indexOf(i) !== -1; });
+    if (it.Удалена && !pActive) continue;
+    if (!pActive) {
+      if (currentTab === "All" && quickFilter.length && (!isTaskActive(it) || quickFilter.indexOf(getTaskDayState(it)) === -1)) continue;
+      if (currentTab === "Expenses" && quickFilter.length) {
+        var expSt = getExpenseDayState(it);
+        if (expSt === "future" && quickFilter.indexOf("expFuture") === -1) continue;
+        if (expSt === "past" && quickFilter.indexOf("expPast") === -1) continue;
+      }
+      var testObj = it;
+      if (currentTab === "Expenses") testObj = Object.assign({}, it, { ВидРасхода: expDocTypeNames(it) });
+      if (!evalFilterNode(filterTree[currentTab], testObj)) continue;
+      if (searchQuery) {
+        var hay = currentTab === "Expenses" ? expDocSearchText(it) : Object.values(it).join(" ");
+        if (hay.toLowerCase().indexOf(searchQuery) === -1) continue;
+      }
+    }
+    var itemObj = Object.assign({ _i: i }, it);
+    if (currentTab === "Expenses") { itemObj._search = expDocSearchText(it); itemObj.ВидРасхода = expDocTypeNames(it); }
+    list.push(itemObj);
   }
   list.sort(function(a, b) { return compareRows(a, b, sortRules[currentTab] || []); });
   if (!list.length) {
-    area.innerHTML = '<div class="empty"><div>Список пуст</div></div>';
+    var rawHas = raw.some(function(x) { return !x.Удалена; });
+    document.body.classList.add("empty-list");
+    area.innerHTML = '<div class="empty"><div>' + ((rawHas || searchQuery) ? "Нет подходящих записей" : "Список пуст") + '</div></div>';
     updateHeaderHeight();
+    if (window.scrollY > 0) window.scrollTo(0, 0);
     return;
   }
-  if (currentTab === "All") {
+  document.body.classList.remove("empty-list");
+  if (currentTab === "Expenses") {
+    area.innerHTML = renderExpensesList(list);
+  } else if (currentTab === "All") {
     var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     var groups = {}, gOrder = [];
     list.forEach(function(it) {
@@ -241,14 +356,15 @@ function renderCurrentTab() {
       var empHtml = g.eOrder.map(function(emp) {
         var ek = "e:" + gk + ":" + emp, eCol = collapsedGroups.has(ek);
         var cards = '<div class="grp-body ' + (eCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + g.emps[emp].map(cardTask).join("") + '</div></div></div>';
-        return '<div class="grp-emp ' + (eCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div>' + cards;
+        return '<div class="grp-emp-wrap"><div class="grp-emp ' + (eCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div>' + cards + '</div>';
       }).join("");
-      return '<div class="grp-date ' + (gk === "overdue" ? "overdue " : "") + (dCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'d:' + gk + '\',this)"><span class="grp-date-title">' + esc(g.label) + '</span></div><div class="grp-body ' + (dCol ? "collapsed" : "") + '"><div class="grp-body-in">' + empHtml + '</div></div>';
+      return '<div class="grp-date-wrap"><div class="grp-date ' + (gk === "overdue" ? "overdue " : "") + (dCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'d:' + gk + '\',this)"><span class="grp-date-title">' + esc(g.label) + '</span></div><div class="grp-body ' + (dCol ? "collapsed" : "") + '"><div class="grp-body-in">' + empHtml + '</div></div></div>';
     }).join("");
   } else if (currentTab === "Notes") area.innerHTML = '<div class="grid">' + list.map(cardNote).join("") + '</div>';
   else if (currentTab === "Vacations") area.innerHTML = '<div class="grid">' + list.map(cardVac).join("") + '</div>';
   updateHeaderHeight();
   bindCards();
+  restorePendingRows();
 }
 var SW_ICONS = {
   postpone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>',
@@ -256,9 +372,11 @@ var SW_ICONS = {
   cancel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
   done: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
   delNote: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
-  toTask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>'
+  toTask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+  copyExp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>'
 };
-var SW_LABELS = { postpone: "Отложить", resched: "Перенести", cancel: "Отменить", done: "Выполнить", delNote: "Удалить", toTask: "В дела", approveVac: "Утвердить", cancelVac: "Отменить" };
+var SW_LABELS = { postpone: "Отложить", resched: "Перенести", cancel: "Отменить", done: "Выполнить", delNote: "Удалить", toTask: "В дела", approveVac: "Утвердить", cancelVac: "Отменить", copyExp: "Копировать", trash: "Удалить" };
 SW_ICONS.approveVac = SW_ICONS.done; SW_ICONS.cancelVac = SW_ICONS.cancel;
 function swBtn(act, idx, cls, edge, icoKey) {
   var lbl = SW_LABELS[icoKey] || "";
@@ -275,6 +393,9 @@ function wrapSwipe(innerHtml, tab, idx, isDone, isSel, extraCls) {
   } else if (tab === "Vacations") {
     lAct = swBtn("cancelVac", idx, "sw-red", "left", "cancelVac");
     rAct = swBtn("approveVac", idx, "sw-grn", "right", "approveVac");
+  } else if (tab === "Expenses") {
+    lAct = swBtn("copyExp", idx, "sw-blu", "left", "copyExp");
+    rAct = swBtn("reschedExp", idx, "sw-amb", "right", "resched");
   }
   var cls = "card " + (extraCls || "") + (isDone ? " done" : "") + (isSel ? " selected" : "");
   var uid = (appData[tab] && appData[tab][idx] && appData[tab][idx].Идентификатор) || (tab + "_" + idx);
@@ -296,17 +417,553 @@ function cardVac(it) {
   var cm = it.Комментарий ? '<div style="font-size:14.5px;color:var(--muted)">' + linkify(it.Комментарий) + '</div>' : '';
   return wrapSwipe('<div class="card-top"><div class="card-title">' + esc(it.Сотрудник || "Без сотрудника") + '</div></div>' + cm + '<div class="pills"><span class="pill c-red">' + fmtDate(it.ДатаНачала) + '</span><span class="pill c-red">' + fmtDate(it.ДатаОкончания) + '</span><span class="pill c-blu">' + (it.КоличествоДней || 0) + ' дн.</span></div>', "Vacations", it._i, it.Статус === "Отменен", selectedSet.has(it._i), "");
 }
-function updateSelBar() {
-  var bar = document.getElementById("selBar"), hdr = document.getElementById("appHdr");
-  if (selectedSet.size > 0) {
-    document.getElementById("selCount").textContent = "Выбрано: " + selectedSet.size;
-    bar.classList.add("show");
-    if (hdr) hdr.classList.add("has-sel");
-  } else {
-    bar.classList.remove("show");
-    if (hdr) hdr.classList.remove("has-sel");
+/* ---------- Расходы ---------- */
+var PLUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+var expFutureCollapsed = true, expPastCollapsed = false;
+var expCtx = { mode: null, rowIdx: -1, rowIsNew: false, rowDraft: null, isCopy: false };
+var expDraft = null, expDraftIdx = -1, expDraftIsNew = false, expRowSel = new Set();
+function expMoney(n) {
+  var v = round2(Number(n) || 0), neg = v < 0; v = Math.abs(v);
+  var intPart = Math.floor(v + 1e-9), frac = Math.round((v - intPart) * 100), s = String(intPart), groups = [];
+  while (s.length > 3) { groups.unshift(s.slice(-3)); s = s.slice(0, -3); }
+  if (groups.length) s = s + " " + groups.join(" ");
+  if (frac > 0) s += "," + pad2(frac);
+  return (neg ? "−" : "") + s + " ₽";
+}
+function fmtMoney(n) { return expMoney(n); }
+function fmtAmountPlain(n) { var v = round2(Number(n) || 0); if (Math.abs(v - Math.round(v)) < 0.004) return String(Math.round(v)); return String(v).replace(".", ","); }
+function fmtDateShortDM(s) { var d = parseRuDate(s); if (!d) return "—"; return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + (d.getFullYear() !== getTZNow().getFullYear() ? "." + String(d.getFullYear()).slice(-2) : ""); }
+function fmtDateWithWeekday(s) {
+  var d = parseRuDate(s); if (!d) return "Без даты";
+  var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  var diff = Math.round((d0 - t0) / 86400000);
+  return (diff === 0 ? "Сегодня, " : diff === 1 ? "Завтра, " : diff === -1 ? "Вчера, " : "") + d.getDate() + " " + MONTHS_RU[d.getMonth()] + (d.getFullYear() !== now.getFullYear() ? " " + d.getFullYear() : "") + " (" + DAYS_RU[d.getDay()].toLowerCase() + ")";
+}
+function expDocTypeNames(doc) {
+  var seen = {}, names = [];
+  (doc.Расходы || []).forEach(function(r) { var n = String(r.ВидРасходаНаименование || "").trim(); if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; names.push(n); } });
+  return names.join(", ");
+}
+function expDocSearchText(doc) {
+  var parts = [doc.Содержание || ""];
+  (doc.Расходы || []).forEach(function(r) { parts.push(r.ВидРасходаНаименование || "", r.Описание || ""); });
+  return parts.join(" ");
+}
+function expenseContentText(doc) {
+  var names = expDocTypeNames(doc);
+  if (names) return names;
+  var c = String(doc.Содержание || "").trim();
+  return c || "Без содержания";
+}
+function expenseTotal(doc) {
+  var rows = doc.Расходы || [];
+  if (rows.length) return sumExpenseRows(rows);
+  var v = doc.Сумма;
+  if (v === undefined || v === null || v === "") return 0;
+  return round2(expNum(v));
+}
+function pluralRows(n) { var m10 = n % 10, m100 = n % 100; if (m10 === 1 && m100 !== 11) return "строка"; if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "строки"; return "строк"; }
+function cardExp(it) {
+  var total = expenseTotal(it), content = expenseContentText(it), rows = it.Расходы || [];
+  var html = '<div class="exp-card-main"><div class="exp-card-info"><div class="exp-card-title">' + esc(content) + '</div><div class="exp-card-meta"><span class="exp-date-pill">' + CAL_SVG + '<span>' + esc(fmtDateWithWeekday(it.Дата)) + '</span></span>' + (it.Номер ? '<span class="pill c-gry">№ ' + esc(it.Номер) + '</span>' : '') + (rows.length ? '<span class="pill c-gry">' + rows.length + ' ' + pluralRows(rows.length) + '</span>' : '') + '</div></div><div class="exp-card-amount">' + esc(fmtMoney(total)) + '</div></div>';
+  return wrapSwipe(html, "Expenses", it._i, false, selectedSet.has(it._i), "exp-item");
+}
+function renderExpensesList(list) {
+  var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var today = [], future = [], past = [];
+  list.forEach(function(it) {
+    var d = parseRuDate(it.Дата);
+    if (!d) { past.push(it); return; }
+    var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    if (d0 === t0) today.push(it); else if (d0 > t0) future.push(it); else past.push(it);
+  });
+  var todayTotal = 0; today.forEach(function(x) { todayTotal += expenseTotal(x); });
+  var html = '<section class="exp-today"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">На сегодня</div><div class="exp-today-date">' + esc(fmtDateWithWeekday(fmtRuDT(now))) + '</div></div>' + (today.length ? '<div class="exp-today-head-r"><div class="exp-today-sum">' + esc(fmtMoney(todayTotal)) + '</div><button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button></div>' : '') + '</div>';
+  if (today.length) html += '<div class="grid exp-today-grid">' + today.map(cardExp).join("") + '</div>';
+  else html += '<div class="exp-today-empty"><div class="exp-today-empty-txt">Расходов на сегодня нет</div><button type="button" class="btn btn-pri btn-sm" onclick="openCreateExpense(true)">Добавить</button></div>';
+  html += '</section>';
+  function expGroupHtml(cls, title, items, collapsed, toggleFn) {
+    return '<section class="exp-group ' + cls + (collapsed ? ' collapsed' : '') + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (collapsed ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span></div><div class="grp-body ' + (collapsed ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + items.map(cardExp).join("") + '</div></div></div></div></section>';
   }
-  document.body.classList.toggle("select-mode", selectedSet.size > 0);
+  if (future.length) html += expGroupHtml("exp-future", "Будущие расходы", future, expFutureCollapsed, "toggleExpFuture");
+  if (past.length) html += expGroupHtml("exp-past", "Прошлые расходы", past, expPastCollapsed, "toggleExpPast");
+  return html;
+}
+function toggleExpSection(sel, collapsed) {
+  var s = document.querySelector(sel); if (!s) return;
+  s.classList.toggle("collapsed", collapsed);
+  var h = s.querySelector(".exp-group-date"), b = s.querySelector(".grp-body");
+  if (h) h.classList.toggle("collapsed", collapsed);
+  if (b) b.classList.toggle("collapsed", collapsed);
+}
+function toggleExpFuture() {
+  expFutureCollapsed = !expFutureCollapsed;
+  toggleExpSection(".exp-future", expFutureCollapsed);
+}
+function toggleExpPast() {
+  expPastCollapsed = !expPastCollapsed;
+  toggleExpSection(".exp-past", expPastCollapsed);
+}
+function deepCloneExp(o) { return JSON.parse(JSON.stringify(o || {})); }
+function recalcExpenseDraftTotal(doc) { if (!doc) return 0; doc.Сумма = sumExpenseRows(doc.Расходы || []); return doc.Сумма; }
+function findExpenseTypeId(name) {
+  var t = String(name || "").trim().toLowerCase(); if (!t) return "";
+  var docs = (appData.Expenses || []).concat(expDraft ? [expDraft] : []);
+  for (var i = 0; i < docs.length; i++) {
+    var rows = docs[i].Расходы || [];
+    for (var j = 0; j < rows.length; j++) {
+      if (String(rows[j].ВидРасходаНаименование || "").trim().toLowerCase() === t && rows[j].ВидРасхода) return rows[j].ВидРасхода;
+    }
+  }
+  return "";
+}
+function makeEmptyExpenseDoc(dateStr) { return { Идентификатор: genUUID(), Дата: dateStr || fmtRuDT(getTZNow()), Номер: "", Сумма: 0, Содержание: "", Расходы: [] }; }
+function openExpenseDocDraft(draft, isNewFlag, idx, isCopy) {
+  closeAllSwipes(); closeAllExpRowSwipes();
+  expDraft = draft; expDraftIsNew = !!isNewFlag; expDraftIdx = typeof idx === "number" ? idx : -1;
+  if (expDraft) expDraft.Содержание = expDocTypeNames(expDraft);
+  expCtx.mode = "doc"; expCtx.rowIdx = -1; expCtx.rowIsNew = false; expCtx.rowDraft = null; expCtx.isCopy = !!isCopy;
+  expRowSel.clear(); cardDirty = false;
+  modalCtx = { sh: "Expenses", idx: expDraftIdx, isNew: expDraftIsNew };
+  var m = document.getElementById("mSheet"); m.classList.remove("list-modal", "exp-row-modal"); m.classList.add("form-modal", "exp-doc-modal");
+  document.body.classList.add("form-open");
+  renderExpenseDocModal();
+  openModalSheet();
+}
+function openCreateExpense(todayOnly) {
+  var now = getTZNow();
+  var dateStr = todayOnly === false ? fmtRuDT(now) : fromInD(toInD(now));
+  openExpenseDocDraft(makeEmptyExpenseDoc(dateStr), true, -1, false);
+}
+function openExpenseDoc(idx) {
+  if (!appData.Expenses || !appData.Expenses[idx]) return;
+  openExpenseDocDraft(deepCloneExp(appData.Expenses[idx]), false, idx, false);
+}
+function copyExpenseDoc(idx) {
+  var src = appData.Expenses && appData.Expenses[idx]; if (!src) return;
+  var cp = deepCloneExp(src);
+  cp.Идентификатор = genUUID(); cp.Номер = "";
+  (cp.Расходы || []).forEach(function(r) { r.Идентификатор = genUUID(); });
+  recalcExpenseDraftTotal(cp);
+  openExpenseDocDraft(cp, true, -1, true);
+}
+function discardExpenseDoc() {
+  expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; cardDirty = false;
+  closeModal(true);
+}
+function syncExpDocFields() {
+  if (!expDraft) return;
+  var d = document.getElementById("e_d"); if (d && d.value) expDraft.Дата = fromInD(d.value);
+  var n = document.getElementById("e_num"); if (n) expDraft.Номер = n.value.trim();
+  expDraft.Содержание = expDocTypeNames(expDraft);
+  var c = document.getElementById("e_content"); if (c) c.value = expDraft.Содержание;
+}
+function onExpDocDateChange(val) {
+  if (!expDraft) return;
+  var old = expDraft.Дата;
+  syncExpDocFields();
+  var nd = val ? fromInD(val) : expDraft.Дата;
+  expDraft.Дата = nd;
+  if (nd !== old) (expDraft.Расходы || []).forEach(function(r) { r.ДатаФактическаяОплаты = nd; r.ДатаПлановаяОплаты = nd; });
+  cardDirty = true;
+  renderExpenseDocModal();
+}
+function expRowHtml(row, idx, rowDate) {
+  var selected = expRowSel.has(idx);
+  var type = String(row.ВидРасходаНаименование || "").trim() || "Без вида";
+  var desc = String(row.Описание || "").trim();
+  var sum = fmtMoney(expNum(row.СуммаРасхода));
+  return '<div class="exp-row-wrap" data-erow="' + idx + '"><div class="exp-row-actions row-left"><button type="button" class="exp-row-btn copy" title="Копировать строку" aria-label="Копировать строку" onclick="execExpRowCopy(' + idx + ',event)"><span>' + SW_ICONS.copyExp + '</span></button></div><div class="exp-row-actions row-right"><button type="button" class="exp-row-btn del" title="Удалить строку" aria-label="Удалить строку" onclick="execExpRowDelete(' + idx + ',event)"><span>' + SW_ICONS.trash + '</span></button></div><div class="exp-row' + (selected ? ' selected' : '') + '" data-erow-idx="' + idx + '"><div class="exp-row-main"><div class="exp-row-type">' + esc(type) + '</div><div class="exp-row-sum">' + esc(sum) + '</div></div>' + (desc ? '<div class="exp-row-desc">' + esc(desc) + '</div>' : '') + '</div></div>';
+}
+function renderExpenseRowsHtml() {
+  var rows = ((expDraft && expDraft.Расходы) ? expDraft.Расходы : []).map(function(r, i) { return { r: r, i: i }; });
+  rows.sort(function(a, b) {
+    var d = (expNum(b.r.СуммаРасхода) || 0) - (expNum(a.r.СуммаРасхода) || 0);
+    if (d !== 0) return d;
+    return String(a.r.ВидРасходаНаименование || "").localeCompare(String(b.r.ВидРасходаНаименование || ""), "ru");
+  });
+  if (!rows.length) return '<div class="exp-empty-rows">Строк пока нет. Нажмите «Добавить строку».</div>';
+  return rows.map(function(x) { return expRowHtml(x.r, x.i, expDraft.Дата); }).join("");
+}
+function renderExpenseDocModal() {
+  if (!expDraft) return;
+  var m = document.getElementById("mSheet"); if (!m) return;
+  m.classList.remove("list-modal", "exp-row-modal"); m.classList.add("form-modal", "exp-doc-modal");
+  document.body.classList.add("form-open");
+  expDraft.Содержание = expDocTypeNames(expDraft);
+  var rowsCount = (expDraft.Расходы || []).length, total = expenseTotal(expDraft);
+  var title = expDraftIsNew ? (expCtx.isCopy ? "Копия расхода" : "Новый расход") : "Расход";
+  var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
+  var advBtn = '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button>';
+  var summary = '<div class="adv-bar" onclick="toggleAdvPanel()" title="Дополнительно"><div class="form-summary" id="formSummary"></div></div>';
+  m.innerHTML = '<div class="m-head"><h2>' + title + '</h2><div class="m-head-acts">' + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
+    '<div class="form-card exp-doc-card">' + summary +
+      '<div class="exp-doc-body ta-wrap">' +
+        '<div class="exp-doc-total"><div class="exp-doc-total-sum" id="expDocTotal">' + esc(fmtMoney(total)) + '</div><input type="date" class="fc exp-doc-date" id="e_d" value="' + toInD(expDraft.Дата) + '" onchange="onExpDocDateChange(this.value)" aria-label="Дата расхода" /></div>' +
+        '<div class="exp-rows-head"><div class="exp-rows-title">Строки расхода <span class="exp-rows-cnt" id="expDocRowsCnt">' + rowsCount + '</span></div><button type="button" class="btn btn-pri btn-sm exp-add-row-btn" onclick="openExpenseRowModal(-1,true)">+ Добавить строку</button></div>' +
+        '<div id="expRowSelBar"></div>' +
+        '<div class="exp-rows-list" id="expRowsList">' + renderExpenseRowsHtml() + '</div>' +
+      '</div>' +
+      '<div class="adv-panel" id="advPanel">' +
+        '<div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>' +
+        '<div class="adv-body">' +
+          '<div class="fg"><label>Номер</label><input type="text" class="fc" id="e_num" value="' + esc(expDraft.Номер || "") + '" placeholder="Необязательно" oninput="cardDirty=true;expDraft.Номер=this.value;refreshFormSummary()" /></div>' +
+          '<div class="fg"><label>Содержание</label><textarea class="fc exp-doc-content" id="e_content" readonly placeholder="Формируется автоматически по видам расходов">' + esc(expDraft.Содержание || "") + '</textarea></div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseDoc()">Сохранить</button></div>';
+  updateExpRowSelBar(); bindExpRows(); refreshFormSummary();
+  if (document.getElementById("advPanel") && document.getElementById("advPanel").classList.contains("open")) positionAdvPanel();
+}
+function saveExpenseDoc() {
+  if (!expDraft) return;
+  syncExpDocFields();
+  var doc = expDraft;
+  if (!doc.Идентификатор) doc.Идентификатор = genUUID();
+  if (!doc.Дата) doc.Дата = fmtRuDT(getTZNow());
+  doc.Номер = String(doc.Номер || "").trim();
+  doc.Расходы = Array.isArray(doc.Расходы) ? doc.Расходы : [];
+  doc.Расходы.forEach(function(r) {
+    if (!r.Идентификатор) r.Идентификатор = genUUID();
+    r.ВидРасходаНаименование = String(r.ВидРасходаНаименование || "").trim();
+    if (!r.ВидРасхода) r.ВидРасхода = findExpenseTypeId(r.ВидРасходаНаименование) || genUUID();
+    r.СуммаРасхода = round2(expNum(r.СуммаРасхода));
+    r.ДатаФактическаяОплаты = doc.Дата; r.ДатаПлановаяОплаты = doc.Дата;
+    r.Описание = String(r.Описание || "").trim();
+  });
+  doc.Содержание = expDocTypeNames(doc);
+  doc.Сумма = sumExpenseRows(doc.Расходы);
+  if (expDraftIsNew) {
+    appData.Expenses.unshift(doc);
+  } else {
+    var gi = -1;
+    for (var i = 0; i < appData.Expenses.length; i++) if (appData.Expenses[i].Идентификатор === doc.Идентификатор) { gi = i; break; }
+    if (gi >= 0) appData.Expenses[gi] = doc; else appData.Expenses.unshift(doc);
+  }
+  saveSt(); pushItemToElement("Expenses", doc, false);
+  expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; expCtx.isCopy = false; cardDirty = false; expDraftIsNew = false;
+  closeModal(true);
+  animateListChange(function() { if (currentTab === "Expenses") renderCurrentTab(); });
+  showToast("Сохранено");
+}
+function updateExpRowSelBar() {
+  var el = document.getElementById("expRowSelBar"); if (!el) return;
+  if (!expRowSel.size) { el.innerHTML = ""; return; }
+  el.innerHTML = '<div class="exp-row-selbar"><span class="exp-row-selcnt">Выбрано: ' + expRowSel.size + '</span><div class="exp-row-selact"><button type="button" class="exp-selbtn" onclick="execExpRowCopy(-1,event)">' + SW_ICONS.copyExp + '<span>Копировать</span></button><button type="button" class="exp-selbtn del" onclick="execExpRowDelete(-1,event)">' + SW_ICONS.trash + '<span>Удалить</span></button><button type="button" class="exp-selbtn clear" onclick="clearExpRowSel()">Снять</button></div></div>';
+}
+function clearExpRowSel() { expRowSel.clear(); refreshExpRowSelectionUI(); }
+function refreshExpRowSelectionUI() {
+  if (!expDraft) return;
+  document.querySelectorAll("#expRowsList .exp-row-wrap").forEach(function(w) {
+    var idx = Number(w.dataset.erow), row = w.querySelector(".exp-row");
+    if (row) row.classList.toggle("selected", expRowSel.has(idx));
+  });
+  updateExpRowSelBar();
+}
+function expRowTargets(idx) { return expRowSel.size ? Array.from(expRowSel) : (idx >= 0 ? [idx] : []); }
+function execExpRowDelete(idx, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  if (!expDraft) return;
+  var targets = expRowTargets(idx); if (!targets.length) return;
+  closeAllExpRowSwipes(); syncExpDocFields();
+  targets.sort(function(a, b) { return b - a; }).forEach(function(i) { if (expDraft.Расходы && expDraft.Расходы[i]) expDraft.Расходы.splice(i, 1); });
+  recalcExpenseDraftTotal(expDraft); expDraft.Содержание = expDocTypeNames(expDraft); expRowSel.clear(); cardDirty = true;
+  renderExpenseDocModal();
+}
+function execExpRowCopy(idx, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  if (!expDraft) return;
+  var targets = expRowTargets(idx); if (!targets.length) return;
+  closeAllExpRowSwipes(); syncExpDocFields();
+  expDraft.Расходы = expDraft.Расходы || [];
+  var newRows = [];
+  targets.sort(function(a, b) { return a - b; }).forEach(function(i) {
+    var src = expDraft.Расходы[i]; if (!src) return;
+    var cp = deepCloneExp(src);
+    cp.Идентификатор = genUUID(); cp.ДатаФактическаяОплаты = expDraft.Дата; cp.ДатаПлановаяОплаты = expDraft.Дата;
+    newRows.push(cp);
+  });
+  if (!newRows.length) return;
+  newRows.forEach(function(r) { expDraft.Расходы.push(r); });
+  recalcExpenseDraftTotal(expDraft); expDraft.Содержание = expDocTypeNames(expDraft); expRowSel.clear(); cardDirty = true;
+  renderExpenseDocModal();
+}
+function closeAllExpRowSwipes(except) {
+  document.querySelectorAll(".exp-row-wrap.sw-open-l, .exp-row-wrap.sw-open-r").forEach(function(w) { if (w !== except && w._resetExpRow) w._resetExpRow(); });
+}
+var EXP_ROW_OPEN_SHIFT = 72;
+function bindExpRows() {
+  document.querySelectorAll("#expRowsList .exp-row-wrap").forEach(function(wrap) {
+    var row = wrap.querySelector(".exp-row"), idx = Number(wrap.dataset.erow);
+    if (!row) return;
+    var base = 0, sx = 0, sy = 0, dragging = false, lpTimer = null, pressTimer = null, lpFired = false, dx = 0, side = 0;
+    function setOffset(off) {
+      base = off; row.style.transform = off ? "translateX(" + off + "px)" : "";
+      wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8);
+    }
+    wrap._resetExpRow = function() {
+      clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing");
+      if (base !== 0) { row.style.transition = "transform 0.26s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); }
+    };
+    function end(e) {
+      clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing");
+      if (lpFired) { lpFired = false; sx = 0; sy = 0; dragging = false; return; }
+      if (dragging) {
+        dragging = false; sx = 0; sy = 0;
+        row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)";
+        if (base !== 0) { var startAbs = Math.abs(base); setOffset(Math.abs(dx) < startAbs * 0.55 ? 0 : base); }
+        else if (dx <= -36) setOffset(-EXP_ROW_OPEN_SHIFT);
+        else if (dx >= 36) setOffset(EXP_ROW_OPEN_SHIFT);
+        else setOffset(0);
+        return;
+      }
+      sx = 0; sy = 0;
+      if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); return; }
+      if (expRowSel.size > 0) { if (expRowSel.has(idx)) expRowSel.delete(idx); else expRowSel.add(idx); refreshExpRowSelectionUI(); }
+      else openExpenseRowModal(idx, false);
+    }
+    row.addEventListener("pointerdown", function(e) {
+      if (e.target.closest(".exp-row-btn")) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      closeAllExpRowSwipes(wrap);
+      sx = e.clientX; sy = e.clientY; dx = base; dragging = false; lpFired = false;
+      side = base > 0 ? 1 : (base < 0 ? -1 : 0);
+      clearTimeout(lpTimer); clearTimeout(pressTimer);
+      if (base === 0 && expRowSel.size === 0) {
+        pressTimer = setTimeout(function() { if (!dragging && !lpFired && base === 0 && expRowSel.size === 0) row.classList.add("sel-pressing"); }, 220);
+      }
+      lpTimer = setTimeout(function() {
+        if (dragging) return;
+        clearTimeout(pressTimer); row.classList.remove("sel-pressing");
+        lpFired = true;
+        if (navigator.vibrate) navigator.vibrate(25);
+        if (base !== 0) setOffset(0);
+        if (expRowSel.has(idx)) expRowSel.delete(idx); else expRowSel.add(idx);
+        refreshExpRowSelectionUI();
+        if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
+      }, 480);
+    });
+    row.addEventListener("pointermove", function(e) {
+      if (sx === 0 && sy === 0) return;
+      if (lpFired) return;
+      var mx = e.clientX - sx, my = e.clientY - sy;
+      if (!dragging && (Math.abs(mx) > 8 || Math.abs(my) > 8)) { clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); }
+      if (!dragging && Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.15) {
+        dragging = true; clearTimeout(lpTimer); clearTimeout(pressTimer); row.style.transition = "none";
+        if (side === 0) side = mx > 0 ? 1 : -1;
+      }
+      if (dragging) {
+        if (e.cancelable) e.preventDefault();
+        var next = base + mx;
+        if (side === 1 && next < 0) next = 0;
+        if (side === -1 && next > 0) next = 0;
+        dx = Math.max(-EXP_ROW_OPEN_SHIFT, Math.min(EXP_ROW_OPEN_SHIFT, next));
+        row.style.transform = "translateX(" + dx + "px)";
+        wrap.classList.toggle("sw-open-r", dx > 8); wrap.classList.toggle("sw-open-l", dx < -8);
+      }
+    });
+    row.addEventListener("pointerup", end);
+    row.addEventListener("pointercancel", function() {
+      clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); sx = 0; sy = 0; dragging = false; lpFired = false;
+      row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0);
+    });
+    row.addEventListener("contextmenu", function(e) { e.preventDefault(); });
+    row.addEventListener("selectstart", function(e) { e.preventDefault(); });
+  });
+}
+function returnToExpenseDoc() {
+  if (!expDraft) { expCtx.mode = null; closeModal(true); return; }
+  expCtx.mode = "doc"; expCtx.rowDraft = null;
+  renderExpenseDocModal();
+}
+function openExpenseRowModal(idx, isNew) {
+  if (!expDraft) return;
+  closeAllExpRowSwipes();
+  var docDate = expDraft.Дата || fmtRuDT(getTZNow()), base;
+  if (isNew) base = { ВидРасхода: "", ВидРасходаНаименование: "", СуммаРасхода: "", ДатаПлановаяОплаты: docDate, ДатаФактическаяОплаты: docDate, Идентификатор: genUUID(), Описание: "" };
+  else { var src = (expDraft.Расходы || [])[idx]; if (!src) return; base = deepCloneExp(src); base.ДатаФактическаяОплаты = docDate; base.ДатаПлановаяОплаты = docDate; }
+  expCtx.rowIsNew = !!isNew; expCtx.rowIdx = isNew ? -1 : idx; expCtx.rowDraft = base; expCtx.mode = "row";
+  expRowSel.clear();
+  renderExpenseRowModal();
+}
+function renderExpenseRowModal() {
+  if (!expCtx.rowDraft || !expDraft) return;
+  var m = document.getElementById("mSheet"); if (!m) return;
+  m.classList.remove("list-modal", "exp-doc-modal"); m.classList.add("form-modal", "exp-row-modal");
+  document.body.classList.add("form-open");
+  var rd = expCtx.rowDraft, docDate = expDraft.Дата || fmtRuDT(getTZNow());
+  var typeVal = rd.ВидРасходаНаименование || "", descVal = rd.Описание || "";
+  var sumVal = (rd.СуммаРасхода !== "" && rd.СуммаРасхода !== undefined && rd.СуммаРасхода !== null) ? fmtAmountPlain(rd.СуммаРасхода) : "";
+  m.innerHTML = '<div class="m-head"><h2>' + (expCtx.rowIsNew ? "Новая строка" : "Строка расхода") + '</h2><div class="m-head-acts"><button type="button" class="close-round" title="Назад" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
+    '<div class="exp-row-scroll">' +
+      '<div class="fg"><label>Быстрый ввод</label><div class="exp-quick-field" id="wrap_er_qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="er_qi" placeholder="Вид расхода или описание..." autocomplete="off" oninput="onExpQuickInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_qi\')" aria-label="Очистить">' + X_SVG + '</button></div><div id="erQiSugg"></div></div>' +
+      '<div class="fg"><label>Вид расхода</label><div class="exp-inp-wrap" id="wrap_er_type"><input type="text" class="fc" id="er_type" value="' + esc(typeVal) + '" placeholder="Например: Такси" autocomplete="off" oninput="onExpTypeInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_type\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erTypeChips"></div></div>' +
+      '<div class="fg"><label>Описание</label><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erDescChips"></div></div>' +
+      '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
+    '</div>' +
+    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseRow()">Сохранить</button></div>';
+  syncExpRowClears(); renderExpTypeChips(); renderExpDescChips(); renderExpSumChips();
+}
+function syncExpClearOnly(id) { var el = document.getElementById(id), w = document.getElementById("wrap_" + id); if (el && w) w.classList.toggle("has-val", !!el.value); }
+function syncExpRowClears() { ["er_qi", "er_type", "er_desc", "er_sum"].forEach(syncExpClearOnly); }
+function clearExpField(id) {
+  var el = document.getElementById(id); if (!el) return;
+  el.value = ""; syncExpClearOnly(id);
+  if (id === "er_qi") { updateExpQuickSugg(); el.focus(); }
+  else if (id === "er_type") { renderExpDescChips(); el.focus(); }
+  else el.focus();
+}
+function onExpQuickInput() { syncExpClearOnly("er_qi"); updateExpQuickSugg(); }
+function onExpTypeInput() { syncExpClearOnly("er_type"); renderExpDescChips(); }
+function onExpDescInput() { syncExpClearOnly("er_desc"); }
+function onExpAmountInput(el) { var v = String(el.value || "").replace(/[^\d.,\s]/g, ""); if (v !== el.value) el.value = v; syncExpClearOnly("er_sum"); }
+function setExpTypeChip(val) { var f = document.getElementById("er_type"); if (!f) return; f.value = String(val || ""); syncExpClearOnly("er_type"); renderExpDescChips(); }
+function addExpDescChip(val) {
+  var f = document.getElementById("er_desc"); if (!f) return; val = String(val || "").trim(); if (!val) return;
+  var cur = f.value.trim();
+  if (!cur) f.value = val;
+  else {
+    var has = cur.split(/\s*,\s*/).some(function(x) { return x.toLowerCase() === val.toLowerCase(); });
+    if (!has) f.value = cur + ", " + val;
+  }
+  syncExpClearOnly("er_desc");
+}
+function addExpAmountChip(val) {
+  var f = document.getElementById("er_sum"); if (!f) return;
+  var n = round2(parseMoney(f.value) + expNum(val));
+  f.value = fmtAmountPlain(n); syncExpClearOnly("er_sum");
+}
+function expenseHistoryRows(excludeCurrent) {
+  var rows = [];
+  function addDoc(doc) {
+    if (!doc) return;
+    (doc.Расходы || []).forEach(function(r) {
+      if (excludeCurrent && expCtx.mode === "row" && !expCtx.rowIsNew && expCtx.rowDraft && doc === expDraft && r.Идентификатор && r.Идентификатор === expCtx.rowDraft.Идентификатор) return;
+      var dt = parseRuDate(r.ДатаФактическаяОплаты || r.ДатаПлановаяОплаты || doc.Дата);
+      rows.push({ type: String(r.ВидРасходаНаименование || "").trim(), desc: String(r.Описание || "").trim(), sum: round2(expNum(r.СуммаРасхода)), dateTs: dt ? dt.getTime() : 0 });
+    });
+  }
+  (appData.Expenses || []).forEach(function(d) { if (expDraft && !expDraftIsNew && d.Идентификатор === expDraft.Идентификатор) return; addDoc(d); });
+  if (expDraft) addDoc(expDraft);
+  return rows;
+}
+function pickRecentUnique(rows, field, max, filterFn) {
+  var seen = {}, out = [];
+  rows.filter(filterFn || function() { return true; }).slice().sort(function(a, b) { return b.dateTs - a.dateTs; }).forEach(function(r) {
+    var v = r[field]; if (!v) return; var k = v.toLowerCase(); if (seen[k]) return; seen[k] = 1; out.push(v);
+  });
+  return out.slice(0, max);
+}
+function pickPopularUnique(rows, field, max, filterFn) {
+  var now = getTZNow().getTime(), cutoff = now - 30 * 86400000, map = {};
+  rows.filter(filterFn || function() { return true; }).forEach(function(r) {
+    var v = r[field]; if (!v) return; if (!r.dateTs || r.dateTs < cutoff || r.dateTs > now + 86400000) return;
+    var k = v.toLowerCase(); if (!map[k]) map[k] = { v: v, count: 0, last: 0 };
+    map[k].count++; if (r.dateTs > map[k].last) map[k].last = r.dateTs;
+  });
+  return Object.keys(map).map(function(k) { return map[k]; }).sort(function(a, b) { return b.count - a.count || b.last - a.last || a.v.localeCompare(b.v, "ru"); }).slice(0, max).map(function(x) { return x.v; });
+}
+function pickRecentAmounts(rows, max) {
+  var seen = {}, out = [];
+  rows.slice().sort(function(a, b) { return b.dateTs - a.dateTs; }).forEach(function(r) { if (!(r.sum > 0)) return; var k = String(r.sum); if (seen[k]) return; seen[k] = 1; out.push(r.sum); });
+  return out.slice(0, max);
+}
+function pickPopularAmounts(rows, max) {
+  var now = getTZNow().getTime(), cutoff = now - 30 * 86400000, map = {};
+  rows.forEach(function(r) {
+    if (!(r.sum > 0)) return; if (!r.dateTs || r.dateTs < cutoff || r.dateTs > now + 86400000) return;
+    var k = String(r.sum); if (!map[k]) map[k] = { v: r.sum, count: 0, last: 0 };
+    map[k].count++; if (r.dateTs > map[k].last) map[k].last = r.dateTs;
+  });
+  return Object.keys(map).map(function(k) { return map[k]; }).sort(function(a, b) { return b.count - a.count || b.last - a.last || b.v - a.v; }).slice(0, max).map(function(x) { return x.v; });
+}
+function expChipHtml(label, items, fnName, isAmount) {
+  if (!items || !items.length) return "";
+  return '<div class="exp-chip-row"><span class="exp-chip-lbl">' + label + '</span>' + items.map(function(v) {
+    var display = isAmount ? ("+ " + fmtMoney(v)) : v;
+    return '<button type="button" class="exp-chip' + (isAmount ? ' amount' : '') + '" data-v="' + esc(String(v)) + '" onclick="' + fnName + '(this.getAttribute(\'data-v\'))">' + esc(display) + '</button>';
+  }).join("") + '</div>';
+}
+function renderExpTypeChips() {
+  var el = document.getElementById("erTypeChips"); if (!el) return;
+  var rows = expenseHistoryRows(true);
+  el.innerHTML = expChipHtml("Недавние", pickRecentUnique(rows, "type", 3), "setExpTypeChip") + expChipHtml("Популярные", pickPopularUnique(rows, "type", 3), "setExpTypeChip");
+}
+function renderExpDescChips() {
+  var el = document.getElementById("erDescChips"); if (!el) return;
+  var typeEl = document.getElementById("er_type"), tv = String(typeEl ? typeEl.value : "").trim().toLowerCase();
+  var rows = expenseHistoryRows(true);
+  var filter = tv ? function(r) { return r.type.trim().toLowerCase() === tv; } : null;
+  el.innerHTML = expChipHtml("Недавние", pickRecentUnique(rows, "desc", 3, filter), "addExpDescChip") + expChipHtml("Популярные", pickPopularUnique(rows, "desc", 3, filter), "addExpDescChip");
+}
+function renderExpSumChips() {
+  var el = document.getElementById("erSumChips"); if (!el) return;
+  var rows = expenseHistoryRows(true);
+  var vals = pickRecentAmounts(rows, 3);
+  if (vals.length < 3) pickPopularAmounts(rows, 3).forEach(function(v) { if (vals.length < 3 && vals.indexOf(v) === -1) vals.push(v); });
+  el.innerHTML = expChipHtml("Недавние", vals.slice(0, 3), "addExpAmountChip", true);
+}
+function updateExpQuickSugg() {
+  var inp = document.getElementById("er_qi"), box = document.getElementById("erQiSugg"); if (!inp || !box) return;
+  syncExpClearOnly("er_qi");
+  var q = inp.value.trim().toLowerCase().replace(/ё/g, "е");
+  if (!q) { box.innerHTML = ""; return; }
+  var parts = q.split(/\s+/), rows = expenseHistoryRows(true), types = {}, descs = {};
+  function matches(t) {
+    t = String(t || "").toLowerCase().replace(/ё/g, "е"); if (!t) return false;
+    for (var i = 0; i < parts.length; i++) if (t.indexOf(parts[i]) === -1) return false;
+    return true;
+  }
+  rows.forEach(function(r) {
+    if (r.type && matches(r.type)) { var k = r.type.toLowerCase(); if (!types[k] || r.dateTs > types[k].dateTs) types[k] = { v: r.type, dateTs: r.dateTs }; }
+    if (r.desc && matches(r.desc)) { var k2 = r.desc.toLowerCase(); if (!descs[k2] || r.dateTs > descs[k2].dateTs) descs[k2] = { v: r.desc, type: r.type, dateTs: r.dateTs }; }
+  });
+  var tArr = Object.keys(types).map(function(k) { return types[k]; }).sort(function(a, b) { return b.dateTs - a.dateTs; }).slice(0, 4);
+  var dArr = Object.keys(descs).map(function(k) { return descs[k]; }).sort(function(a, b) { return b.dateTs - a.dateTs; }).slice(0, 5);
+  var html = "";
+  tArr.forEach(function(x) { html += '<button type="button" class="exp-sugg-item" data-kind="type" data-v="' + esc(x.v) + '" onclick="pickExpQuickSugg(this)"><span class="exp-sugg-kind">Вид</span><span class="exp-sugg-val">' + esc(x.v) + '</span></button>'; });
+  dArr.forEach(function(x) { html += '<button type="button" class="exp-sugg-item" data-kind="desc" data-v="' + esc(x.v) + '" data-type="' + esc(x.type || "") + '" onclick="pickExpQuickSugg(this)"><span class="exp-sugg-kind">Описание</span><span class="exp-sugg-val">' + esc(x.v) + '</span>' + (x.type ? '<span class="exp-sugg-sub">' + esc(x.type) + '</span>' : '') + '</button>'; });
+  if (!html) html = '<div class="exp-sugg-empty">Ничего не найдено</div>';
+  box.innerHTML = '<div class="exp-quick-sugg">' + html + '</div>';
+}
+function pickExpQuickSugg(el) {
+  if (!el) return;
+  var kind = el.getAttribute("data-kind"), val = el.getAttribute("data-v") || "", typeHint = el.getAttribute("data-type") || "";
+  if (kind === "type") {
+    var t = document.getElementById("er_type"); if (t) { t.value = val; syncExpClearOnly("er_type"); renderExpDescChips(); }
+  } else {
+    var d = document.getElementById("er_desc"); if (d) { var cur = d.value.trim(); if (!cur) d.value = val; else { var has = cur.split(/\s*,\s*/).some(function(x) { return x.toLowerCase() === val.toLowerCase(); }); if (!has) d.value = cur + ", " + val; } syncExpClearOnly("er_desc"); }
+    var t2 = document.getElementById("er_type"); if (t2 && !t2.value.trim() && typeHint) { t2.value = typeHint; syncExpClearOnly("er_type"); renderExpDescChips(); }
+  }
+  var qi = document.getElementById("er_qi"); if (qi) { qi.value = ""; syncExpClearOnly("er_qi"); }
+  var box = document.getElementById("erQiSugg"); if (box) box.innerHTML = "";
+}
+function saveExpenseRow() {
+  if (!expDraft || expCtx.mode !== "row") return;
+  var tEl = document.getElementById("er_type"), dEl = document.getElementById("er_desc"), sEl = document.getElementById("er_sum");
+  var type = tEl ? tEl.value.trim() : "", desc = dEl ? dEl.value.trim() : "", sum = round2(expNum(sEl ? sEl.value : ""));
+  if (!type) { showToast("Укажите вид расхода"); if (tEl) tEl.focus(); return; }
+  var row = expCtx.rowDraft || {}, oldName = String(row.ВидРасходаНаименование || "").trim();
+  row.Идентификатор = row.Идентификатор || genUUID();
+  row.ВидРасходаНаименование = type;
+  row.ВидРасхода = (oldName.toLowerCase() === type.toLowerCase() && row.ВидРасхода) ? row.ВидРасхода : (findExpenseTypeId(type) || genUUID());
+  row.Описание = desc; row.СуммаРасхода = sum;
+  row.ДатаФактическаяОплаты = expDraft.Дата; row.ДатаПлановаяОплаты = expDraft.Дата;
+  expDraft.Расходы = Array.isArray(expDraft.Расходы) ? expDraft.Расходы : [];
+  if (expCtx.rowIsNew) expDraft.Расходы.push(row);
+  else if (expCtx.rowIdx >= 0 && expDraft.Расходы[expCtx.rowIdx]) expDraft.Расходы[expCtx.rowIdx] = row;
+  recalcExpenseDraftTotal(expDraft); expDraft.Содержание = expDocTypeNames(expDraft);
+  cardDirty = true; expCtx.mode = "doc"; expCtx.rowDraft = null; expRowSel.clear();
+  renderExpenseDocModal();
+}
+function updateSelBar() {
+  var btn = document.getElementById("selClearBtn"), cnt = document.getElementById("selCnt");
+  var n = selectedSet.size;
+  if (btn) btn.classList.toggle("show", n > 0);
+  if (cnt) cnt.textContent = n > 0 ? String(n) : "";
+  document.body.classList.toggle("select-mode", n > 0);
   updateHeaderHeight();
 }
 function clearSelection() {
@@ -329,11 +986,20 @@ function bindCards() {
     var edgeL = wrap.querySelector('[data-edge="left"]'), edgeR = wrap.querySelector('[data-edge="right"]');
     var leftAct = wrap.querySelector(".sw-left"), rightAct = wrap.querySelector(".sw-right");
     var openShift = tab === "All" ? 156 : 84;
-    var sx = 0, sy = 0, lastY = 0, dx = 0, baseOffset = 0, startOffset = 0, swipeSide = 0, dragging = false, lpTimer = null, lpFired = false, hotAction = "", paintState = false;
+    var sx = 0, sy = 0, lastY = 0, dx = 0, baseOffset = 0, startOffset = 0, swipeSide = 0, dragging = false, lpTimer = null, pressTimer = null, lpFired = false, hotAction = "", paintState = false;
+    function applyActionFit(off) {
+      var n = Math.max(0, Math.floor((Math.abs(off) - 8) / 60));
+      if (leftAct) leftAct.querySelectorAll(".sw-btn").forEach(function(b, i) { b.classList.toggle("sw-nofit", off <= 8 || i >= n); });
+      if (rightAct) {
+        var arr = rightAct.querySelectorAll(".sw-btn");
+        arr.forEach(function(b, i) { b.classList.toggle("sw-nofit", off >= -8 || (arr.length - i) > n); });
+      }
+    }
     function setCardOffset(off) {
       baseOffset = off; card.style.transform = "translateX(" + off + "px)";
       wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8);
       if (off !== 0) wrap.classList.remove("sw-closing");
+      applyActionFit(off);
     }
     function clearHot() {
       hotAction = "";
@@ -354,7 +1020,8 @@ function bindCards() {
       btn.style.setProperty("--hot-w", w + "px");
     }
     wrap._resetOffset = function() {
-      clearTimeout(lpTimer); clearHot();
+      clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot();
+      card.classList.remove("sw-dragging", "sel-pressing");
       if (baseOffset !== 0) {
         wrap.classList.add("sw-closing");
         card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
@@ -375,15 +1042,24 @@ function bindCards() {
       });
     }
     card.addEventListener("pointerdown", function(e) {
+      if (card.classList.contains("sw-result") || e.target.closest(".sw-undo")) return;
       if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; dx = baseOffset; startOffset = baseOffset;
       dragging = false; lpFired = false; clearHot();
       swipeSide = baseOffset > 0 ? 1 : (baseOffset < 0 ? -1 : 0);
-      clearTimeout(lpTimer);
-      if (baseOffset === 0) {
+      clearTimeout(lpTimer); clearTimeout(pressTimer);
+      if (baseOffset === 0 && tab !== "Expenses") {
+        if (selectedSet.size === 0) {
+          pressTimer = setTimeout(function() {
+            if (dragging || lpFired || baseOffset !== 0 || selectedSet.size > 0) return;
+            card.classList.add("sel-pressing");
+          }, 220);
+        }
         lpTimer = setTimeout(function() {
           if (baseOffset !== 0 || dragging) return;
+          clearTimeout(pressTimer);
+          card.classList.remove("sel-pressing");
           lpFired = true;
           if (navigator.vibrate) navigator.vibrate(25);
           paintState = !selectedSet.has(idx);
@@ -404,10 +1080,15 @@ function bindCards() {
       }
       var mx = e.clientX - sx, my = e.clientY - sy;
       var threshold = baseOffset !== 0 ? 2 : 11;
-      if (!dragging && (Math.abs(mx) > 10 || Math.abs(my) > 10)) clearTimeout(lpTimer);
+      if (!dragging && (Math.abs(mx) > 10 || Math.abs(my) > 10)) {
+        clearTimeout(lpTimer); clearTimeout(pressTimer);
+        card.classList.remove("sel-pressing");
+      }
       if (!dragging && Math.abs(mx) > threshold && (baseOffset !== 0 || Math.abs(mx) > Math.abs(my) * 1.1)) {
-        dragging = true; clearTimeout(lpTimer);
+        dragging = true; clearTimeout(lpTimer); clearTimeout(pressTimer);
+        card.classList.remove("sel-pressing");
         card.style.transition = "none";
+        card.classList.add("sw-dragging");
         if (swipeSide === 0) swipeSide = mx > 0 ? 1 : -1;
       }
       if (dragging) {
@@ -419,17 +1100,20 @@ function bindCards() {
         dx = Math.max(-maxDrag, Math.min(maxDrag, rawNext));
         card.style.transform = "translateX(" + dx + "px)";
         wrap.classList.toggle("sw-open-r", dx > 8); wrap.classList.toggle("sw-open-l", dx < -8);
+        applyActionFit(dx);
         var movingBack = startOffset !== 0 && ((startOffset > 0 && dx < startOffset - 2) || (startOffset < 0 && dx > startOffset + 2));
         wrap.classList.toggle("sw-closing", movingBack);
         if (swipeSide === -1 && rawNext < -openShift - 0.5) {
-          setHot(-1, tab === "All" ? "postpone" : tab === "Notes" ? "delNote" : "cancelVac", Math.abs(dx) - 16);
+          setHot(-1, tab === "All" ? "postpone" : tab === "Notes" ? "delNote" : tab === "Vacations" ? "cancelVac" : "copyExp", Math.abs(dx) - 16);
         } else if (swipeSide === 1 && rawNext > openShift + 0.5) {
-          setHot(1, tab === "All" ? "done" : tab === "Notes" ? "toTask" : "approveVac", Math.abs(dx) - 16);
+          setHot(1, tab === "All" ? "done" : tab === "Notes" ? "toTask" : tab === "Vacations" ? "approveVac" : "reschedExp", Math.abs(dx) - 16);
         } else { clearHot(); }
       }
     });
     function endGesture(e) {
-      clearTimeout(lpTimer);
+      clearTimeout(lpTimer); clearTimeout(pressTimer);
+      card.classList.remove("sw-dragging", "sel-pressing");
+      if (card.classList.contains("sw-result")) { sx = 0; sy = 0; dragging = false; return; }
       if (lpFired) {
         lpFired = false; sx = 0; sy = 0; dragging = false;
         return;
@@ -457,24 +1141,38 @@ function bindCards() {
         } else if (selectedSet.size > 0) toggleSelectIdx(idx, card);
         else {
           if (e) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
-          openEdit(tab, idx);
+          if (tab === "Expenses") openExpenseDoc(idx, false); else openEdit(tab, idx);
         }
       }
       sx = 0; sy = 0; dragging = false;
     }
     card.addEventListener("pointerup", endGesture);
     card.addEventListener("pointercancel", function() {
-      clearTimeout(lpTimer); clearHot(); sx = 0; sy = 0; dragging = false; lpFired = false;
+      clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot(); sx = 0; sy = 0; dragging = false; lpFired = false;
+      card.classList.remove("sw-dragging", "sel-pressing");
       card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
       setCardOffset(0);
     });
     card.addEventListener("contextmenu", function(e) { e.preventDefault(); });
     card.addEventListener("selectstart", function(e) { e.preventDefault(); });
     card.addEventListener("dragstart", function(e) { e.preventDefault(); });
+    applyActionFit(0);
   });
 }
 function getOpenSwipeWrap() { return document.querySelector(".sw-wrap.sw-open-l, .sw-wrap.sw-open-r"); }
 document.addEventListener("pointerdown", function(e) {
+  var advOpen = document.querySelector("#advPanel.open");
+  if (advOpen) {
+    var at = e.target;
+    var inAdv = at && at.closest && (at.closest(".adv-panel") || at.closest(".adv-toggle") || at.closest(".adv-bar"));
+    if (!inAdv) {
+      toggleAdvPanel(false);
+      suppressClickUntil = Date.now() + 320;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+  }
   var pp = document.getElementById("pagePicker");
   if (pp && pp.classList.contains("show") && !e.target.closest("#pagePicker")) {
     closePageChooser(); suppressClickUntil = Date.now() + 400;
@@ -496,12 +1194,16 @@ document.addEventListener("pointerdown", function(e) {
       if (e.cancelable) e.preventDefault(); e.stopPropagation();
     }
   }
+  var oer = document.querySelector(".exp-row-wrap.sw-open-l, .exp-row-wrap.sw-open-r");
+  if (oer && !(e.target.closest && e.target.closest(".exp-row-wrap.sw-open-l, .exp-row-wrap.sw-open-r"))) closeAllExpRowSwipes();
 }, true);
 document.addEventListener("click", function(e) {
   if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 document.addEventListener("keydown", function(e) {
   if (e.key !== "Escape" && e.key !== "Esc") return;
+  var ask = document.getElementById("askOv");
+  if (ask && ask.classList.contains("show")) { closeAsk(); e.preventDefault(); return; }
   var openSel = document.querySelector(".csel.open");
   if (openSel) {
     openSel.classList.remove("open", "drop-up"); suppressClickUntil = Date.now() + 250;
@@ -517,11 +1219,119 @@ document.addEventListener("keydown", function(e) {
   }
   if (getOpenSwipeWrap()) { closeAllSwipes(); e.preventDefault(); }
 }, true);
+var pendingSwipes = [], pendingSwipeSeq = 0, pendingRenderDeferred = false;
+function applySwipeProps(kind, item, isDelete, props) {
+  if (!item) return null;
+  var prev = {};
+  Object.keys(props).forEach(function(k) { prev[k] = item[k]; item[k] = props[k]; });
+  return { kind: kind, item: item, isDelete: !!isDelete, prev: prev };
+}
+function pendingLeft(rec) {
+  return Math.max(0, Math.ceil((3000 - (Date.now() - rec.startedAt)) / 1000));
+}
+function paintPendingRow(rec, i, fresh) {
+  var w = document.querySelector('.sw-wrap[data-tab="' + rec.tabAt + '"][data-idx="' + i + '"]');
+  if (!w) return;
+  if (rec.wraps.indexOf(w) === -1) rec.wraps.push(w);
+  var c = w.querySelector(".card"); if (!c) return;
+  w.classList.remove("sw-open-l", "sw-open-r", "sw-closing");
+  c.classList.remove("selected", "sw-result-frozen");
+  c.classList.add("sw-result");
+  var elapsed = fresh ? 0 : Math.max(0, Date.now() - rec.startedAt);
+  var num = Math.max(0, Math.ceil((3000 - elapsed) / 1000));
+  c.innerHTML = '<div class="sw-result-txt ' + rec.cls + '">' + esc(rec.msg) + '</div>' +
+    '<button type="button" class="sw-undo" onclick="undoPendingSwipe(' + rec.id + ',event)" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" title="Отменить действие" aria-label="Отменить действие в течение 3 секунд">' +
+    '<svg class="sw-undo-ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="sw-undo-track" cx="20" cy="20" r="17"/><circle class="sw-undo-prog" cx="20" cy="20" r="17"/></svg><span class="sw-undo-num">' + num + '</span></button>';
+  if (!fresh) {
+    var prog = c.querySelector(".sw-undo-prog");
+    if (prog) prog.style.animationDelay = "-" + Math.min(3000, elapsed) + "ms";
+  }
+}
+function restorePendingRows() {
+  if (typeof pendingSwipes === "undefined" || !pendingSwipes.length) return;
+  pendingSwipes.forEach(function(rec) {
+    if (rec.done || rec.tabAt !== currentTab) return;
+    rec.wraps = [];
+    rec.targets.forEach(function(i) { paintPendingRow(rec, i, false); });
+  });
+}
+function commitPendingSwipe(rec) {
+  if (!rec || rec.done) return;
+  rec.done = true;
+  clearTimeout(rec.timer); clearInterval(rec.tick);
+  pendingSwipes = pendingSwipes.filter(function(r) { return r !== rec; });
+  saveSt();
+  rec.changes.forEach(function(ch) { pushItemToElement(ch.kind, ch.item, ch.isDelete); });
+  if (currentTab !== rec.tabAt) return;
+  if (document.body.classList.contains("modal-open")) { pendingRenderDeferred = true; return; }
+  var done = function() { if (currentTab === rec.tabAt) renderCurrentTab(); };
+  if (rec.remove) animateRemoveWraps(rec.wraps, done); else animateListChange(done);
+}
+function restorePendingCards(rec) {
+  var any = false;
+  rec.targets.forEach(function(i) {
+    var w = document.querySelector('.sw-wrap[data-tab="' + rec.tabAt + '"][data-idx="' + i + '"]');
+    if (!w || !w.isConnected) return;
+    var c = w.querySelector(".card"); if (!c) return;
+    var sv = rec.saved && rec.saved[i];
+    if (!sv) return;
+    w.classList.remove("sw-open-l", "sw-open-r", "sw-closing");
+    c.className = sv.cls;
+    c.innerHTML = sv.html;
+    c.style.transform = ""; c.style.transition = "";
+    c.classList.add("sw-restored");
+    setTimeout(function() { c.classList.remove("sw-restored"); }, 260);
+    any = true;
+  });
+  if (!any && currentTab === rec.tabAt && !document.body.classList.contains("modal-open")) renderCurrentTab();
+}
+function undoPendingSwipe(id, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var rec = null;
+  for (var i = 0; i < pendingSwipes.length; i++) if (pendingSwipes[i].id === id) { rec = pendingSwipes[i]; break; }
+  if (!rec || rec.done) return;
+  rec.done = true;
+  clearTimeout(rec.timer); clearInterval(rec.tick);
+  pendingSwipes = pendingSwipes.filter(function(r) { return r !== rec; });
+  rec.changes.forEach(function(ch) {
+    Object.keys(ch.prev).forEach(function(k) { ch.item[k] = ch.prev[k]; });
+    if (ch.rowDates) ch.rowDates.forEach(function(rd) { rd.r.ДатаФактическаяОплаты = rd.fact; rd.r.ДатаПлановаяОплаты = rd.plan; });
+  });
+  saveSt();
+  suppressClickUntil = Date.now() + 350;
+  restorePendingCards(rec);
+}
+function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
+  meta = meta || {};
+  var rec = {
+    id: ++pendingSwipeSeq, tabAt: tabAt, targets: targets.slice(), msg: msg, cls: cls,
+    remove: !!remove, changes: meta.changes || [], done: false, wraps: [], saved: {},
+    startedAt: Date.now(), timer: null, tick: null
+  };
+  targets.forEach(function(i) {
+    var w = document.querySelector('.sw-wrap[data-tab="' + tabAt + '"][data-idx="' + i + '"]');
+    var c = w && w.querySelector(".card");
+    if (c) rec.saved[i] = { html: c.innerHTML, cls: String(c.className || "").replace(/\bsw-result(-frozen)?\b/g, "").replace(/\bselected\b/g, "").replace(/\s+/g, " ").trim() };
+  });
+  pendingSwipes.push(rec);
+  targets.forEach(function(i) { paintPendingRow(rec, i, true); });
+  rec.tick = setInterval(function() {
+    if (rec.done) return;
+    var left = pendingLeft(rec);
+    rec.wraps.forEach(function(w) {
+      if (!w.isConnected) return;
+      var num = w.querySelector(".sw-undo-num"); if (num) num.textContent = String(left);
+    });
+  }, 200);
+  rec.timer = setTimeout(function() { commitPendingSwipe(rec); }, 3000);
+}
 function execSwipe(act, idx, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
   closeAllSwipes();
   var targets = selectedSet.size > 0 ? Array.from(selectedSet) : [idx];
-  if (act === "resched") { openReschedModal(targets); return; }
+  if (act === "resched") { openReschedModal(targets, "All"); return; }
+  if (act === "copyExp") { copyExpenseDoc(idx); return; }
+  if (act === "reschedExp") { openReschedModal([idx], "Expenses"); return; }
   var now = getTZNow();
   if (act === "toTask") {
     var created = [];
@@ -538,33 +1348,33 @@ function execSwipe(act, idx, ev) {
     modalCtx.createdTasks = created;
     return;
   }
+  var changes = [];
   targets.forEach(function(i) {
+    var ch = null;
     if (act === "postpone") {
       var d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
       if (now.getHours() >= 12) d.setDate(d.getDate() + 1);
-      appData.All[i].ДатаВыполнения = fmtRuDT(d); pushItemToElement("All", appData.All[i], false);
+      ch = applySwipeProps("All", appData.All[i], false, { "ДатаВыполнения": fmtRuDT(d) });
     } else if (act === "done" || act === "cancel") {
-      appData.All[i].СтатусДела = act === "done" ? "Выполнено" : "Отменено"; pushItemToElement("All", appData.All[i], false);
+      ch = applySwipeProps("All", appData.All[i], false, { "СтатусДела": act === "done" ? "Выполнено" : "Отменено" });
     } else if (act === "delNote") {
-      appData.Notes[i].Удалена = true; pushItemToElement("Notes", appData.Notes[i], true);
+      ch = applySwipeProps("Notes", appData.Notes[i], true, { "Удалена": true });
     } else if (act === "approveVac" || act === "cancelVac") {
-      appData.Vacations[i].Статус = act === "approveVac" ? "Утвержден" : "Отменен"; pushItemToElement("Vacations", appData.Vacations[i], false);
+      ch = applySwipeProps("Vacations", appData.Vacations[i], false, { "Статус": act === "approveVac" ? "Утвержден" : "Отменен" });
     }
+    if (ch) changes.push(ch);
   });
+  if (!changes.length) return;
+  if (selectedSet.size > 0) clearSelection();
   var actNames = {
     postpone: "Отложено", done: "Выполнено", cancel: "Отменено",
     delNote: "Удалено", toTask: "Перенесено в дела",
     approveVac: "Утверждено", cancelVac: "Отменено"
   };
-  saveSt();
   var isRemoval = act === "done" || act === "cancel" || act === "delNote";
-  var finish = function() {
-    clearSelection();
-    renderCurrentTab();
-    showToast((actNames[act] || "Выполнено") + (targets.length > 1 ? " (" + targets.length + ")" : ""));
-  };
-  if (isRemoval) animateRemoveTargets(targets, finish);
-  else animateListChange(finish);
+  var resCls = (act === "done" || act === "approveVac") ? "ok" : (act === "postpone" ? "warn" : "err");
+  var msg = (actNames[act] || "Выполнено") + (targets.length > 1 ? " (" + targets.length + ")" : "");
+  showSwipeResultThen(targets, msg, resCls, isRemoval, currentTab, { changes: changes });
 }
 var suppressFocusUntil = 0;
 document.addEventListener("focusin", function(e) {
@@ -572,14 +1382,45 @@ document.addEventListener("focusin", function(e) {
     if (e.target.blur) e.target.blur();
   }
 }, true);
+function syncListModalScroll() {
+  var m = document.getElementById("mSheet");
+  var body = m && m.classList.contains("list-modal") ? m.querySelector(".modal-body") : null;
+  if (!body) return;
+  var prevScroll = body.scrollTop;
+  body.style.height = "";
+  body.classList.remove("no-scroll");
+  m.classList.remove("list-fits");
+  var natural = body.scrollHeight, avail = body.clientHeight;
+  var fits = natural <= avail + 1;
+  m.classList.toggle("list-fits", fits);
+  body.classList.toggle("no-scroll", fits);
+  if (fits) { body.style.height = natural + "px"; body.scrollTop = 0; }
+  else if (prevScroll > 0) body.scrollTop = Math.min(prevScroll, Math.max(0, natural - avail));
+}
+function lockBodyScroll() {
+  if (document.body.classList.contains("modal-open")) return;
+  var sbw = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+  document.body.classList.add("modal-open");
+  if (sbw > 0) {
+    document.documentElement.style.setProperty("--sbw", sbw + "px");
+    document.body.style.paddingRight = sbw + "px";
+  }
+}
+function unlockBodyScroll() {
+  document.body.classList.remove("modal-open");
+  document.documentElement.style.removeProperty("--sbw");
+  document.body.style.paddingRight = "";
+}
 function openModalSheet() {
   var ov = document.getElementById("mOv");
   suppressFocusUntil = Date.now() + 450;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  document.body.classList.add("modal-open");
+  lockBodyScroll();
   ov.classList.remove("show");
   void ov.offsetWidth;
   ov.classList.add("show");
+  syncListModalScroll();
+  requestAnimationFrame(function() { syncListModalScroll(); requestAnimationFrame(syncListModalScroll); });
   setTimeout(function() {
     if (Date.now() < suppressFocusUntil) {
       var ae = document.activeElement, m = document.getElementById("mSheet");
@@ -592,34 +1433,63 @@ function closeModal(force) {
     var ov = document.getElementById("mOv"), m = document.getElementById("mSheet");
     ov.classList.remove("show");
     setTimeout(function() {
-      if (m && !ov.classList.contains("show")) { m.classList.remove("form-modal", "list-modal"); document.body.classList.remove("modal-open"); }
-    }, 330);
+      if (m && !ov.classList.contains("show")) {
+        m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal");
+        if (m.style) m.style.transform = "";
+        unlockBodyScroll();
+        document.body.classList.remove("form-open");
+        if (modalCtx.sh === "Expenses") { expCtx.mode = null; expDraft = null; expRowSel.clear(); }
+        if (pendingRenderDeferred) { pendingRenderDeferred = false; renderCurrentTab(); }
+      }
+    }, 260);
   }
 }
 document.addEventListener("touchmove", function(e) {
-  if (document.body.classList.contains("modal-open") && !(e.target.closest && e.target.closest("#mSheet"))) {
-    if (e.cancelable) e.preventDefault();
+  if (!document.body.classList.contains("modal-open")) return;
+  var t = e.target;
+  if (t && t.closest && t.closest("#mSheet .modal-body.no-scroll")) {
+    if (t.closest(".csel-list")) return;
+    if (e.cancelable) e.preventDefault(); return;
   }
+  if (t && t.closest && t.closest(".csel-list")) return;
+  if (!(t && t.closest && t.closest("#mSheet"))) { if (e.cancelable) e.preventDefault(); }
 }, { passive: false });
-function openReschedModal(targets) {
+function openReschedModal(targets, tab) {
+  tab = tab || "All";
   var now = getTZNow(), today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), btns = "", tStr = esc(JSON.stringify(targets));
   for (var off = 0; off <= 7; off++) {
     if (off === 6) continue;
     var dt = new Date(today0.getTime() + off * 86400000);
     var lbl = off === 0 ? "Сегодня" : off === 1 ? "Завтра" : off === 7 ? "Через неделю" : DAYS_RU[dt.getDay()];
-    btns += '<button type="button" class="btn btn-sec" style="justify-content:flex-start" onclick="applyResched(' + tStr + ',\'' + toInD(dt) + '\')">' + lbl + " (" + pad2(dt.getDate()) + "." + pad2(dt.getMonth() + 1) + ')</button>';
+    btns += '<button type="button" class="btn btn-sec" style="justify-content:flex-start" onclick="applyResched(' + tStr + ',\'' + toInD(dt) + '\',\'' + tab + '\')">' + lbl + " (" + pad2(dt.getDate()) + "." + pad2(dt.getMonth() + 1) + ')</button>';
   }
-  var m = document.getElementById("mSheet"); m.classList.remove("form-modal", "list-modal");
-  m.innerHTML = '<div class="m-head"><h2>Перенести дело</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div style="display:flex;flex-direction:column;gap:7px">' + btns + '</div><div class="fg"><label>Или выберите дату</label><input type="date" class="fc" id="rs_date" value="' + toInD(today0) + '" /></div><div class="m-foot"><button class="btn btn-pri" onclick="applyResched(' + tStr + ')">Сохранить</button></div>';
+  var m = document.getElementById("mSheet"); m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal");
+  document.body.classList.remove("form-open");
+  m.innerHTML = '<div class="m-head"><h2>' + (tab === "Expenses" ? "Перенести расход" : "Перенести дело") + '</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div style="display:flex;flex-direction:column;gap:7px">' + btns + '</div><div class="fg"><label>Или выберите дату</label><input type="date" class="fc" id="rs_date" value="' + toInD(today0) + '" /></div><div class="m-foot"><button class="btn btn-pri" onclick="applyResched(' + tStr + ',null,\'' + tab + '\')">Сохранить</button></div>';
   openModalSheet();
 }
-function applyResched(targets, directVal) {
+function applyResched(targets, directVal, tab) {
+  tab = tab || "All";
   var val = directVal || document.getElementById("rs_date").value; if (!val) return;
   var p = val.split("-"), newStr = p[2] + "." + p[1] + "." + p[0] + " 0:00:00";
-  targets.forEach(function(i) { appData.All[i].ДатаВыполнения = newStr; pushItemToElement("All", appData.All[i], false); });
-  saveSt(); clearSelection(); closeModal(true);
-  animateListChange(function() { renderCurrentTab(); });
-  showToast("Перенесено" + (targets.length > 1 ? " (" + targets.length + ")" : ""));
+  var changes = [];
+  targets.forEach(function(i) {
+    var item = appData[tab] && appData[tab][i];
+    if (!item) return;
+    if (tab === "Expenses") {
+      var oldDate = item.Дата;
+      var rowDates = (item.Расходы || []).map(function(r) { return { r: r, fact: r.ДатаФактическаяОплаты, plan: r.ДатаПлановаяОплаты }; });
+      item.Дата = newStr;
+      (item.Расходы || []).forEach(function(r) { r.ДатаФактическаяОплаты = newStr; r.ДатаПлановаяОплаты = newStr; });
+      changes.push({ kind: "Expenses", item: item, isDelete: false, prev: { "Дата": oldDate }, rowDates: rowDates });
+    } else {
+      var ch = applySwipeProps("All", item, false, { "ДатаВыполнения": newStr });
+      if (ch) changes.push(ch);
+    }
+  });
+  if (!changes.length) return;
+  clearSelection(); closeModal(true);
+  showSwipeResultThen(targets, "Перенесено" + (targets.length > 1 ? " (" + targets.length + ")" : ""), "warn", false, currentTab, { changes: changes });
 }
 function getNodeByPath(root, path) { var cur = root; for (var i = 0; i < path.length; i++) cur = cur.children[path[i]]; return cur; }
 var UP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>';
@@ -659,6 +1529,7 @@ function renderFilterNode(node, path, flds, opItems) {
 function openFilterModal() {
   var flds = FIELDS_MAP[currentTab], opItems = OPS.map(function(o) { return { v: o.id, l: o.name }; });
   var m = document.getElementById("mSheet");
+  document.body.classList.remove("form-open");
   m.classList.remove("form-modal"); m.classList.add("list-modal");
   m.innerHTML = '<div class="m-head"><h2>Фильтры списка</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div class="modal-body">' + renderFilterNode(filterTree[currentTab], [], flds, opItems) + '</div><div class="m-foot"><button type="button" class="btn btn-del" onclick="filterTree=JSON.parse(JSON.stringify(DEFAULT_FILTERS));openFilterModal()">Сбросить</button><button type="button" class="btn btn-pri" onclick="saveCfg();closeModal(true);animateListChange(function(){renderCurrentTab();})">Применить</button></div>';
   openModalSheet();
@@ -669,13 +1540,37 @@ function openSortModal() {
     return '<div class="sort-item"><div class="sort-row"><span class="badge">' + (idx + 1) + '</span>' + buildSelect("", flds, r.field, "sortRules[currentTab][" + idx + "].field=value") + xBtn("sortRules[currentTab].splice(" + idx + ",1);openSortModal()") + '</div><div class="sort-row">' + buildSelect("", dirItems, r.dir, "sortRules[currentTab][" + idx + "].dir=value") + moveBtns("moveSortRule(" + idx + ",-1)", "moveSortRule(" + idx + ",1)", idx > 0, idx < sr.length - 1) + '</div></div>';
   }).join("");
   var m = document.getElementById("mSheet");
+  document.body.classList.remove("form-open");
   m.classList.remove("form-modal"); m.classList.add("list-modal");
   m.innerHTML = '<div class="m-head"><h2>Сортировка</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div class="modal-body">' + (rows || '<div style="text-align:center;color:var(--muted);padding:12px;font-size:14px">Сортировка не задана</div>') + '<button type="button" class="btn btn-sec btn-sm" onclick="sortRules[currentTab].push({field:FIELDS_MAP[currentTab][0],dir:\'asc\'});openSortModal()">+ Добавить колонку</button></div><div class="m-foot"><button type="button" class="btn btn-del" onclick="sortRules=JSON.parse(JSON.stringify(DEFAULT_SORTS));openSortModal()">Сбросить</button><button type="button" class="btn btn-pri" onclick="saveCfg();closeModal(true);animateListChange(function(){renderCurrentTab();})">Применить</button></div>';
   openModalSheet();
 }
+function updateTaskStatusNote() {
+  var el = document.getElementById("elStatusNote"); if (!el) return;
+  var q = readQueue().filter(function(x) { return x.kind !== "Expenses"; }).length;
+  var text = onlineMode ? "Онлайн — список обновляется из 1С:Элемент." : (navigator.onLine ? "Офлайн — изменения сохраняются в кэше и отправятся при связи." : "Нет сети — работаем с кэшем.");
+  if (q) text += " В очереди: " + q + ".";
+  el.textContent = text;
+}
+function updateExpStatusNote(forceText) {
+  var el = document.getElementById("expStatusNote"); if (!el) return;
+  var q = readQueue().filter(function(x) { return x.kind === "Expenses"; }).length;
+  var text = forceText || (expSyncBusy ? "Синхронизация…" : (expOnlineMode ? "Онлайн — расходы обновляются из 1С:Элемент." : (navigator.onLine ? "Офлайн — изменения сохраняются в кэше и отправятся при связи." : "Нет сети — работаем с кэшем.")));
+  if (q) text += " В очереди: " + q + ".";
+  el.textContent = text;
+}
 function setElUse(on) {
   appSettings.elUse = !!on; saveCfg();
+  var box = document.getElementById("elTaskSettings"); if (box) box.style.display = appSettings.elUse ? "" : "none";
+  updateTaskStatusNote();
   if (on) syncAllFromElement(false); else updateConnBadge(false, "Офлайн");
+}
+function setExpUse(on) {
+  appSettings.exp.use = !!on; saveCfg();
+  var box = document.getElementById("elExpSettings"); if (box) box.style.display = appSettings.exp.use ? "" : "none";
+  if (!appSettings.exp.use) expOnlineMode = false;
+  updateExpStatusNote();
+  if (on) syncExpensesFromElement(false);
 }
 function copyTaskElToExp() {
   var e = appSettings.exp;
@@ -691,8 +1586,9 @@ function renderSettings(area) {
     ? '<button type="button" class="btn btn-del" onclick="disableFaceID()">Отключить Face ID</button>'
     : '<button type="button" class="btn btn-pri" onclick="setupFaceID()">Включить Face ID на iPhone</button>';
   var pinInfo = hasPin() ? "Код-пароль задан (4 цифры)" + (appSettings.pinCredId ? " · привязан к Face ID" : " · хранится в параметрах страницы") : "Код-пароль не задан — задайте его для входа";
-  var q = readQueue().length, e = appSettings.exp;
-  var statusNote = onlineMode ? "Онлайн — список обновляется из 1С:Элемент." : (navigator.onLine ? "Офлайн — изменения сохраняются в кэше и отправятся при связи." : "Нет сети — работаем с кэшем.") + (q ? " В очереди: " + q + "." : "");
+  var qT = readQueue().filter(function(x) { return x.kind !== "Expenses"; }).length, e = appSettings.exp;
+  var statusNote = onlineMode ? "Онлайн — список обновляется из 1С:Элемент." : (navigator.onLine ? "Офлайн — изменения сохраняются в кэше и отправятся при связи." : "Нет сети — работаем с кэшем.");
+  if (qT) statusNote += " В очереди: " + qT + ".";
   var elFields = function(p, o) {
     return '<div class="fg"><label>Сервер (Хост)</label><input type="text" class="fc" placeholder="https://1cmycloud.com" value="' + esc(o.host) + '" oninput="' + p + '.host=this.value;saveCfg()" /></div>' +
       '<div class="row2"><div class="fg"><label>ClientID</label><input type="text" class="fc" value="' + esc(o.clientId) + '" oninput="' + p + '.clientId=this.value;saveCfg()" /></div><div class="fg"><label>ClientSecret</label><input type="password" class="fc" value="' + esc(o.clientSecret) + '" oninput="' + p + '.clientSecret=this.value;saveCfg()" /></div></div>' +
@@ -700,14 +1596,18 @@ function renderSettings(area) {
       '<div class="row2"><div class="fg"><label>URL отправка</label><input type="text" class="fc" value="' + esc(o.sendUrl) + '" oninput="' + p + '.sendUrl=this.value;saveCfg()" /></div><div class="fg"><label>URL приёмка</label><input type="text" class="fc" value="' + esc(o.recvUrl) + '" oninput="' + p + '.recvUrl=this.value;saveCfg()" /></div></div>';
   };
   area.innerHTML = '<div class="grid">' +
-    '<div class="card settings-card"><h3>1С:Элемент</h3>' +
-    '<p class="settings-note">' + statusNote + '</p>' +
-    '<div style="display:flex;align-items:center;gap:8px"><label class="chk-row" style="flex:1"><input type="checkbox" ' + (appSettings.elUse ? "checked" : "") + ' onchange="setElUse(this.checked)" /> Обмен с 1С:Элемент</label><button type="button" class="btn btn-pri btn-sm" onclick="syncAllFromElement(true)">Обновить</button></div>' +
-    '<details class="set-acc"><summary>Подключение к 1С:Элемент</summary><div class="set-acc-body">' + elFields("appSettings", appSettings) + '</div></details>' +
-    '<details class="set-acc"><summary>Расходы — настройки 1С:Элемент</summary><div class="set-acc-body">' +
-    '<label class="chk-row"><input type="checkbox" ' + (e.use ? "checked" : "") + ' onchange="appSettings.exp.use=this.checked;saveCfg()" /> Использовать обмен для расходов</label>' +
+    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>1С:Элемент</h3><span class="sync-tag task">Дела</span></div>' +
+    '<p class="settings-note" id="elStatusNote">' + statusNote + '</p>' +
+    '<label class="chk-row"><input type="checkbox" ' + (appSettings.elUse ? "checked" : "") + ' onchange="setElUse(this.checked)" /> Синхронизация дел</label>' +
+    '<div id="elTaskSettings" class="sync-card-body" style="display:' + (appSettings.elUse ? "" : "none") + '">' +
+    '<details class="set-acc"><summary>Подключение к 1С:Элемент — дела</summary><div class="set-acc-body">' + elFields("appSettings", appSettings) + '</div></details></div></div>' +
+    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>1С:Элемент</h3><span class="sync-tag exp">Расходы</span></div>' +
+    '<p class="settings-note" id="expStatusNote"></p>' +
+    '<label class="chk-row"><input type="checkbox" ' + (e.use ? "checked" : "") + ' onchange="setExpUse(this.checked)" /> Синхронизация расходов</label>' +
+    '<div id="elExpSettings" class="sync-card-body" style="display:' + (e.use ? "" : "none") + '">' +
+    '<details class="set-acc"><summary>Подключение к 1С:Элемент — расходы</summary><div class="set-acc-body">' +
     elFields("appSettings.exp", e) +
-    '<button type="button" class="btn btn-sec btn-sm" onclick="copyTaskElToExp()">Скопировать из настроек дел</button></div></details></div>' +
+    '<button type="button" class="btn btn-sec btn-sm" onclick="copyTaskElToExp()">Скопировать из настроек дел</button></div></details></div></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     '<p class="settings-note">Вход по Face ID или коду из 4 цифр. Хранится только хэш в параметрах страницы' + (appSettings.pinCredId ? ', привязанный к Face ID.' : '.') + '</p>' +
     faceBtn +
@@ -716,6 +1616,7 @@ function renderSettings(area) {
     '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
     '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель по умолчанию</label>' + buildSelect("s_emp", d.employees, appSettings.defEmp, "appSettings.defEmp=value;saveCfg()") + '</div></div></div>' +
     '<div class="card settings-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="settings-note">Кэш: ' + esc(upd) + '</div><button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
+  updateExpStatusNote();
 }
 function refreshFormSummary() {
   var s = document.getElementById("formSummary"); if (!s) return;
@@ -731,15 +1632,36 @@ function refreshFormSummary() {
     var emp2 = val("f_e"), st2 = val("f_s"), dn = val("f_n"), d1 = val("f_d1"), d2 = val("f_d2");
     if (d1) parts.push(fmtDateCompact(fromInD(d1))); if (d2) parts.push(fmtDateCompact(fromInD(d2)));
     if (dn) parts.push(dn + " дн."); if (emp2) parts.push(emp2); if (st2) parts.push(st2);
+  } else if (modalCtx.sh === "Expenses") {
+    var autoC = expDraft ? expDocTypeNames(expDraft) : "",
+        numVal = val("e_num") || (expDraft && expDraft.Номер) || "";
+    if (autoC) parts.push(autoC);
+    if (numVal) parts.push("№ " + String(numVal).trim());
   }
-  s.textContent = parts.join(" · ");
+  s.innerHTML = parts.length ? parts.map(function(p, i) {
+    return '<span class="sum-part">' + esc(p) + (i < parts.length - 1 ? '<span class="sum-sep">&nbsp;·&nbsp;</span>' : '') + '</span>';
+  }).join('<wbr>') : "";
+}
+function positionAdvPanel() {
+  var p = document.getElementById("advPanel"); if (!p || !p.classList.contains("open")) return;
+  var parent = p.parentNode, ta = parent && parent.querySelector ? parent.querySelector(".ta-wrap") : null;
+  if (ta && parent.getBoundingClientRect) {
+    var pr = parent.getBoundingClientRect(), tr = ta.getBoundingClientRect();
+    var sc = (parent.offsetWidth && pr.width) ? (pr.width / parent.offsetWidth) : 1;
+    if (!sc || sc <= 0) sc = 1;
+    p.style.top = ((tr.top - pr.top) / sc) + "px";
+    p.style.height = (tr.height / sc) + "px";
+  }
 }
 function toggleAdvPanel(force) {
   var p = document.getElementById("advPanel"); if (!p) return;
   var open = force === undefined ? !p.classList.contains("open") : !!force;
   p.classList.toggle("open", open);
+  if (!open) p.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); });
   var btn = document.querySelector(".adv-toggle");
   if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) positionAdvPanel();
+  refreshFormSummary();
 }
 function calcVacDays() {
   var a = document.getElementById("f_d1"), b = document.getElementById("f_d2"), n = document.getElementById("f_n");
@@ -785,45 +1707,53 @@ function openEdit(sh, idx, isNewFlag) {
   modalCtx = { sh: sh, idx: idx, isNew: !!isNewFlag }; cardDirty = false;
   var it = appData[sh][idx], d = getDicts(), m = document.getElementById("mSheet");
   var copyIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-  var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="2" fill="currentColor" stroke="none"/></svg>';
+  var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
   var copyBtn = isNewFlag ? "" : '<button type="button" class="close-round copy-round" title="Копировать" onclick="duplicateModalItem()">' + copyIco + '</button>';
-  var headActs = '<div class="m-head-acts">' + copyBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div>';
+  var advBtn = '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button>';
+  var headActs = '<div class="m-head-acts">' + copyBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div>';
+  var advHead = '<div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>';
+  var summary = '<div class="adv-bar" onclick="toggleAdvPanel()" title="Дополнительно"><div class="form-summary" id="formSummary"></div></div>';
+  var panelOpenTag = '<div class="adv-panel" id="advPanel">' + advHead + '<div class="adv-body">';
+  var panelCloseTag = '</div></div>';
+  var cardOpen = '<div class="form-card">' + summary;
   if (sh === "All") {
     m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новое дело" : "Дело") + '</h2>' + headActs + '</div>' +
+      cardOpen +
       '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело..." oninput="autoGrow(this)">' + esc(it.ТекстДела || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span></div>' +
-      '<div class="adv-bar"><div class="form-summary" id="formSummary" onclick="toggleAdvPanel()"></div><button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button></div>' +
-      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveTask(' + idx + ')">Сохранить</button></div>' +
-      '<div class="adv-panel" id="advPanel"><div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>' +
-      '<div class="adv-body"><div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
+      panelOpenTag +
+      '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
       '<div class="fg"><label>Категория</label>' + buildSelect("f_c", d.categories, it.Категория || "Общее", "cardDirty=true;refreshFormSummary()") + '</div>' +
       '<div class="fg"><label>Исполнитель</label>' + buildSelect("f_e", d.employees, it.Исполнитель, "cardDirty=true;refreshFormSummary()") + '</div>' +
-      '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" oninput="cardDirty=true;refreshFormSummary()" /></div></div>' +
-      '<button type="button" class="btn btn-pri" onclick="toggleAdvPanel(false)">Готово</button></div>';
+      '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" oninput="cardDirty=true;refreshFormSummary()" /></div>' +
+      panelCloseTag + '</div>' +
+      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveTask(' + idx + ')">Сохранить</button></div>';
   } else if (sh === "Notes") {
     m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новая заметка" : "Заметка") + '</h2>' + headActs + '</div>' +
+      cardOpen +
       '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Текст заметки..." oninput="autoGrow(this)">' + esc(it.ТекстЗаписи || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.ТекстЗаписи || "").length + ' / 1000</span></div>' +
-      '<div class="adv-bar"><div class="form-summary" id="formSummary" onclick="toggleAdvPanel()"></div><button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button></div>' +
-      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveNote(' + idx + ')">Сохранить</button></div>' +
-      '<div class="adv-panel" id="advPanel"><div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>' +
-      '<div class="adv-body"><div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_nd" value="' + toInDT(it.Период) + '" oninput="cardDirty=true;refreshFormSummary()" /></div></div>' +
-      '<button type="button" class="btn btn-pri" onclick="toggleAdvPanel(false)">Готово</button></div>';
+      panelOpenTag +
+      '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_nd" value="' + toInDT(it.Период) + '" oninput="cardDirty=true;refreshFormSummary()" /></div>' +
+      panelCloseTag + '</div>' +
+      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveNote(' + idx + ')">Сохранить</button></div>';
   } else if (sh === "Vacations") {
     m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новый отпуск" : "Отпуск") + '</h2>' + headActs + '</div>' +
+      cardOpen +
       '<div class="ta-wrap"><textarea class="fc" id="f_c" maxlength="1000" placeholder="Комментарий..." oninput="autoGrow(this)">' + esc(it.Комментарий || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.Комментарий || "").length + ' / 1000</span></div>' +
-      '<div class="adv-bar"><div class="form-summary" id="formSummary" onclick="toggleAdvPanel()"></div><button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button></div>' +
-      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveVac(' + idx + ')">Сохранить</button></div>' +
-      '<div class="adv-panel" id="advPanel"><div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>' +
-      '<div class="adv-body"><div class="fg"><label>Сотрудник</label>' + buildSelect("f_e", d.employees, it.Сотрудник, "cardDirty=true;refreshFormSummary()") + '</div>' +
+      panelOpenTag +
+      '<div class="fg"><label>Сотрудник</label>' + buildSelect("f_e", d.employees, it.Сотрудник, "cardDirty=true;refreshFormSummary()") + '</div>' +
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыОтпуска, it.Статус || "Черновик", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Дней</label><input type="number" class="fc" id="f_n" value="' + (it.КоличествоДней || 1) + '" oninput="cardDirty=true;refreshFormSummary()" /></div></div>' +
-      '<div class="row2"><div class="fg"><label>Начало</label><input type="date" class="fc" id="f_d1" value="' + toInD(it.ДатаНачала) + '" onchange="calcVacDays()" /></div><div class="fg"><label>Окончание</label><input type="date" class="fc" id="f_d2" value="' + toInD(it.ДатаОкончания) + '" onchange="calcVacDays()" /></div></div></div>' +
-      '<button type="button" class="btn btn-pri" onclick="toggleAdvPanel(false)">Готово</button></div>';
+      '<div class="row2"><div class="fg"><label>Начало</label><input type="date" class="fc" id="f_d1" value="' + toInD(it.ДатаНачала) + '" onchange="calcVacDays()" /></div><div class="fg"><label>Окончание</label><input type="date" class="fc" id="f_d2" value="' + toInD(it.ДатаОкончания) + '" onchange="calcVacDays()" /></div></div>' +
+      panelCloseTag + '</div>' +
+      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveVac(' + idx + ')">Сохранить</button></div>';
   }
   m.classList.remove("list-modal"); m.classList.add("form-modal");
+  document.body.classList.add("form-open");
   refreshFormSummary();
   openModalSheet();
 }
 function openCreateModal() {
   if (currentTab === "Settings") return;
+  if (currentTab === "Expenses") { openCreateExpense(true); return; }
   closeAllSwipes();
   var d = getDicts(), now = fmtRuDT(getTZNow()), newId = genUUID();
   if (currentTab === "All") appData.All.unshift({ Дата: now, ДатаВыполнения: now, Категория: "Общее", Исполнитель: appSettings.defEmp || d.employees[0] || "", ТекстДела: "", Приоритет: "Средний", СтатусДела: "Не начато", Идентификатор: newId });
@@ -859,21 +1789,48 @@ function removePendingCreatedTasks() {
   }
   modalCtx.createdTasks = null; modalCtx.fromNotes = null;
 }
+function discardModalChanges() {
+  if (modalCtx.createdTasks && modalCtx.createdTasks.length) removePendingCreatedTasks();
+  else if (modalCtx.isNew && modalCtx.sh) appData[modalCtx.sh].splice(modalCtx.idx, 1);
+  cardDirty = false; saveSt();
+}
+function closeAsk() {
+  var ov = document.getElementById("askOv");
+  if (ov) ov.classList.remove("show");
+}
+function askSaveChanges() {
+  var ov = document.getElementById("askOv"), sh = document.getElementById("askSheet");
+  if (!ov || !sh) return;
+  sh.innerHTML = '<div class="m-head"><h2>Сохранить изменения?</h2></div>' +
+    '<p class="ask-txt">В карточке есть несохранённые изменения.</p>' +
+    '<div class="ask-btns"><button type="button" class="btn btn-pri" onclick="resolveAsk(\'save\')">Сохранить</button>' +
+    '<button type="button" class="btn btn-sec" onclick="resolveAsk(\'discard\')">Не сохранять</button>' +
+    '<button type="button" class="btn btn-sec" onclick="resolveAsk(\'cancel\')">Отмена</button></div>';
+  ov.classList.remove("show"); void ov.offsetWidth; ov.classList.add("show");
+}
+function resolveAsk(choice) {
+  closeAsk();
+  if (choice === "save") {
+    if (modalCtx.sh === "Expenses") saveExpenseDoc();
+    else if (modalCtx.sh === "All") saveTask(modalCtx.idx);
+    else if (modalCtx.sh === "Notes") saveNote(modalCtx.idx);
+    else saveVac(modalCtx.idx);
+  } else if (choice === "discard") {
+    if (modalCtx.sh === "Expenses") { discardExpenseDoc(); return; }
+    discardModalChanges(); closeModal(true); renderCurrentTab();
+  }
+}
 function attemptCloseModal() {
-  function dropNewCard() {
-    if (modalCtx.createdTasks && modalCtx.createdTasks.length) removePendingCreatedTasks();
-    else appData[modalCtx.sh].splice(modalCtx.idx, 1);
+  var ask = document.getElementById("askOv");
+  if (ask && ask.classList.contains("show")) return;
+  if (expCtx.mode === "row") { returnToExpenseDoc(); return; }
+  if (modalCtx.sh === "Expenses") {
+    if (cardDirty) { askSaveChanges(); return; }
+    discardExpenseDoc(); return;
   }
-  if (modalCtx.isNew && modalCtx.sh && !cardDirty) {
-    dropNewCard();
-    cardDirty = false; saveSt(); closeModal(true); renderCurrentTab();
-    return;
-  }
-  if (cardDirty && modalCtx.sh) {
-    if (confirm("Сохранить изменения?")) {
-      if (modalCtx.sh === "All") saveTask(modalCtx.idx); else if (modalCtx.sh === "Notes") saveNote(modalCtx.idx); else saveVac(modalCtx.idx);
-      return;
-    } else if (modalCtx.isNew) { dropNewCard(); saveSt(); renderCurrentTab(); }
+  if (cardDirty && modalCtx.sh) { askSaveChanges(); return; }
+  if (modalCtx.isNew && modalCtx.sh) {
+    discardModalChanges(); closeModal(true); renderCurrentTab(); return;
   }
   cardDirty = false; closeModal(true);
 }
@@ -887,14 +1844,19 @@ function clearAll() {
 var pullState = { active: false, startY: 0, dist: 0, busy: false };
 function updatePull(d, busy) {
   var el = document.getElementById("pullRefresh"); if (!el) return;
-  el.style.setProperty("--pull-px", Math.round(Math.min(d, 110)) + "px");
+  var dist = Math.round(Math.min(d, 110));
+  el.style.setProperty("--pull-px", dist + "px");
+  document.documentElement.style.setProperty("--pull-shift", dist + "px");
+  document.body.classList.toggle("pulling", dist > 0 && !busy);
   el.classList.toggle("show", d > 8 || !!busy);
   var svg = el.querySelector("svg");
-  if (svg && !busy) svg.style.transform = "rotate(" + Math.round(d * 4) + "deg)";
+  if (svg && !busy) svg.style.transform = "";
 }
 function doPullRefresh() {
   if (pullState.busy) return;
   pullState.busy = true; pullState.active = false; pullState.dist = 0;
+  document.body.classList.remove("pulling");
+  document.documentElement.style.setProperty("--pull-shift", "0px");
   var el = document.getElementById("pullRefresh");
   if (el) {
     el.classList.add("show", "busy"); el.style.setProperty("--pull-px", "70px");
@@ -905,7 +1867,8 @@ function doPullRefresh() {
     if (el) el.classList.remove("busy");
     setTimeout(function() { if (!pullState.busy) updatePull(0, false); }, 420);
   };
-  syncAllFromElement(true).then(finish, finish);
+  var pr = currentTab === "Expenses" ? syncExpensesFromElement(true) : syncAllFromElement(true);
+  pr.then(finish, finish);
 }
 function initPullRefresh() {
   function canPull() {
@@ -940,8 +1903,50 @@ function initPullRefresh() {
     if (pullState.active) { pullState.active = false; pullState.dist = 0; updatePull(0, false); }
   }, { passive: true });
 }
+function initModalSwipe() {
+  var m = document.getElementById("mSheet"); if (!m) return;
+  var startY = 0, dy = 0, active = false, pid = null;
+  m.addEventListener("pointerdown", function(e) {
+    if (!m.classList.contains("form-modal")) return;
+    if (m.classList.contains("exp-doc-modal") || m.classList.contains("exp-row-modal")) {
+      if (!(e.target.closest && e.target.closest(".m-head")) || e.target.closest("button")) return;
+    }
+    if (e.target.closest("button,input,textarea,select,.csel,.adv-panel,.m-foot,.adv-bar")) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    startY = e.clientY; dy = 0; active = true; pid = e.pointerId;
+    m.style.transition = "none";
+    if (m.setPointerCapture) { try { m.setPointerCapture(pid); } catch (err) {} }
+  });
+  m.addEventListener("pointermove", function(e) {
+    if (!active) return;
+    dy = e.clientY - startY;
+    if (dy < 0) dy = 0;
+    if (dy > 0) { if (e.cancelable) e.preventDefault(); m.style.transform = "translateY(" + dy + "px)"; }
+  });
+  function endSwipe() {
+    if (!active) return;
+    active = false;
+    m.style.transition = "";
+    if (dy > 100) {
+      suppressClickUntil = Date.now() + 350;
+      m.style.transform = "translateY(70px)";
+      setTimeout(function() { m.style.transform = ""; attemptCloseModal(); }, 110);
+    } else {
+      m.style.transform = "";
+    }
+    dy = 0;
+  }
+  m.addEventListener("pointerup", endSwipe);
+  m.addEventListener("pointercancel", endSwipe);
+}
 function initViewport() {
-  var upd = function() { updateViewportVars(); updateHeaderHeight(); };
+  var upd = function() {
+    updateViewportVars(); updateHeaderHeight(); syncListModalScroll(); positionAdvPanel();
+    if (document.body.classList.contains("modal-open")) {
+      var sbw = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+      if (sbw > 0 && document.body.style.paddingRight) { document.documentElement.style.setProperty("--sbw", sbw + "px"); document.body.style.paddingRight = sbw + "px"; }
+    }
+  };
   window.addEventListener("resize", upd);
   window.addEventListener("orientationchange", function() { setTimeout(upd, 160); });
   if (window.visualViewport) {
@@ -950,22 +1955,27 @@ function initViewport() {
   }
   var si = document.getElementById("searchIn");
   if (si) si.addEventListener("focus", function() { setTimeout(upd, 350); });
+  document.addEventListener("focusin", function(e) {
+    if (e.target && e.target.matches && e.target.matches("input,textarea,select")) setTimeout(upd, 320);
+  });
   upd();
 }
 (function startApp() {
   applyThemeDynamic(false);
-  var sp = document.getElementById("splash"), img = document.getElementById("splashIcon");
-  img.src = "icon-192.png";
+  var sp = document.getElementById("splash");
   renderCurrentTab();
   syncTabUI(currentTab);
   initLockScreen();
   startSyncLoop();
   initViewport();
   initPullRefresh();
+  initStickyFade();
+  initModalSwipe();
   setTimeout(function() {
     document.getElementById("mainApp").classList.add("revealed");
     sp.classList.add("dissolve");
     setTimeout(function() { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 1000);
   }, 900);
   syncAllFromElement(false);
+  syncExpensesFromElement(false);
 })();
