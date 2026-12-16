@@ -394,8 +394,8 @@ function wrapSwipe(innerHtml, tab, idx, isDone, isSel, extraCls) {
     lAct = swBtn("cancelVac", idx, "sw-red", "left", "cancelVac");
     rAct = swBtn("approveVac", idx, "sw-grn", "right", "approveVac");
   } else if (tab === "Expenses") {
-    lAct = swBtn("copyExp", idx, "sw-blu", "left", "copyExp");
-    rAct = swBtn("reschedExp", idx, "sw-amb", "right", "resched");
+    lAct = swBtn("reschedExp", idx, "sw-amb", "left", "resched");
+    rAct = swBtn("copyExp", idx, "sw-blu", "right", "copyExp");
   }
   var cls = "card " + (extraCls || "") + (isDone ? " done" : "") + (isSel ? " selected" : "");
   var uid = (appData[tab] && appData[tab][idx] && appData[tab][idx].Идентификатор) || (tab + "_" + idx);
@@ -484,7 +484,7 @@ function renderExpensesList(list) {
     var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     if (d0 === t0) today.push(it); else if (d0 > t0) future.push(it); else past.push(it);
   });
-  var todayTotal = 0; today.forEach(function(x) { todayTotal += expenseTotal(x); });
+  var todayDateTxt = fmtDateWithWeekday(fmtRuDT(now));
   var dailyTotals = {};
   (appData.Expenses || []).forEach(function(it) {
     if (it.Удалена) return;
@@ -511,7 +511,7 @@ function renderExpensesList(list) {
     if (isCurrent) return fmtMoney(spent || 0) + " + " + fmtMoney(future || 0) + " = " + fmtMoney(total || 0);
     return fmtMoney(total || 0);
   }
-  var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">На сегодня</div><div class="exp-today-date">' + esc(fmtDateWithWeekday(fmtRuDT(now))) + '</div></div>' + (today.length ? '<div class="exp-today-head-r"><div class="exp-today-sum">' + esc(fmtMoney(todayTotal)) + '</div></div>' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div>';
+  var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">На сегодня</div></div><div class="exp-today-head-r"><div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div>' + (today.length ? '' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div></div>';
   if (today.length) html += '<div class="grid exp-today-grid">' + today.map(function(x) { return cardExp(x, dailyTotals); }).join("") + '</div>';
   html += '</section>';
   function renderPeriodGroups(items) {
@@ -1387,9 +1387,9 @@ function bindCards() {
         var movingBack = startOffset !== 0 && ((startOffset > 0 && dx < startOffset - 2) || (startOffset < 0 && dx > startOffset + 2));
         wrap.classList.toggle("sw-closing", movingBack);
         if (swipeSide === -1 && rawNext < -openShift - 0.5) {
-          setHot(-1, tab === "All" ? "postpone" : tab === "Notes" ? "delNote" : tab === "Vacations" ? "cancelVac" : "copyExp", Math.abs(dx) - 16);
+          setHot(-1, tab === "All" ? "postpone" : tab === "Notes" ? "delNote" : tab === "Vacations" ? "cancelVac" : "reschedExp", Math.abs(dx) - 16);
         } else if (swipeSide === 1 && rawNext > openShift + 0.5) {
-          setHot(1, tab === "All" ? "done" : tab === "Notes" ? "toTask" : tab === "Vacations" ? "approveVac" : "reschedExp", Math.abs(dx) - 16);
+          setHot(1, tab === "All" ? "done" : tab === "Notes" ? "toTask" : tab === "Vacations" ? "approveVac" : "copyExp", Math.abs(dx) - 16);
         } else { clearHot(); }
       }
     });
