@@ -304,6 +304,7 @@ function pinBackspace() { if (LOCK.busy) return; LOCK.input = LOCK.input.slice(0
 function pinClear() { if (LOCK.busy) return; LOCK.input = ""; setLockMsg(""); updateLockUI(); }
 function startListEnter(ma) {
   if (!ma) return;
+  try { window.scrollTo(0, 0); } catch (e) {}
   ma.classList.remove("list-shown");
   ma.classList.add("list-enter");
   var aw = ma.querySelector(".app-wrap"), done = false;

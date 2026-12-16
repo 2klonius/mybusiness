@@ -464,13 +464,19 @@ function expenseTotal(doc) {
   return round2(expNum(v));
 }
 function pluralRows(n) { var m10 = n % 10, m100 = n % 100; if (m10 === 1 && m100 !== 11) return "строка"; if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "строки"; return "строк"; }
-function cardExp(it) {
+function cardExp(it, dailyTotals) {
   var total = expenseTotal(it), content = expenseContentText(it), rows = it.Расходы || [];
+  var dd = parseRuDate(it.Дата), dk = dd ? toInD(dd) : "nodate";
+  var dayTotal = dailyTotals && dailyTotals[dk] !== undefined ? dailyTotals[dk] : total;
+  var lvl = dayTotal <= 5000 ? "exp-lvl-green" : dayTotal <= 10000 ? "exp-lvl-yellow" : "exp-lvl-red";
+  if (dayTotal > 20000) lvl += " exp-lvl-over";
   var html = '<div class="exp-card-main"><div class="exp-card-info"><div class="exp-card-title">' + esc(content) + '</div><div class="exp-card-meta"><span class="exp-date-pill">' + CAL_SVG + '<span>' + esc(fmtDateWithWeekday(it.Дата)) + '</span></span>' + (it.Номер ? '<span class="pill c-gry">№ ' + esc(it.Номер) + '</span>' : '') + (rows.length ? '<span class="pill c-gry">' + rows.length + ' ' + pluralRows(rows.length) + '</span>' : '') + '</div></div><div class="exp-card-amount">' + esc(fmtMoney(total)) + '</div></div>';
-  return wrapSwipe(html, "Expenses", it._i, false, selectedSet.has(it._i), "exp-item");
+  return wrapSwipe(html, "Expenses", it._i, false, selectedSet.has(it._i), "exp-item " + lvl);
 }
+var MONTHS_NOM_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 function renderExpensesList(list) {
   var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var curY = now.getFullYear(), curYm = curY + "-" + pad2(now.getMonth() + 1);
   var today = [], future = [], past = [];
   list.forEach(function(it) {
     var d = parseRuDate(it.Дата);
@@ -479,12 +485,70 @@ function renderExpensesList(list) {
     if (d0 === t0) today.push(it); else if (d0 > t0) future.push(it); else past.push(it);
   });
   var todayTotal = 0; today.forEach(function(x) { todayTotal += expenseTotal(x); });
-  var html = '<section class="exp-today"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">На сегодня</div><div class="exp-today-date">' + esc(fmtDateWithWeekday(fmtRuDT(now))) + '</div></div>' + (today.length ? '<div class="exp-today-head-r"><div class="exp-today-sum">' + esc(fmtMoney(todayTotal)) + '</div><button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button></div>' : '') + '</div>';
-  if (today.length) html += '<div class="grid exp-today-grid">' + today.map(cardExp).join("") + '</div>';
-  else html += '<div class="exp-today-empty"><div class="exp-today-empty-txt">Расходов на сегодня нет</div><button type="button" class="btn btn-pri btn-sm" onclick="openCreateExpense(true)">Добавить</button></div>';
+  var dailyTotals = {};
+  (appData.Expenses || []).forEach(function(it) {
+    if (it.Удалена) return;
+    var dd = parseRuDate(it.Дата), k = dd ? toInD(dd) : "nodate";
+    dailyTotals[k] = round2((dailyTotals[k] || 0) + expenseTotal(it));
+  });
+  var yearTotals = {}, monthTotals = {}, yearSpent = {}, yearFuture = {}, monthSpent = {}, monthFuture = {}, noDateTotal = 0;
+  list.forEach(function(it) {
+    var d = parseRuDate(it.Дата), s = expenseTotal(it);
+    if (!d) { noDateTotal = round2(noDateTotal + s); return; }
+    var y = d.getFullYear(), ym = y + "-" + pad2(d.getMonth() + 1);
+    var d0 = new Date(y, d.getMonth(), d.getDate()).getTime(), isFut = d0 > t0;
+    yearTotals[y] = round2((yearTotals[y] || 0) + s);
+    monthTotals[ym] = round2((monthTotals[ym] || 0) + s);
+    if (isFut) {
+      yearFuture[y] = round2((yearFuture[y] || 0) + s);
+      monthFuture[ym] = round2((monthFuture[ym] || 0) + s);
+    } else {
+      yearSpent[y] = round2((yearSpent[y] || 0) + s);
+      monthSpent[ym] = round2((monthSpent[ym] || 0) + s);
+    }
+  });
+  function periodSumText(total, spent, future, isCurrent) {
+    if (isCurrent) return fmtMoney(spent || 0) + " + " + fmtMoney(future || 0) + " = " + fmtMoney(total || 0);
+    return fmtMoney(total || 0);
+  }
+  var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">На сегодня</div><div class="exp-today-date">' + esc(fmtDateWithWeekday(fmtRuDT(now))) + '</div></div>' + (today.length ? '<div class="exp-today-head-r"><div class="exp-today-sum">' + esc(fmtMoney(todayTotal)) + '</div></div>' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div>';
+  if (today.length) html += '<div class="grid exp-today-grid">' + today.map(function(x) { return cardExp(x, dailyTotals); }).join("") + '</div>';
   html += '</section>';
+  function renderPeriodGroups(items) {
+    if (!items.length) return "";
+    var order = [], groups = {};
+    items.forEach(function(it) {
+      var d = parseRuDate(it.Дата), yk = d ? String(d.getFullYear()) : "nodate", mk = d ? String(d.getMonth()) : "nodate";
+      if (!groups[yk]) { groups[yk] = { year: d ? d.getFullYear() : null, mOrder: [], months: {} }; order.push(yk); }
+      if (!groups[yk].months[mk]) { groups[yk].months[mk] = { month: d ? d.getMonth() : -1, items: [] }; groups[yk].mOrder.push(mk); }
+      groups[yk].months[mk].items.push(it);
+    });
+    return order.map(function(yk) {
+      var yg = groups[yk];
+      var yKeyNum = yg.year !== null ? String(yg.year) : "nodate";
+      var yTotal = yg.year !== null ? (yearTotals[yg.year] || 0) : noDateTotal;
+      var ySpent = yg.year !== null ? (yearSpent[yg.year] || 0) : noDateTotal;
+      var yFuture = yg.year !== null ? (yearFuture[yg.year] || 0) : 0;
+      var yTitle = yg.year !== null ? (yg.year + " год") : "Без даты";
+      var yKey = "epy:" + yKeyNum, yCol = collapsedGroups.has(yKey);
+      var ySumTxt = periodSumText(yTotal, ySpent, yFuture, yg.year !== null && yg.year === curY);
+      var out = '<div class="exp-period-group exp-period-year-grp"><div class="exp-period-row year' + (yCol ? " collapsed" : "") + '" onclick="toggleExpPeriod(\'' + yKey + '\',this)"><span class="exp-period-title">' + esc(yTitle) + '</span><span class="exp-period-sum">' + esc(ySumTxt) + '</span></div><div class="grp-body ' + (yCol ? "collapsed" : "") + '"><div class="grp-body-in">';
+      out += yg.mOrder.map(function(mk) {
+        var mg = yg.months[mk];
+        var mTitle = mg.month >= 0 ? MONTHS_NOM_RU[mg.month] : "Без месяца";
+        var ym = mg.month >= 0 ? (yg.year + "-" + pad2(mg.month + 1)) : "nodate";
+        var mTotal = mg.month >= 0 ? (monthTotals[ym] || 0) : noDateTotal;
+        var mSpent = mg.month >= 0 ? (monthSpent[ym] || 0) : noDateTotal;
+        var mFuture = mg.month >= 0 ? (monthFuture[ym] || 0) : 0;
+        var mKey = "epm:" + ym, mCol = collapsedGroups.has(mKey);
+        var mSumTxt = periodSumText(mTotal, mSpent, mFuture, ym === curYm);
+        return '<div class="exp-period-month-grp"><div class="exp-period-row month' + (mCol ? " collapsed" : "") + '" onclick="toggleExpPeriod(\'' + mKey + '\',this)"><span class="exp-period-title">' + esc(mTitle) + '</span><span class="exp-period-sum">' + esc(mSumTxt) + '</span></div><div class="grp-body ' + (mCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + mg.items.map(function(x) { return cardExp(x, dailyTotals); }).join("") + '</div></div></div></div>';
+      }).join("");
+      return out + '</div></div></div>';
+    }).join("");
+  }
   function expGroupHtml(cls, title, items, collapsed, toggleFn) {
-    return '<section class="exp-group ' + cls + (collapsed ? ' collapsed' : '') + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (collapsed ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span></div><div class="grp-body ' + (collapsed ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + items.map(cardExp).join("") + '</div></div></div></div></section>';
+    return '<section class="exp-group ' + cls + (collapsed ? ' collapsed' : '') + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (collapsed ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span></div><div class="grp-body ' + (collapsed ? "collapsed" : "") + '"><div class="grp-body-in">' + renderPeriodGroups(items) + '</div></div></div></section>';
   }
   if (future.length) html += expGroupHtml("exp-future", "Будущие расходы", future, expFutureCollapsed, "toggleExpFuture");
   if (past.length) html += expGroupHtml("exp-past", "Прошлые расходы", past, expPastCollapsed, "toggleExpPast");
@@ -496,6 +560,13 @@ function toggleExpSection(sel, collapsed) {
   var h = s.querySelector(".exp-group-date"), b = s.querySelector(".grp-body");
   if (h) h.classList.toggle("collapsed", collapsed);
   if (b) b.classList.toggle("collapsed", collapsed);
+}
+function toggleExpPeriod(key, hdrEl) {
+  if (collapsedGroups.has(key)) collapsedGroups.delete(key); else collapsedGroups.add(key);
+  if (hdrEl && hdrEl.nextElementSibling && hdrEl.nextElementSibling.classList.contains("grp-body")) {
+    hdrEl.classList.toggle("collapsed");
+    hdrEl.nextElementSibling.classList.toggle("collapsed");
+  } else renderCurrentTab();
 }
 function toggleExpFuture() {
   expFutureCollapsed = !expFutureCollapsed;
@@ -583,7 +654,7 @@ function renderExpenseRowsHtml() {
     if (d !== 0) return d;
     return String(a.r.ВидРасходаНаименование || "").localeCompare(String(b.r.ВидРасходаНаименование || ""), "ru");
   });
-  if (!rows.length) return '<div class="exp-empty-rows">Строк пока нет. Нажмите «Добавить строку».</div>';
+  if (!rows.length) return '<div class="exp-empty-rows">Строк пока нет. Нажмите «+».</div>';
   return rows.map(function(x) { return expRowHtml(x.r, x.i, expDraft.Дата); }).join("");
 }
 function renderExpenseDocModal() {
@@ -599,11 +670,16 @@ function renderExpenseDocModal() {
   var summary = '<div class="adv-bar" onclick="toggleAdvPanel()" title="Дополнительно"><div class="form-summary" id="formSummary"></div></div>';
   m.innerHTML = '<div class="m-head"><h2>' + title + '</h2><div class="m-head-acts">' + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card exp-doc-card">' + summary +
-      '<div class="exp-doc-body ta-wrap">' +
+      '<div class="exp-doc-fixed">' +
         '<div class="exp-doc-total"><div class="exp-doc-total-sum" id="expDocTotal">' + esc(fmtMoney(total)) + '</div><input type="date" class="fc exp-doc-date" id="e_d" value="' + toInD(expDraft.Дата) + '" onchange="onExpDocDateChange(this.value)" aria-label="Дата расхода" /></div>' +
-        '<div class="exp-rows-head"><div class="exp-rows-title">Строки расхода <span class="exp-rows-cnt" id="expDocRowsCnt">' + rowsCount + '</span></div><button type="button" class="btn btn-pri btn-sm exp-add-row-btn" onclick="openExpenseRowModal(-1,true)">+ Добавить строку</button></div>' +
+        '<div class="exp-rows-head"><div class="exp-rows-title">Строки расхода <span class="exp-rows-cnt" id="expDocRowsCnt">' + rowsCount + '</span></div><button type="button" class="btn btn-pri exp-add-row-plus" onclick="openExpenseRowModal(-1,true)" title="Добавить строку" aria-label="Добавить строку">+</button></div>' +
         '<div id="expRowSelBar"></div>' +
-        '<div class="exp-rows-list" id="expRowsList">' + renderExpenseRowsHtml() + '</div>' +
+      '</div>' +
+      '<div class="exp-doc-scroll ta-wrap" id="expDocScrollWrap">' +
+        '<div class="exp-rows-scroll" id="expRowsScroll">' +
+          '<div class="exp-rows-list" id="expRowsList">' + renderExpenseRowsHtml() + '</div>' +
+        '</div>' +
+        '<div class="exp-rows-fade top" aria-hidden="true"></div><div class="exp-rows-fade bottom" aria-hidden="true"></div>' +
       '</div>' +
       '<div class="adv-panel" id="advPanel">' +
         '<div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>' +
@@ -615,7 +691,22 @@ function renderExpenseDocModal() {
     '</div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseDoc()">Сохранить</button></div>';
   updateExpRowSelBar(); bindExpRows(); refreshFormSummary();
+  bindExpRowsScroll();
   if (document.getElementById("advPanel") && document.getElementById("advPanel").classList.contains("open")) positionAdvPanel();
+}
+function updateExpRowsFades() {
+  var sc = document.getElementById("expRowsScroll"), wrap = document.getElementById("expDocScrollWrap");
+  if (!sc || !wrap) return;
+  var max = sc.scrollHeight - sc.clientHeight;
+  wrap.classList.toggle("fade-top", max > 2 && sc.scrollTop > 2);
+  wrap.classList.toggle("fade-bottom", max > 2 && sc.scrollTop < max - 2);
+}
+function bindExpRowsScroll() {
+  var sc = document.getElementById("expRowsScroll"); if (!sc) return;
+  sc.onscroll = updateExpRowsFades;
+  updateExpRowsFades();
+  requestAnimationFrame(updateExpRowsFades);
+  setTimeout(updateExpRowsFades, 60);
 }
 function saveExpenseDoc() {
   if (!expDraft) return;
@@ -698,20 +789,42 @@ function bindExpRows() {
   document.querySelectorAll("#expRowsList .exp-row-wrap").forEach(function(wrap) {
     var row = wrap.querySelector(".exp-row"), idx = Number(wrap.dataset.erow);
     if (!row) return;
-    var base = 0, sx = 0, sy = 0, dragging = false, lpTimer = null, pressTimer = null, lpFired = false, dx = 0, side = 0;
+    var copyBtn = wrap.querySelector(".exp-row-btn.copy"), delBtn = wrap.querySelector(".exp-row-btn.del");
+    var base = 0, sx = 0, sy = 0, dragging = false, lpTimer = null, pressTimer = null, lpFired = false, dx = 0, side = 0, hotSide = 0;
+    function clearHot() {
+      hotSide = 0;
+      [copyBtn, delBtn].forEach(function(b) { if (b) { b.classList.remove("hot"); b.style.removeProperty("--hot-w"); } });
+    }
+    function applyHot(next) {
+      var over = Math.abs(next) - EXP_ROW_OPEN_SHIFT;
+      if (over > 0.5) {
+        var hs = next < 0 ? -1 : 1;
+        if (hotSide !== hs) { clearHot(); hotSide = hs; var hb = hs < 0 ? delBtn : copyBtn; if (hb) hb.classList.add("hot"); }
+        var btn = hs < 0 ? delBtn : copyBtn;
+        if (btn) btn.style.setProperty("--hot-w", Math.max(54, Math.min(Math.abs(next) - 16, wrap.offsetWidth - 16)) + "px");
+      } else clearHot();
+    }
     function setOffset(off) {
       base = off; row.style.transform = off ? "translateX(" + off + "px)" : "";
       wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8);
     }
     wrap._resetExpRow = function() {
-      clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing");
+      clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot();
       if (base !== 0) { row.style.transition = "transform 0.26s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); }
     };
     function end(e) {
       clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing");
-      if (lpFired) { lpFired = false; sx = 0; sy = 0; dragging = false; return; }
+      if (lpFired) { lpFired = false; sx = 0; sy = 0; dragging = false; clearHot(); return; }
       if (dragging) {
         dragging = false; sx = 0; sy = 0;
+        var hs = hotSide;
+        if (hs) {
+          clearHot();
+          row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)";
+          setOffset(0);
+          if (hs < 0) execExpRowDelete(idx); else execExpRowCopy(idx);
+          return;
+        }
         row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)";
         if (base !== 0) { var startAbs = Math.abs(base); setOffset(Math.abs(dx) < startAbs * 0.55 ? 0 : base); }
         else if (dx <= -36) setOffset(-EXP_ROW_OPEN_SHIFT);
@@ -728,6 +841,7 @@ function bindExpRows() {
       if (e.target.closest(".exp-row-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       closeAllExpRowSwipes(wrap);
+      clearHot();
       sx = e.clientX; sy = e.clientY; dx = base; dragging = false; lpFired = false;
       side = base > 0 ? 1 : (base < 0 ? -1 : 0);
       clearTimeout(lpTimer); clearTimeout(pressTimer);
@@ -753,20 +867,23 @@ function bindExpRows() {
       if (!dragging && Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.15) {
         dragging = true; clearTimeout(lpTimer); clearTimeout(pressTimer); row.style.transition = "none";
         if (side === 0) side = mx > 0 ? 1 : -1;
+        if (row.setPointerCapture) { try { row.setPointerCapture(e.pointerId); } catch (err) {} }
       }
       if (dragging) {
         if (e.cancelable) e.preventDefault();
         var next = base + mx;
         if (side === 1 && next < 0) next = 0;
         if (side === -1 && next > 0) next = 0;
-        dx = Math.max(-EXP_ROW_OPEN_SHIFT, Math.min(EXP_ROW_OPEN_SHIFT, next));
+        var maxDrag = Math.max(EXP_ROW_OPEN_SHIFT, wrap.offsetWidth - 12);
+        dx = Math.max(-maxDrag, Math.min(maxDrag, next));
         row.style.transform = "translateX(" + dx + "px)";
         wrap.classList.toggle("sw-open-r", dx > 8); wrap.classList.toggle("sw-open-l", dx < -8);
+        applyHot(dx);
       }
     });
     row.addEventListener("pointerup", end);
     row.addEventListener("pointercancel", function() {
-      clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); sx = 0; sy = 0; dragging = false; lpFired = false;
+      clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); sx = 0; sy = 0; dragging = false; lpFired = false;
       row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0);
     });
     row.addEventListener("contextmenu", function(e) { e.preventDefault(); });
@@ -788,6 +905,123 @@ function openExpenseRowModal(idx, isNew) {
   expRowSel.clear();
   renderExpenseRowModal();
 }
+function expNormText(s) { return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(); }
+function expCapFirst(s) { s = String(s || "").trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
+function expTransportInfo(text) {
+  var t = expNormText(text); if (!t) return null;
+  if (t.indexOf("мцд") !== -1) return { key: "мцд", name: "МЦД", sum: 102 };
+  if (t.indexOf("метро") !== -1) return { key: "метро", name: "Метро", sum: 75 };
+  if (t.indexOf("автобус") !== -1) return { key: "автобус", name: "Автобус", sum: 75 };
+  if (/трамва/.test(t)) return { key: "трамвай", name: "Трамвай", sum: 75 };
+  return null;
+}
+function expIsTransportType(v) { return expNormText(v).indexOf("транспорт") !== -1; }
+function getExpenseTypeList(current) {
+  var seen = {}, out = [];
+  function add(v) { v = String(v || "").trim(); if (!v) return; var k = expNormText(v); if (seen[k]) return; seen[k] = 1; out.push(v); }
+  (appData.Expenses || []).forEach(function(doc) { (doc.Расходы || []).forEach(function(r) { add(r.ВидРасходаНаименование); }); });
+  if (expDraft) (expDraft.Расходы || []).forEach(function(r) { add(r.ВидРасходаНаименование); });
+  add(current);
+  out.sort(function(a, b) { return a.localeCompare(b, "ru"); });
+  return out;
+}
+function expQuickSplit(raw) {
+  var text = String(raw || "").trim(), amount = null;
+  if (!text) return { amount: null, text: "" };
+  var nm = text.match(/(\d+(?:[.,]\d{1,2})?)/);
+  if (nm) {
+    amount = round2(parseMoney(nm[1]));
+    var before = text.slice(0, nm.index);
+    var after = text.slice(nm.index + nm[1].length);
+    after = after.replace(/^\s*(?:руб(?:\.|лей|ля)?|р\.?|₽)(?=\s|$)/i, "");
+    text = (before + " " + after).replace(/\s+/g, " ").trim();
+  }
+  text = text.replace(/^[,\-–—:;]+|[,\-–—:;]+$/g, "").trim();
+  return { amount: amount, text: text };
+}
+function setExpTypeVal(val, opts) {
+  var inp = document.getElementById("er_type"); if (!inp) return;
+  inp.value = String(val || "");
+  var box = inp.closest(".csel");
+  if (box) {
+    var cur = String(val || "");
+    box.querySelectorAll(".csel-opt").forEach(function(o) {
+      var isS = String(o.getAttribute("data-v")) === cur;
+      o.classList.toggle("sel", isS);
+      var chk = o.querySelector(".csel-chk");
+      if (isS && !chk) o.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>');
+      else if (!isS && chk) chk.remove();
+    });
+    var lbl = box.querySelector(".csel-val"), sel = box.querySelector(".csel-opt.sel span");
+    if (lbl) lbl.textContent = sel ? sel.textContent : (cur || "— Пусто —");
+  }
+  if (!(opts && opts.skipDesc)) renderExpDescChips();
+  if (!(opts && opts.skipSum)) renderExpSumChips();
+  if (!(opts && opts.skipTransport)) refreshTransportDefaultAmount();
+}
+function refreshTransportDefaultAmount() {
+  var typeEl = document.getElementById("er_type"), descEl = document.getElementById("er_desc"), sumEl = document.getElementById("er_sum");
+  if (!typeEl || !descEl || !sumEl) return;
+  if (!expIsTransportType(typeEl.value)) return;
+  var tr = expTransportInfo(descEl.value); if (!tr) return;
+  var cur = sumEl.value.trim();
+  if (!cur || parseMoney(cur) === 0) { sumEl.value = fmtAmountPlain(tr.sum); syncExpClearOnly("er_sum"); }
+}
+function parseExpQuickInput() {
+  var inp = document.getElementById("er_qi"); if (!inp) return;
+  var raw = String(inp.value || "").trim(); if (!raw) return;
+  var parts = expQuickSplit(raw), amount = parts.amount, text = parts.text;
+  var norm = expNormText(text), rows = expenseHistoryRows(true);
+  var typeEl = document.getElementById("er_type"), descEl = document.getElementById("er_desc"), sumEl = document.getElementById("er_sum");
+  var chosenType = "", outDesc = "", tr = expTransportInfo(text), typeNameMatched = false;
+  if (text) {
+    var types = getExpenseTypeList(typeEl ? typeEl.value : "");
+    types.slice().sort(function(a, b) { return b.length - a.length; }).forEach(function(tn) {
+      if (typeNameMatched) return;
+      var nt = expNormText(tn); if (!nt) return;
+      var idx = norm.indexOf(nt); if (idx === -1) return;
+      var beforeCh = idx > 0 ? norm.charAt(idx - 1) : "", afterCh = idx + nt.length < norm.length ? norm.charAt(idx + nt.length) : "";
+      if (/[a-zа-я0-9]/.test(beforeCh) || /[a-zа-я0-9]/.test(afterCh)) return;
+      typeNameMatched = true;
+      chosenType = tn;
+      var origLower = text.toLowerCase().replace(/ё/g, "е"), oi = origLower.indexOf(nt);
+      var rest = (text.slice(0, oi) + " " + text.slice(oi + nt.length)).replace(/\s+/g, " ").trim();
+      var restNorm = expNormText(rest);
+      if (!restNorm) outDesc = "";
+      else if (tr && restNorm === tr.key) outDesc = tr.name;
+      else outDesc = expCapFirst(rest);
+    });
+    if (!chosenType) {
+      var best = null, bestScore = 0;
+      rows.forEach(function(r) {
+        var nd = expNormText(r.desc); if (!nd || !r.type) return;
+        var score = 0;
+        if (nd === norm) score = 100;
+        else if (norm.indexOf(nd) !== -1) score = 60 + nd.length;
+        else if (nd.indexOf(norm) !== -1) score = 50 + norm.length;
+        else {
+          var toks = norm.split(/[^a-zа-я0-9]+/).filter(function(t) { return t.length >= 3; });
+          if (toks.length && toks.some(function(t) { return nd.indexOf(t) !== -1; })) score = 20;
+        }
+        if (score > bestScore) { bestScore = score; best = r; }
+      });
+      if (best) { chosenType = best.type; outDesc = expNormText(best.desc) === norm ? best.desc : expCapFirst(text); }
+    }
+    if (tr) {
+      if (!chosenType) {
+        var tlist = getExpenseTypeList(typeEl ? typeEl.value : "");
+        for (var ti = 0; ti < tlist.length; ti++) if (expIsTransportType(tlist[ti])) { chosenType = tlist[ti]; break; }
+      }
+      if (norm === tr.key && !typeNameMatched) outDesc = tr.name;
+      if (!outDesc && !typeNameMatched) outDesc = expCapFirst(text);
+    }
+    if (!outDesc && !typeNameMatched) outDesc = expCapFirst(text);
+  }
+  if (chosenType && typeEl) setExpTypeVal(chosenType, { skipTransport: true });
+  if (text && descEl) { descEl.value = outDesc; syncExpClearOnly("er_desc"); }
+  if (amount !== null && sumEl) { sumEl.value = fmtAmountPlain(amount); syncExpClearOnly("er_sum"); }
+  else if (sumEl && tr) { sumEl.value = fmtAmountPlain(tr.sum); syncExpClearOnly("er_sum"); }
+}
 function renderExpenseRowModal() {
   if (!expCtx.rowDraft || !expDraft) return;
   var m = document.getElementById("mSheet"); if (!m) return;
@@ -799,7 +1033,7 @@ function renderExpenseRowModal() {
   m.innerHTML = '<div class="m-head"><h2>' + (expCtx.rowIsNew ? "Новая строка" : "Строка расхода") + '</h2><div class="m-head-acts"><button type="button" class="close-round" title="Назад" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="exp-row-scroll">' +
       '<div class="fg"><label>Быстрый ввод</label><div class="exp-quick-field" id="wrap_er_qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="er_qi" placeholder="Вид расхода или описание..." autocomplete="off" oninput="onExpQuickInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_qi\')" aria-label="Очистить">' + X_SVG + '</button></div><div id="erQiSugg"></div></div>' +
-      '<div class="fg"><label>Вид расхода</label><div class="exp-inp-wrap" id="wrap_er_type"><input type="text" class="fc" id="er_type" value="' + esc(typeVal) + '" placeholder="Например: Такси" autocomplete="off" oninput="onExpTypeInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_type\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erTypeChips"></div></div>' +
+      '<div class="fg"><label>Вид расхода</label><div id="wrap_er_type">' + buildSelect("er_type", getExpenseTypeList(typeVal).map(function(n) { return { v: n, l: n }; }), typeVal, "onExpTypeChange(value)") + '</div><div class="exp-chips" id="erTypeChips"></div></div>' +
       '<div class="fg"><label>Описание</label><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erDescChips"></div></div>' +
       '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
     '</div>' +
@@ -807,19 +1041,18 @@ function renderExpenseRowModal() {
   syncExpRowClears(); renderExpTypeChips(); renderExpDescChips(); renderExpSumChips();
 }
 function syncExpClearOnly(id) { var el = document.getElementById(id), w = document.getElementById("wrap_" + id); if (el && w) w.classList.toggle("has-val", !!el.value); }
-function syncExpRowClears() { ["er_qi", "er_type", "er_desc", "er_sum"].forEach(syncExpClearOnly); }
+function syncExpRowClears() { ["er_qi", "er_desc", "er_sum"].forEach(syncExpClearOnly); }
 function clearExpField(id) {
   var el = document.getElementById(id); if (!el) return;
   el.value = ""; syncExpClearOnly(id);
   if (id === "er_qi") { updateExpQuickSugg(); el.focus(); }
-  else if (id === "er_type") { renderExpDescChips(); el.focus(); }
   else el.focus();
 }
-function onExpQuickInput() { syncExpClearOnly("er_qi"); updateExpQuickSugg(); }
-function onExpTypeInput() { syncExpClearOnly("er_type"); renderExpDescChips(); }
-function onExpDescInput() { syncExpClearOnly("er_desc"); }
+function onExpQuickInput() { syncExpClearOnly("er_qi"); parseExpQuickInput(); updateExpQuickSugg(); }
+function onExpTypeChange(value) { renderExpDescChips(); renderExpSumChips(); refreshTransportDefaultAmount(); }
+function onExpDescInput() { syncExpClearOnly("er_desc"); refreshTransportDefaultAmount(); }
 function onExpAmountInput(el) { var v = String(el.value || "").replace(/[^\d.,\s]/g, ""); if (v !== el.value) el.value = v; syncExpClearOnly("er_sum"); }
-function setExpTypeChip(val) { var f = document.getElementById("er_type"); if (!f) return; f.value = String(val || ""); syncExpClearOnly("er_type"); renderExpDescChips(); }
+function setExpTypeChip(val) { setExpTypeVal(val); }
 function addExpDescChip(val) {
   var f = document.getElementById("er_desc"); if (!f) return; val = String(val || "").trim(); if (!val) return;
   var cur = f.value.trim();
@@ -829,6 +1062,7 @@ function addExpDescChip(val) {
     if (!has) f.value = cur + ", " + val;
   }
   syncExpClearOnly("er_desc");
+  refreshTransportDefaultAmount();
 }
 function addExpAmountChip(val) {
   var f = document.getElementById("er_sum"); if (!f) return;
@@ -879,37 +1113,85 @@ function pickPopularAmounts(rows, max) {
   });
   return Object.keys(map).map(function(k) { return map[k]; }).sort(function(a, b) { return b.count - a.count || b.last - a.last || b.v - a.v; }).slice(0, max).map(function(x) { return x.v; });
 }
-function expChipHtml(label, items, fnName, isAmount) {
+function expChipHtml(items, fnName, isAmount) {
   if (!items || !items.length) return "";
-  return '<div class="exp-chip-row"><span class="exp-chip-lbl">' + label + '</span>' + items.map(function(v) {
+  return '<div class="exp-chip-row">' + items.map(function(v) {
     var display = isAmount ? ("+ " + fmtMoney(v)) : v;
     return '<button type="button" class="exp-chip' + (isAmount ? ' amount' : '') + '" data-v="' + esc(String(v)) + '" onclick="' + fnName + '(this.getAttribute(\'data-v\'))">' + esc(display) + '</button>';
   }).join("") + '</div>';
 }
+function pickMixedUnique(rows, field, max, filterFn) {
+  var list = rows.filter(filterFn || function() { return true; }), map = {}, now = getTZNow().getTime();
+  list.forEach(function(r) {
+    var v = r[field]; if (!v) return;
+    var k = String(v).toLowerCase();
+    if (!map[k]) map[k] = { v: v, count: 0, last: 0 };
+    map[k].count++;
+    if (r.dateTs && r.dateTs > map[k].last) map[k].last = r.dateTs;
+  });
+  var arr = Object.keys(map).map(function(k) { return map[k]; });
+  arr.forEach(function(e) {
+    var days = e.last ? Math.max(0, (now - e.last) / 86400000) : 3650;
+    var recency = e.last ? Math.max(0, 1 - days / 180) : 0;
+    e.score = e.count + recency * 1.6;
+  });
+  arr.sort(function(a, b) { return b.score - a.score || b.last - a.last || b.count - a.count || a.v.localeCompare(b.v, "ru"); });
+  return arr.slice(0, max).map(function(x) { return x.v; });
+}
+function pickMixedAmounts(rows, max) {
+  var map = {}, now = getTZNow().getTime();
+  rows.forEach(function(r) {
+    if (!(r.sum > 0)) return;
+    var k = String(r.sum);
+    if (!map[k]) map[k] = { v: r.sum, count: 0, last: 0 };
+    map[k].count++;
+    if (r.dateTs && r.dateTs > map[k].last) map[k].last = r.dateTs;
+  });
+  var arr = Object.keys(map).map(function(k) { return map[k]; });
+  arr.forEach(function(e) {
+    var days = e.last ? Math.max(0, (now - e.last) / 86400000) : 3650;
+    var recency = e.last ? Math.max(0, 1 - days / 180) : 0;
+    e.score = e.count + recency * 1.6;
+  });
+  arr.sort(function(a, b) { return b.score - a.score || b.last - a.last || b.count - a.count || b.v - a.v; });
+  return arr.slice(0, max).map(function(x) { return x.v; });
+}
 function renderExpTypeChips() {
   var el = document.getElementById("erTypeChips"); if (!el) return;
   var rows = expenseHistoryRows(true);
-  el.innerHTML = expChipHtml("Недавние", pickRecentUnique(rows, "type", 3), "setExpTypeChip") + expChipHtml("Популярные", pickPopularUnique(rows, "type", 3), "setExpTypeChip");
+  el.innerHTML = expChipHtml(pickMixedUnique(rows, "type", 5), "setExpTypeChip");
 }
 function renderExpDescChips() {
   var el = document.getElementById("erDescChips"); if (!el) return;
-  var typeEl = document.getElementById("er_type"), tv = String(typeEl ? typeEl.value : "").trim().toLowerCase();
+  var typeEl = document.getElementById("er_type"), tv = expNormText(typeEl ? typeEl.value : "");
   var rows = expenseHistoryRows(true);
-  var filter = tv ? function(r) { return r.type.trim().toLowerCase() === tv; } : null;
-  el.innerHTML = expChipHtml("Недавние", pickRecentUnique(rows, "desc", 3, filter), "addExpDescChip") + expChipHtml("Популярные", pickPopularUnique(rows, "desc", 3, filter), "addExpDescChip");
+  var filter = tv ? function(r) { return expNormText(r.type) === tv; } : null;
+  var vals = pickMixedUnique(rows, "desc", 5, filter);
+  if (expIsTransportType(tv)) {
+    var merged = ["Метро", "Автобус", "Трамвай", "МЦД"];
+    vals.forEach(function(v) { if (merged.length < 5 && !merged.some(function(x) { return expNormText(x) === expNormText(v); })) merged.push(v); });
+    vals = merged.slice(0, 5);
+  }
+  el.innerHTML = expChipHtml(vals, "addExpDescChip");
 }
 function renderExpSumChips() {
   var el = document.getElementById("erSumChips"); if (!el) return;
   var rows = expenseHistoryRows(true);
-  var vals = pickRecentAmounts(rows, 3);
-  if (vals.length < 3) pickPopularAmounts(rows, 3).forEach(function(v) { if (vals.length < 3 && vals.indexOf(v) === -1) vals.push(v); });
-  el.innerHTML = expChipHtml("Недавние", vals.slice(0, 3), "addExpAmountChip", true);
+  var vals = pickMixedAmounts(rows, 5);
+  var typeEl = document.getElementById("er_type");
+  if (expIsTransportType(typeEl ? typeEl.value : "")) {
+    var merged = [75, 102];
+    vals.forEach(function(v) { if (merged.length < 5 && merged.indexOf(v) === -1) merged.push(v); });
+    vals = merged.slice(0, 5);
+  }
+  el.innerHTML = expChipHtml(vals, "addExpAmountChip", true);
 }
 function updateExpQuickSugg() {
   var inp = document.getElementById("er_qi"), box = document.getElementById("erQiSugg"); if (!inp || !box) return;
   syncExpClearOnly("er_qi");
-  var q = inp.value.trim().toLowerCase().replace(/ё/g, "е");
-  if (!q) { box.innerHTML = ""; return; }
+  var raw = inp.value.trim();
+  if (!raw || /\d/.test(raw)) { box.innerHTML = ""; return; }
+  var q = raw.toLowerCase().replace(/ё/g, "е");
   var parts = q.split(/\s+/), rows = expenseHistoryRows(true), types = {}, descs = {};
   function matches(t) {
     t = String(t || "").toLowerCase().replace(/ё/g, "е"); if (!t) return false;
@@ -932,10 +1214,11 @@ function pickExpQuickSugg(el) {
   if (!el) return;
   var kind = el.getAttribute("data-kind"), val = el.getAttribute("data-v") || "", typeHint = el.getAttribute("data-type") || "";
   if (kind === "type") {
-    var t = document.getElementById("er_type"); if (t) { t.value = val; syncExpClearOnly("er_type"); renderExpDescChips(); }
+    setExpTypeVal(val);
   } else {
-    var d = document.getElementById("er_desc"); if (d) { var cur = d.value.trim(); if (!cur) d.value = val; else { var has = cur.split(/\s*,\s*/).some(function(x) { return x.toLowerCase() === val.toLowerCase(); }); if (!has) d.value = cur + ", " + val; } syncExpClearOnly("er_desc"); }
-    var t2 = document.getElementById("er_type"); if (t2 && !t2.value.trim() && typeHint) { t2.value = typeHint; syncExpClearOnly("er_type"); renderExpDescChips(); }
+    addExpDescChip(val);
+    var t2 = document.getElementById("er_type"); if (t2 && !t2.value.trim() && typeHint) setExpTypeVal(typeHint, { skipDesc: true });
+    refreshTransportDefaultAmount();
   }
   var qi = document.getElementById("er_qi"); if (qi) { qi.value = ""; syncExpClearOnly("er_qi"); }
   var box = document.getElementById("erQiSugg"); if (box) box.innerHTML = "";
@@ -1941,7 +2224,7 @@ function initModalSwipe() {
 }
 function initViewport() {
   var upd = function() {
-    updateViewportVars(); updateHeaderHeight(); syncListModalScroll(); positionAdvPanel();
+    updateViewportVars(); updateHeaderHeight(); syncListModalScroll(); positionAdvPanel(); if (typeof updateExpRowsFades === "function") updateExpRowsFades();
     if (document.body.classList.contains("modal-open")) {
       var sbw = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
       if (sbw > 0 && document.body.style.paddingRight) { document.documentElement.style.setProperty("--sbw", sbw + "px"); document.body.style.paddingRight = sbw + "px"; }
@@ -1961,6 +2244,10 @@ function initViewport() {
   upd();
 }
 (function startApp() {
+  try { if (window.history && "scrollRestoration" in window.history) window.history.scrollRestoration = "manual"; } catch (e) {}
+  try { window.scrollTo(0, 0); } catch (e) {}
+  window.addEventListener("load", function() { try { window.scrollTo(0, 0); } catch (e) {} });
+  window.addEventListener("pageshow", function() { try { window.scrollTo(0, 0); } catch (e) {} });
   applyThemeDynamic(false);
   var sp = document.getElementById("splash");
   renderCurrentTab();
