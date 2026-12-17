@@ -15,8 +15,15 @@ var FLAME_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 var CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>';
 var X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
 var stickyFadeRaf = 0;
+function listScrollTop() {
+  if (document.body.classList.contains("kb-list")) {
+    var ma = document.getElementById("mainApp");
+    return ma ? ma.scrollTop : 0;
+  }
+  return window.scrollY || 0;
+}
 function updateStickyFade() {
-  document.body.classList.toggle("exp-hdr-cover", currentTab === "Expenses" && window.scrollY > 2);
+  document.body.classList.toggle("exp-hdr-cover", currentTab === "Expenses" && listScrollTop() > 2);
   var cs = getComputedStyle(document.documentElement);
   var hdrH = parseFloat(cs.getPropertyValue("--hdr-h")) || 0;
   var dateH = parseFloat(cs.getPropertyValue("--date-h")) || 36;
@@ -31,10 +38,13 @@ function updateStickyFade() {
   });
 }
 function initStickyFade() {
-  window.addEventListener("scroll", function() {
+  function onScroll() {
     if (stickyFadeRaf) return;
     stickyFadeRaf = requestAnimationFrame(function() { stickyFadeRaf = 0; updateStickyFade(); });
-  }, { passive: true });
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  var ma = document.getElementById("mainApp");
+  if (ma) ma.addEventListener("scroll", onScroll, { passive: true });
   updateStickyFade();
 }
 function updateHeaderHeight() {
@@ -43,7 +53,7 @@ function updateHeaderHeight() {
   document.documentElement.style.setProperty("--hdr-h", Math.round(r.height) + "px");
   updateStickyFade();
 }
-var lastKbOpen = false, lastVvh = -1, lastVvTop = -1, lastKbH = -1;
+var lastKbOpen = false, lastKbList = false, lastVvh = -1, lastVvTop = -1, lastKbH = -1, kbListScroll = 0;
 function isEditableEl(el) {
   if (!el) return false;
   var tag = el.tagName;
@@ -59,24 +69,38 @@ function updateViewportVars() {
   var layoutH = window.innerHeight || document.documentElement.clientHeight || 0;
   var vh = vv ? vv.height : layoutH;
   var top = vv ? vv.offsetTop : 0;
-  var editing = isEditableEl(document.activeElement);
+  var ae = document.activeElement;
+  var editing = isEditableEl(ae);
   var kb = (vv && editing) ? Math.max(0, layoutH - vh) : 0;
   if (kb <= 80) kb = 0;
   var rvh = Math.round(vh), rtop = Math.round(top), rkb = Math.round(kb);
   var rootStyle = document.documentElement.style;
   if (rvh !== lastVvh) { rootStyle.setProperty("--vvh", rvh + "px"); lastVvh = rvh; }
-  if (rtop !== lastVvTop && document.body.classList.contains("modal-open")) { rootStyle.setProperty("--vv-top", rtop + "px"); lastVvTop = rtop; }
+  if (rtop !== lastVvTop) { rootStyle.setProperty("--vv-top", rtop + "px"); lastVvTop = rtop; }
   if (rkb !== lastKbH) { rootStyle.setProperty("--kb-h", rkb + "px"); lastKbH = rkb; }
   var kbOpen = kb > 0;
   if (kbOpen !== lastKbOpen) {
     document.body.classList.toggle("kb-open", kbOpen);
-    if (lastKbOpen && !kbOpen) {
-      var ae = document.activeElement;
-      if (editing && ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) {
-        try { ae.blur(); } catch (e) {}
-      }
-    }
     lastKbOpen = kbOpen;
+  }
+  var kbList = kbOpen && ae && ae.id === "searchIn" && !document.body.classList.contains("modal-open") && !document.body.classList.contains("form-open") && currentTab !== "Settings";
+  if (kbList !== lastKbList) {
+    var ma = document.getElementById("mainApp");
+    if (kbList) {
+      kbListScroll = window.scrollY || 0;
+      document.documentElement.classList.add("kb-list");
+      document.body.classList.add("kb-list");
+      if (ma) ma.scrollTop = kbListScroll;
+      try { window.scrollTo(0, 0); } catch (e) {}
+    } else {
+      document.documentElement.classList.remove("kb-list");
+      document.body.classList.remove("kb-list");
+      if (ma) ma.scrollTop = 0;
+      try { window.scrollTo(0, kbListScroll); } catch (e) {}
+      kbListScroll = 0;
+    }
+    lastKbList = kbList;
+    updateStickyFade();
   }
 }
 function countFilterRules(node) {
@@ -278,6 +302,7 @@ function syncTabUI(tab) {
   document.body.classList.toggle("tab-expenses", tab === "Expenses");
   document.querySelectorAll(".pp-item").forEach(function(b) { b.classList.toggle("active", b.dataset.tab === tab); });
   renderQuickBar();
+  if (typeof refreshConnBadge === "function") refreshConnBadge();
 }
 function closeSettings() { switchTab(lastPageTab || "All"); }
 function togglePageChooser(ev) {
@@ -294,6 +319,7 @@ function switchTab(tab, idx) {
   if (currentTab === tab) return;
   var aeCur = document.activeElement;
   if (aeCur && aeCur.blur && (aeCur.tagName === "INPUT" || aeCur.tagName === "TEXTAREA")) { try { aeCur.blur(); } catch (e) {} }
+  if (typeof updateViewportVars === "function") updateViewportVars();
   if (tab === "Settings") { if (currentTab && currentTab !== "Settings") lastPageTab = currentTab; }
   else lastPageTab = tab;
   currentTab = tab; clearSelection();
@@ -348,7 +374,9 @@ function renderCurrentTab() {
     document.body.classList.add("empty-list");
     area.innerHTML = '<div class="empty"><div>' + ((rawHas || searchQuery) ? "Нет подходящих записей" : "Список пуст") + '</div></div>';
     updateHeaderHeight();
-    if (window.scrollY > 0) window.scrollTo(0, 0);
+    if (document.body.classList.contains("kb-list")) {
+      var maKb = document.getElementById("mainApp"); if (maKb) maKb.scrollTop = 0;
+    } else if (window.scrollY > 0) window.scrollTo(0, 0);
     return;
   }
   document.body.classList.remove("empty-list");
@@ -480,7 +508,13 @@ function expenseContentText(doc) {
   var names = expDocTypeNames(doc);
   if (names) return names;
   var c = String(doc.Содержание || "").trim();
-  return c || "Без содержания";
+  if (c) return c;
+  var descs = [];
+  (doc.Расходы || []).forEach(function(r) {
+    var dsc = String(r.Описание || "").trim();
+    if (dsc && descs.indexOf(dsc) === -1) descs.push(dsc);
+  });
+  return descs.length ? descs.join(", ") : "Без содержания";
 }
 function expenseTotal(doc) {
   var rows = doc.Расходы || [];
@@ -668,10 +702,12 @@ function onExpDocDateChange(val) {
 }
 function expRowHtml(row, idx, rowDate) {
   var selected = expRowSel.has(idx);
-  var type = String(row.ВидРасходаНаименование || "").trim() || "Без вида";
+  var typeRaw = String(row.ВидРасходаНаименование || "").trim();
   var desc = String(row.Описание || "").trim();
+  var typeTitle = typeRaw || desc || "Без вида";
+  var showDesc = desc && typeRaw ? '<div class="exp-row-desc">' + esc(desc) + '</div>' : '';
   var sum = fmtMoney(expNum(row.СуммаРасхода));
-  return '<div class="exp-row-wrap" data-erow="' + idx + '"><div class="exp-row-actions row-left"><button type="button" class="exp-row-btn copy" title="Копировать строку" aria-label="Копировать строку" onclick="execExpRowCopy(' + idx + ',event)"><span>' + SW_ICONS.copyExp + '</span></button></div><div class="exp-row-actions row-right"><button type="button" class="exp-row-btn del" title="Удалить строку" aria-label="Удалить строку" onclick="execExpRowDelete(' + idx + ',event)"><span>' + SW_ICONS.trash + '</span></button></div><div class="exp-row' + (selected ? ' selected' : '') + '" data-erow-idx="' + idx + '"><div class="exp-row-main"><div class="exp-row-type">' + esc(type) + '</div><div class="exp-row-sum">' + esc(sum) + '</div></div>' + (desc ? '<div class="exp-row-desc">' + esc(desc) + '</div>' : '') + '</div></div>';
+  return '<div class="exp-row-wrap" data-erow="' + idx + '"><div class="exp-row-actions row-left"><button type="button" class="exp-row-btn copy" title="Копировать строку" aria-label="Копировать строку" onclick="execExpRowCopy(' + idx + ',event)"><span>' + SW_ICONS.copyExp + '</span></button></div><div class="exp-row-actions row-right"><button type="button" class="exp-row-btn del" title="Удалить строку" aria-label="Удалить строку" onclick="execExpRowDelete(' + idx + ',event)"><span>' + SW_ICONS.trash + '</span></button></div><div class="exp-row' + (selected ? ' selected' : '') + '" data-erow-idx="' + idx + '"><div class="exp-row-main"><div class="exp-row-type">' + esc(typeTitle) + '</div><div class="exp-row-sum">' + esc(sum) + '</div></div>' + showDesc + '</div></div>';
 }
 function renderExpenseRowsHtml() {
   var rows = ((expDraft && expDraft.Расходы) ? expDraft.Расходы : []).map(function(r, i) { return { r: r, i: i }; });
@@ -680,7 +716,7 @@ function renderExpenseRowsHtml() {
     if (d !== 0) return d;
     return String(a.r.ВидРасходаНаименование || "").localeCompare(String(b.r.ВидРасходаНаименование || ""), "ru");
   });
-  if (!rows.length) return '<div class="exp-empty-rows">Строк пока нет. Нажмите «+».</div>';
+  if (!rows.length) return "";
   return rows.map(function(x) { return expRowHtml(x.r, x.i, expDraft.Дата); }).join("");
 }
 function renderExpenseDocModal() {
@@ -745,7 +781,8 @@ function saveExpenseDoc() {
   doc.Расходы.forEach(function(r) {
     if (!r.Идентификатор) r.Идентификатор = genUUID();
     r.ВидРасходаНаименование = String(r.ВидРасходаНаименование || "").trim();
-    if (!r.ВидРасхода) r.ВидРасхода = findExpenseTypeId(r.ВидРасходаНаименование) || genUUID();
+    if (!r.ВидРасходаНаименование) r.ВидРасхода = "";
+    else if (!r.ВидРасхода) r.ВидРасхода = findExpenseTypeId(r.ВидРасходаНаименование) || genUUID();
     r.СуммаРасхода = round2(expNum(r.СуммаРасхода));
     r.ДатаФактическаяОплаты = doc.Дата; r.ДатаПлановаяОплаты = doc.Дата;
     r.Описание = String(r.Описание || "").trim();
@@ -1267,11 +1304,10 @@ function saveExpenseRow() {
   if (!expDraft || expCtx.mode !== "row") return;
   var tEl = document.getElementById("er_type"), dEl = document.getElementById("er_desc"), sEl = document.getElementById("er_sum");
   var type = tEl ? tEl.value.trim() : "", desc = dEl ? dEl.value.trim() : "", sum = round2(expNum(sEl ? sEl.value : ""));
-  if (!type) { showToast("Укажите вид расхода"); if (tEl) tEl.focus(); return; }
   var row = expCtx.rowDraft || {}, oldName = String(row.ВидРасходаНаименование || "").trim();
   row.Идентификатор = row.Идентификатор || genUUID();
   row.ВидРасходаНаименование = type;
-  row.ВидРасхода = (oldName.toLowerCase() === type.toLowerCase() && row.ВидРасхода) ? row.ВидРасхода : (findExpenseTypeId(type) || genUUID());
+  row.ВидРасхода = type ? ((oldName.toLowerCase() === type.toLowerCase() && row.ВидРасхода) ? row.ВидРасхода : (findExpenseTypeId(type) || genUUID())) : "";
   row.Описание = desc; row.СуммаРасхода = sum;
   row.ДатаФактическаяОплаты = expDraft.Дата; row.ДатаПлановаяОплаты = expDraft.Дата;
   expDraft.Расходы = Array.isArray(expDraft.Расходы) ? expDraft.Расходы : [];
@@ -1898,6 +1934,7 @@ function setExpUse(on) {
   var box = document.getElementById("elExpSettings"); if (box) box.style.display = appSettings.exp.use ? "" : "none";
   if (!appSettings.exp.use) expOnlineMode = false;
   updateExpStatusNote();
+  refreshConnBadge();
   if (on) syncExpensesFromElement(false);
 }
 function copyTaskElToExp() {
@@ -2168,41 +2205,36 @@ function clearAll() {
   }
 }
 var pullState = { active: false, startY: 0, dist: 0, busy: false };
-function setPullText(txt) {
-  var t = document.getElementById("pullRefreshTxt");
-  if (t) t.textContent = txt;
-}
-function updatePull(d, busy) {
-  var el = document.getElementById("pullRefresh"); if (!el) return;
+function updatePull(d) {
   var dist = Math.round(Math.min(d, 110));
-  el.style.setProperty("--pull-px", dist + "px");
-  document.documentElement.style.setProperty("--pull-shift", dist + "px");
-  document.body.classList.toggle("pulling", dist > 0 && !busy);
-  el.classList.toggle("show", d > 8 || !!busy);
-  if (!busy && !pullState.busy) setPullText(d >= 56 ? "Отпустите" : "Обновить");
+  if (pullState.busy || connState.hold) return;
+  if (dist > 0) {
+    var prog = Math.min(dist / 56, 1);
+    connBadgeSet("pull", { ready: dist >= 56, deg: Math.round(prog * 180 + Math.max(0, dist - 56) * 1.5) });
+  } else {
+    refreshConnBadge(true);
+  }
 }
 function doPullRefresh() {
-  if (pullState.busy) return;
+  if (pullState.busy || connState.hold) return;
   pullState.busy = true; pullState.active = false; pullState.dist = 0;
-  document.body.classList.remove("pulling");
-  document.documentElement.style.setProperty("--pull-shift", "0px");
-  var el = document.getElementById("pullRefresh");
-  if (el) {
-    el.classList.add("show", "busy"); el.style.setProperty("--pull-px", "70px");
-  }
-  setPullText("Обновление…");
-  var finish = function() {
+  connState.hold = true;
+  clearTimeout(connState.holdTimer);
+  connBadgeSet("loading");
+  var finish = function(ok) {
     pullState.busy = false;
-    if (el) {
-      el.classList.remove("busy");
-      el.classList.add("show");
-      el.style.setProperty("--pull-px", "70px");
-    }
-    setPullText("Обновлено");
-    setTimeout(function() { if (!pullState.busy) updatePull(0, false); }, 1400);
+    connState.hold = true;
+    clearTimeout(connState.holdTimer);
+    connBadgeSet(ok ? "ok" : "err");
+    connState.holdTimer = setTimeout(function() {
+      connState.hold = false;
+      refreshConnBadge(true);
+    }, 3000);
   };
-  var pr = currentTab === "Expenses" ? syncExpensesFromElement(true) : syncAllFromElement(true);
-  pr.then(finish, finish);
+  var pr;
+  try { pr = currentTab === "Expenses" ? syncExpensesFromElement(true) : syncAllFromElement(true); }
+  catch (e) { pr = false; }
+  Promise.resolve(pr).then(function(ok) { finish(ok !== false); }, function() { finish(false); });
 }
 function initPullRefresh() {
   function canPull() {
@@ -2210,31 +2242,31 @@ function initPullRefresh() {
       !document.body.classList.contains("kb-open") && window.scrollY <= 0 && !getOpenSwipeWrap();
   }
   document.addEventListener("touchstart", function(e) {
-    if (pullState.busy || e.touches.length !== 1 || !canPull()) return;
+    if (pullState.busy || connState.hold || e.touches.length !== 1 || !canPull()) return;
     pullState.active = true; pullState.startY = e.touches[0].clientY; pullState.dist = 0;
   }, { passive: true });
   document.addEventListener("touchmove", function(e) {
     if (!pullState.active) return;
     var dy = e.touches[0].clientY - pullState.startY;
     if (dy <= 0 || window.scrollY > 0) {
-      if (pullState.dist > 0) { pullState.dist = 0; updatePull(0, false); }
+      if (pullState.dist > 0) { pullState.dist = 0; updatePull(0); }
       if (dy < -12 || window.scrollY > 0) pullState.active = false;
       return;
     }
-    if (!canPull()) { pullState.active = false; pullState.dist = 0; updatePull(0, false); return; }
+    if (!canPull()) { pullState.active = false; pullState.dist = 0; updatePull(0); return; }
     if (e.cancelable) e.preventDefault();
     pullState.dist = Math.min(dy * 0.55, 110);
-    updatePull(pullState.dist, false);
+    updatePull(pullState.dist);
   }, { passive: false });
   function endPull() {
     if (!pullState.active) return;
     pullState.active = false;
     if (pullState.dist >= 56) doPullRefresh();
-    else { pullState.dist = 0; updatePull(0, false); }
+    else { pullState.dist = 0; updatePull(0); }
   }
   document.addEventListener("touchend", endPull, { passive: true });
   document.addEventListener("touchcancel", function() {
-    if (pullState.active) { pullState.active = false; pullState.dist = 0; updatePull(0, false); }
+    if (pullState.active) { pullState.active = false; pullState.dist = 0; updatePull(0); }
   }, { passive: true });
 }
 function initModalSwipe() {
@@ -2303,7 +2335,15 @@ function initViewport() {
     window.visualViewport.addEventListener("scroll", scheduleVars);
   }
   var si = document.getElementById("searchIn");
-  if (si) si.addEventListener("focus", function() { setTimeout(scheduleHeavy, 120); setTimeout(scheduleHeavy, 420); });
+  if (si) {
+    si.addEventListener("focus", function() { setTimeout(scheduleHeavy, 120); setTimeout(scheduleHeavy, 420); });
+    si.addEventListener("keydown", function(e) {
+      if (e.key === "Enter" || e.keyCode === 13) {
+        e.preventDefault(); try { si.blur(); } catch (err) {}
+        updateViewportVars();
+      }
+    });
+  }
   function onFocusDelta(e) {
     if (e.type === "focusout") {
       setTimeout(scheduleHeavy, 80); setTimeout(scheduleHeavy, 420);

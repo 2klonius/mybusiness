@@ -135,8 +135,15 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
 }
 .icon-btn svg { width: 23px; height: 23px; }
 .icon-btn:active { transform: scale(0.88); background: var(--acc-s); color: var(--acc); }
-.conn-btn { color: #8e8e93 !important; }
-.conn-btn.syncing { animation: connPulse 1s ease-in-out infinite; }
+.conn-btn { color: #8e8e93 !important; transition: color 0.2s ease, background 0.2s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+.conn-btn svg { transform-origin: 50% 50%; }
+.conn-btn.state-pull svg { transform: rotate(var(--conn-deg, 0deg)); transition: transform 0.06s linear; }
+.conn-btn.state-pull.ready { color: var(--acc) !important; background: var(--acc-s); }
+.conn-btn.state-loading { color: var(--acc) !important; background: var(--acc-s); }
+.conn-btn.state-loading svg { animation: connSpin 0.8s linear infinite; }
+.conn-btn.state-ok { color: var(--ok) !important; background: rgba(48, 209, 88, 0.16); }
+.conn-btn.state-err { color: var(--err) !important; background: rgba(255, 69, 58, 0.16); }
+@keyframes connSpin { to { transform: rotate(360deg); } }
 .quick-bar { display: flex; align-items: center; gap: 6px; margin: 0; }
 .q-btn.overdue { color: var(--err); }
 .q-btn.overdue svg { width: 28px; height: 28px; }
@@ -159,7 +166,6 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
 body.tab-settings .dock, body.tab-settings .bottom-fade { display: none !important; }
 body.tab-settings .app-wrap { padding-bottom: calc(28px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); }
 .main { padding: 8px 14px 12px; opacity: 1; transform: none; transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
-body.pulling .main { transform: translateY(var(--pull-shift, 0px)); transition: none; }
 .main.fade-out { opacity: 0; transform: translateY(8px) scale(0.985); }
 .grid { display: flex; flex-direction: column; gap: 10px; }
 .grid > .sw-wrap { animation: cardIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -363,17 +369,18 @@ html[data-theme="light"] .bottom-fade::after {
 .pp-item.active .pp-ico { background: var(--acc); color: #fff; }
 .pp-ico svg { width: 20px; height: 20px; }
 .pp-sep { height: 1px; background: var(--pill-bg); margin: 4px 10px; flex-shrink: 0; }
-.pull-refresh {
-  position: fixed; left: calc(50% - var(--sbw, 0px) / 2); top: calc(var(--hdr-h, 112px) + 8px); z-index: 22;
-  min-width: 44px; height: 40px; border-radius: 999px; border: none; padding: 0 15px;
-  background: var(--card); color: var(--txt); display: flex; align-items: center; justify-content: center; cursor: pointer;
-  font-family: inherit; font-size: 13px; font-weight: 750; white-space: nowrap;
-  opacity: 0; pointer-events: none;
-  transform: translate(-50%, calc(-62px + var(--pull-px, 0px)));
-  transition: opacity 0.12s ease;
+html.kb-list, html.kb-list body { height: 100%; overflow: hidden !important; }
+body.kb-list #mainApp {
+  position: fixed; top: var(--vv-top, 0px); left: 0; right: 0;
+  height: var(--vvh, 100vh); overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  scrollbar-width: none; -ms-overflow-style: none;
 }
-.pull-refresh.show { opacity: 1; pointer-events: auto; transform: translate(-50%, calc(-62px + var(--pull-px, 0px))); }
-.pull-refresh.busy { color: var(--acc); }
+body.kb-list #mainApp::-webkit-scrollbar { display: none; }
+body.kb-list .app-wrap { min-height: 0; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+body.kb-list .hdr-blur { top: var(--vv-top, 0px); }
+body.kb-list .dock { top: calc(var(--vv-top, 0px) + var(--vvh, 100vh) - 68px); bottom: auto; }
+body.kb-list .bottom-fade { top: calc(var(--vv-top, 0px) + var(--vvh, 100vh) - 96px); bottom: auto; height: 96px; }
 .modal-ov {
   position: fixed; top: 0; left: 0; right: 0; bottom: auto; height: var(--vvh, 100vh); z-index: 60; background: rgba(0, 0, 0, 0.44);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -764,7 +771,6 @@ html[data-theme="light"] .exp-rows-fade.bottom { background: linear-gradient(0de
 .exp-rows-title { font-size: 15.5px; font-weight: 850; display: flex; align-items: center; gap: 7px; letter-spacing: -0.2px; }
 .exp-rows-cnt { font-size: 11.5px; font-weight: 800; background: var(--pill-bg); color: var(--muted); border-radius: 999px; padding: 2px 8px; }
 .exp-add-row-plus.btn { width: 44px; height: 44px; min-width: 44px; flex: 0 0 44px; padding: 0 0 2px; border-radius: 50%; font-size: 27px; font-weight: 650; line-height: 1; }
-.exp-empty-rows { text-align: center; color: var(--muted); font-size: 13.5px; font-weight: 600; padding: 20px 10px; background: var(--panel-2); border-radius: 16px; }
 .exp-rows-list { display: flex; flex-direction: column; gap: 8px; padding-bottom: 2px; }
 .exp-row-selbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: var(--sel-bg); border-radius: 15px; padding: 7px 9px 7px 12px; }
 .exp-row-selcnt { font-size: 12.5px; font-weight: 800; color: var(--sel-blue); white-space: nowrap; }
@@ -859,7 +865,6 @@ html[data-theme="light"] .exp-rows-fade.bottom { background: linear-gradient(0de
   .modal-ov { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
   #splash svg { filter: none; }
   #splash.dissolve svg { animation: splashIconOutLite 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-  .pull-refresh { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 @keyframes splashIconOutLite {
   0% { opacity: 1; transform: scale(1); }
@@ -867,7 +872,7 @@ html[data-theme="light"] .exp-rows-fade.bottom { background: linear-gradient(0de
   100% { opacity: 0; transform: scale(11); }
 }
 @keyframes cardInLite { from { opacity: 0.2; } to { opacity: 1; } }
-body.app-hidden .prio-dot, body.app-hidden .conn-btn.syncing, body.app-hidden .pull-refresh.busy svg,
+body.app-hidden .prio-dot, body.app-hidden .conn-btn.state-loading svg,
 body.app-hidden .lock-ico, body.app-hidden .lock-face.scanning, body.app-hidden .lock-check.show { animation-play-state: paused !important; }
 .lock-ov:not(.show) .lock-ico, .lock-ov:not(.show) .lock-face.scanning, .lock-ov:not(.show) .lock-check.show { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {

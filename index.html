@@ -64,7 +64,7 @@
           </div>
           <div class="hdr-acts">
             <button type="button" class="icon-btn sel-clear" id="selClearBtn" onclick="clearSelection()" title="Снять выделение" aria-label="Снять выделение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span class="q-cnt-badge" id="selCnt"></span></button>
-            <button type="button" class="icon-btn conn-btn offline" id="connBadge" onclick="syncAllFromElement(true)" title="Офлайн-режим" aria-label="Офлайн-режим"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="3" y1="3" x2="21" y2="21"/></svg></button>
+            <button type="button" class="icon-btn conn-btn offline" id="connBadge" onclick="doPullRefresh()" title="Синхронизация" aria-label="Синхронизация"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="3" y1="3" x2="21" y2="21"/></svg></button>
             <div class="quick-bar" id="quickBar"></div>
             <button type="button" class="icon-btn" id="btnFilt" onclick="openFilterModal()" title="Фильтр" aria-label="Фильтр"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span class="q-cnt-badge" id="filtCnt"></span></button>
             <button type="button" class="icon-btn" id="btnSort" onclick="openSortModal()" title="Сортировка" aria-label="Сортировка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M21 16l-4 4-4-4"/></svg><span class="q-cnt-badge" id="sortCnt"></span></button>
@@ -73,7 +73,6 @@
         </div>
       </div>
     </header>
-    <button type="button" class="pull-refresh" id="pullRefresh" onclick="doPullRefresh()" title="Обновить список" aria-label="Обновить список"><span id="pullRefreshTxt">Обновить</span></button>
     <div class="app-wrap"><main class="main" id="contentArea"></main></div>
     <div class="bottom-fade"></div>
     <nav class="dock" id="dock">
@@ -82,7 +81,7 @@
       </button>
       <div class="search-row dock-search" id="searchBox">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" id="searchIn" placeholder="Быстрый поиск..." oninput="onSearchInput(this.value)" />
+        <input type="text" id="searchIn" placeholder="Быстрый поиск..." autocomplete="off" enterkeyhint="search" oninput="onSearchInput(this.value)" />
         <button type="button" class="search-clr" id="searchClr" onclick="clearSearch()" aria-label="Очистить поиск"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
       </div>
       <button type="button" class="dock-btn dock-add" id="fabBtn" onclick="openCreateModal()" title="Добавить" aria-label="Добавить">

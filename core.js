@@ -483,15 +483,55 @@ function getDicts() {
   return { categories: Array.from(cats), employees: Array.from(emps) };
 }
 function isFileMode() { return false; }
+var CONN_ICO_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="3" y1="3" x2="21" y2="21"/></svg>';
+var CONN_ICO_REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><polyline points="4 3 4 8 9 8"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><polyline points="20 21 20 16 15 16"/></svg>';
+var CONN_ICO_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+var CONN_ICO_ERR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+var connState = { hold: false, holdTimer: null, mode: "" };
+function currentConnDomain() { return currentTab === "Expenses" ? "expenses" : "tasks"; }
+function isConnOnline(domain) { return domain === "expenses" ? expOnlineMode : onlineMode; }
+function connBadgeSet(mode, p) {
+  connState.mode = mode;
+  var b = document.getElementById("connBadge"); if (!b) return;
+  b.classList.remove("state-pull", "state-loading", "state-ok", "state-err", "state-offline", "ready", "syncing", "offline");
+  b.style.removeProperty("--conn-deg");
+  if (mode === "hidden") {
+    b.style.display = "none"; b.innerHTML = CONN_ICO_OFF;
+    b.title = "Синхронизация"; b.setAttribute("aria-label", "Синхронизация");
+    return;
+  }
+  b.style.display = "inline-flex";
+  if (mode === "pull") {
+    var ready = !!(p && p.ready);
+    b.classList.add("state-pull"); if (ready) b.classList.add("ready");
+    b.innerHTML = CONN_ICO_REFRESH;
+    b.style.setProperty("--conn-deg", Math.round((p && p.deg) || 0) + "deg");
+    b.title = ready ? "Отпустите для обновления" : "Потяните для обновления";
+    b.setAttribute("aria-label", ready ? "Отпустите для обновления" : "Потяните для обновления");
+  } else if (mode === "loading") {
+    b.classList.add("state-loading"); b.innerHTML = CONN_ICO_REFRESH;
+    b.title = "Обновление…"; b.setAttribute("aria-label", "Обновление…");
+  } else if (mode === "ok") {
+    b.classList.add("state-ok"); b.innerHTML = CONN_ICO_OK;
+    b.title = "Обновлено"; b.setAttribute("aria-label", "Обновлено");
+  } else if (mode === "err") {
+    b.classList.add("state-err"); b.innerHTML = CONN_ICO_ERR;
+    b.title = "Не удалось обновить"; b.setAttribute("aria-label", "Не удалось обновить");
+  } else {
+    b.classList.add("state-offline", "offline"); b.innerHTML = CONN_ICO_OFF;
+    var tt = (typeof navigator !== "undefined" && !navigator.onLine) ? "Нет сети" : "Офлайн-режим";
+    b.title = tt; b.setAttribute("aria-label", tt);
+  }
+}
+function refreshConnBadge(force) {
+  if (connState.hold && !force) return;
+  var dom = currentConnDomain();
+  if (dom === "expenses" ? expSyncBusy : syncBusy) { connBadgeSet("loading"); return; }
+  if (isConnOnline(dom)) connBadgeSet("hidden"); else connBadgeSet("offline");
+}
 function updateConnBadge(isOn, text) {
   onlineMode = !!isOn;
-  var b = document.getElementById("connBadge"); if (!b) return;
-  if (onlineMode) { b.style.display = "none"; b.classList.remove("syncing", "offline"); return; }
-  b.style.display = "inline-flex";
-  var syncing = /Синхронизация|Подключение/.test(text || "");
-  b.classList.toggle("syncing", syncing);
-  b.classList.add("offline");
-  b.title = text || "Офлайн-режим";
+  refreshConnBadge();
 }
 function buildElUrl(path, cfg) {
   cfg = cfg || appSettings;
@@ -622,12 +662,12 @@ function pushItemToElement(kind, item, isDelete) {
   sendItemToElement(kind, item, isDelete)
     .then(function() {
       flushElementQueue(isExp ? "expenses" : "tasks").catch(function() {
-        if (isExp) { expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); }
+        if (isExp) { expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge(); }
         else updateConnBadge(false, "Офлайн");
       });
     })
     .catch(function() {
-      if (isExp) { expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); }
+      if (isExp) { expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge(); }
       else updateConnBadge(false, "Офлайн");
       queueElementPush(kind, item, isDelete);
     });
@@ -647,12 +687,12 @@ async function syncAllFromElement(manual) {
     if (Array.isArray(res[0])) appData.All = res[0].map(mapTaskFrom1C);
     if (Array.isArray(res[1])) appData.Notes = res[1].filter(function(x) { return !x.Удален; }).map(mapNoteFrom1C);
     if (Array.isArray(res[2])) appData.Vacations = res[2].map(mapVacFrom1C);
-    saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0; updateConnBadge(true, ""); if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0; syncBusy = false; updateConnBadge(true, ""); if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (currentTab !== "Settings") renderCurrentTab();
     if (manual) showToast("Синхронизировано с 1С:Элемент");
     return true;
   } catch (e) {
-    updateConnBadge(false, "Офлайн"); if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    syncBusy = false; updateConnBadge(false, "Офлайн"); if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (manual) showToast("Нет связи с 1С:Элемент — данные сохранены в кэше");
     return false;
   } finally { syncBusy = false; }
@@ -662,23 +702,23 @@ async function syncExpensesFromElement(manual) {
   if (expSyncBusy) return false;
   var cfg = appSettings.exp;
   if (!cfg.use || !cfg.host || !cfg.clientId || !navigator.onLine) {
-    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
+    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
     if (manual) showToast(!cfg.use || !cfg.host ? "Настройте обмен расходами с 1С:Элемент" : "Нет сети — работаем с кэшем");
     return false;
   }
-  expSyncBusy = true; expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote("Синхронизация…");
+  expSyncBusy = true; expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote("Синхронизация…"); refreshConnBadge();
   try {
     await flushElementQueue("expenses");
     var res = await postElement("expenses", undefined, false, true);
     var arr = Array.isArray(res) ? res : (res && Array.isArray(res.value) ? res.value : (res && Array.isArray(res.Расходы) ? [res] : null));
     if (arr) appData.Expenses = arr.map(mapExpenseFrom1C);
     saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0;
-    expOnlineMode = true; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
+    expSyncBusy = false; expOnlineMode = true; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
     if (currentTab === "Expenses") renderCurrentTab();
     if (manual) showToast("Расходы синхронизированы с 1С:Элемент");
     return true;
   } catch (e) {
-    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
+    expSyncBusy = false; expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
     if (manual) showToast("Нет связи с 1С:Элемент — расходы сохранены в кэше");
     return false;
   } finally { expSyncBusy = false; }
@@ -691,7 +731,7 @@ function startSyncLoop() {
   });
   window.addEventListener("offline", function() {
     updateConnBadge(false, "Нет сети");
-    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
+    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
   });
   document.addEventListener("visibilitychange", function() {
     document.body.classList.toggle("app-hidden", !!document.hidden);
