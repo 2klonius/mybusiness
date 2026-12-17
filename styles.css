@@ -25,6 +25,7 @@
   --tab-bg: rgba(28, 28, 30, 0.86);
   --sel-blue: #4da3ff;
   --sel-bg: rgba(77, 163, 255, 0.20);
+  --modal-veil: rgba(0, 0, 0, 0.62);
   --date-h: 36px;
   --emp-h: 38px;
 }
@@ -55,12 +56,13 @@ html[data-theme="light"] {
   --tab-bg: rgba(0, 0, 0, 0.045);
   --sel-blue: #0a7cff;
   --sel-bg: rgba(10, 124, 255, 0.10);
+  --modal-veil: rgba(255, 255, 255, 0.62);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
   margin: 0; padding: 0; background-color: var(--bg);
   color: var(--txt); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-  overscroll-behavior-y: none; min-height: 100%; -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none; min-height: 100%; -webkit-font-smoothing: antialiased;
 }
 body.modal-open { overflow: hidden !important; }
 body.select-mode .card { touch-action: none; }
@@ -116,7 +118,7 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
 #mainApp.list-shown .app-wrap { opacity: 1; transform: none; animation: none; }
 @keyframes listReveal { 0% { opacity: 0; } 100% { opacity: 1; } }
 .hdr {
-  position: sticky; top: 0; z-index: 30; width: 100%;
+  position: sticky; top: 0; z-index: 30; width: 100%; touch-action: pan-y;
   padding: calc(20px + env(safe-area-inset-top)) 14px 10px;
   opacity: 0; transform: translateY(-10px);
   transition: opacity 0.42s ease 0.12s, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.12s;
@@ -165,7 +167,7 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
 .settings-close { display: none; }
 body.tab-settings .dock, body.tab-settings .bottom-fade { display: none !important; }
 body.tab-settings .app-wrap { padding-bottom: calc(28px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); }
-.main { padding: 8px 14px 12px; opacity: 1; transform: none; transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+.main { padding: 8px 14px 12px; opacity: 1; transform: none; touch-action: pan-y; transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
 .main.fade-out { opacity: 0; transform: translateY(8px) scale(0.985); }
 .grid { display: flex; flex-direction: column; gap: 10px; }
 .grid > .sw-wrap { animation: cardIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -371,7 +373,7 @@ html[data-theme="light"] .bottom-fade::after {
 .pp-sep { height: 1px; background: var(--pill-bg); margin: 4px 10px; flex-shrink: 0; }
 html.kb-list, html.kb-list body { height: 100%; overflow: hidden !important; }
 body.kb-list #mainApp {
-  position: fixed; top: var(--vv-top, 0px); left: 0; right: 0;
+  margin-top: var(--vv-top, 0px);
   height: var(--vvh, 100vh); overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   scrollbar-width: none; -ms-overflow-style: none;
@@ -382,8 +384,9 @@ body.kb-list .hdr-blur { top: var(--vv-top, 0px); }
 body.kb-list .dock { top: calc(var(--vv-top, 0px) + var(--vvh, 100vh) - 68px); bottom: auto; }
 body.kb-list .bottom-fade { top: calc(var(--vv-top, 0px) + var(--vvh, 100vh) - 96px); bottom: auto; height: 96px; }
 .modal-ov {
-  position: fixed; top: 0; left: 0; right: 0; bottom: auto; height: var(--vvh, 100vh); z-index: 60; background: rgba(0, 0, 0, 0.44);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  position: fixed; top: 0; left: 0; right: 0; bottom: auto; height: var(--vvh, 100vh); z-index: 60; background: var(--modal-veil, rgba(0, 0, 0, 0.62));
+  --modal-blur: 12px;
+  backdrop-filter: blur(var(--modal-blur)); -webkit-backdrop-filter: blur(var(--modal-blur));
   display: flex; align-items: center; justify-content: center;
   padding: calc(92px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
   opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
@@ -719,8 +722,11 @@ body.empty-list .empty { min-height: calc(var(--vvh, 100vh) - var(--hdr-h, 74px)
 .exp-card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .exp-date-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 10px; background: var(--acc-s); color: var(--acc); font-size: 11.5px; font-weight: 750; line-height: 1.25; }
 .exp-date-pill svg { width: 13px; height: 13px; flex-shrink: 0; }
+.exp-card-right { flex: 0 0 auto; max-width: 52%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 .exp-card-amount { flex-shrink: 0; max-width: 50%; text-align: right; font-size: clamp(19px, 5.2vw, 24px); font-weight: 850; letter-spacing: -0.6px; line-height: 1.15; color: var(--acc); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.exp-card-right .exp-card-amount { max-width: 100%; }
 .exp-today-grid .exp-card-amount { font-size: clamp(22px, 6vw, 27px); }
+.exp-card-rows-cnt { width: 22px; height: 22px; min-width: 22px; border-radius: 50%; background: var(--pill-bg); color: var(--muted); font-size: 11px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .exp-group { margin-bottom: 14px; }
 .exp-group-hdr { width: 100%; border: none; background: transparent; color: var(--txt); display: flex; align-items: center; gap: 8px; padding: 8px 4px; font-family: inherit; font-size: 16px; font-weight: 850; cursor: pointer; text-align: left; }
 .exp-group-hdr.static { cursor: default; color: var(--muted); font-size: 14px; font-weight: 800; padding-top: 4px; }
@@ -862,7 +868,7 @@ html[data-theme="light"] .exp-rows-fade.bottom { background: linear-gradient(0de
   .grp-body { transition-duration: 0.26s; }
   .bottom-fade::before, .dock-btn, .dock-search { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   .hdr-blur::before { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  .modal-ov { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .modal-ov { --modal-blur: 8px; }
   #splash svg { filter: none; }
   #splash.dissolve svg { animation: splashIconOutLite 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
 }

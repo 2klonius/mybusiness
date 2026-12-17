@@ -523,20 +523,19 @@ function expenseTotal(doc) {
   if (v === undefined || v === null || v === "") return 0;
   return round2(expNum(v));
 }
-function pluralRows(n) { var m10 = n % 10, m100 = n % 100; if (m10 === 1 && m100 !== 11) return "строка"; if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "строки"; return "строк"; }
 function cardExp(it, dailyTotals) {
   var total = expenseTotal(it), content = expenseContentText(it), rows = it.Расходы || [];
   var dd = parseRuDate(it.Дата), dk = dd ? toInD(dd) : "nodate";
   var dayTotal = dailyTotals && dailyTotals[dk] !== undefined ? dailyTotals[dk] : total;
   var lvl = dayTotal <= 5000 ? "exp-lvl-green" : dayTotal <= 10000 ? "exp-lvl-yellow" : "exp-lvl-red";
   if (dayTotal > 20000) lvl += " exp-lvl-over";
-  var html = '<div class="exp-card-main"><div class="exp-card-info"><div class="exp-card-title">' + esc(content) + '</div><div class="exp-card-meta"><span class="exp-date-pill">' + CAL_SVG + '<span>' + esc(fmtDateWithWeekday(it.Дата)) + '</span></span>' + (it.Номер ? '<span class="pill c-gry">№ ' + esc(it.Номер) + '</span>' : '') + (rows.length ? '<span class="pill c-gry">' + rows.length + ' ' + pluralRows(rows.length) + '</span>' : '') + '</div></div><div class="exp-card-amount">' + esc(fmtMoney(total)) + '</div></div>';
+  var rowsCnt = rows.length ? '<span class="exp-card-rows-cnt" title="Строк: ' + rows.length + '" aria-label="Строк: ' + rows.length + '">' + rows.length + '</span>' : '';
+  var html = '<div class="exp-card-main"><div class="exp-card-info"><div class="exp-card-title">' + esc(content) + '</div><div class="exp-card-meta"><span class="exp-date-pill">' + CAL_SVG + '<span>' + esc(fmtDateWithWeekday(it.Дата)) + '</span></span>' + (it.Номер ? '<span class="pill c-gry">№ ' + esc(it.Номер) + '</span>' : '') + '</div></div><div class="exp-card-right"><div class="exp-card-amount">' + esc(fmtMoney(total)) + '</div>' + rowsCnt + '</div></div>';
   return wrapSwipe(html, "Expenses", it._i, false, selectedSet.has(it._i), "exp-item " + lvl);
 }
 var MONTHS_NOM_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 function renderExpensesList(list) {
   var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  var curY = now.getFullYear(), curYm = curY + "-" + pad2(now.getMonth() + 1);
   var today = [], future = [], past = [];
   list.forEach(function(it) {
     var d = parseRuDate(it.Дата);
@@ -551,30 +550,11 @@ function renderExpensesList(list) {
     var dd = parseRuDate(it.Дата), k = dd ? toInD(dd) : "nodate";
     dailyTotals[k] = round2((dailyTotals[k] || 0) + expenseTotal(it));
   });
-  var yearTotals = {}, monthTotals = {}, yearSpent = {}, yearFuture = {}, monthSpent = {}, monthFuture = {}, noDateTotal = 0;
-  list.forEach(function(it) {
-    var d = parseRuDate(it.Дата), s = expenseTotal(it);
-    if (!d) { noDateTotal = round2(noDateTotal + s); return; }
-    var y = d.getFullYear(), ym = y + "-" + pad2(d.getMonth() + 1);
-    var d0 = new Date(y, d.getMonth(), d.getDate()).getTime(), isFut = d0 > t0;
-    yearTotals[y] = round2((yearTotals[y] || 0) + s);
-    monthTotals[ym] = round2((monthTotals[ym] || 0) + s);
-    if (isFut) {
-      yearFuture[y] = round2((yearFuture[y] || 0) + s);
-      monthFuture[ym] = round2((monthFuture[ym] || 0) + s);
-    } else {
-      yearSpent[y] = round2((yearSpent[y] || 0) + s);
-      monthSpent[ym] = round2((monthSpent[ym] || 0) + s);
-    }
-  });
-  function periodSumText(total, spent, future, isCurrent) {
-    if (isCurrent) return fmtMoney(spent || 0) + " + " + fmtMoney(future || 0) + " = " + fmtMoney(total || 0);
-    return fmtMoney(total || 0);
-  }
+  function periodSumText(total) { return fmtMoney(total || 0); }
   var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">На сегодня</div></div><div class="exp-today-head-r"><div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div>' + (today.length ? '' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div></div>';
   if (today.length) html += '<div class="grid exp-today-grid">' + today.map(function(x) { return cardExp(x, dailyTotals); }).join("") + '</div>';
   html += '</section>';
-  function renderPeriodGroups(items) {
+  function renderPeriodGroups(items, extraItems) {
     if (!items.length) return "";
     var order = [], groups = {};
     items.forEach(function(it) {
@@ -583,35 +563,43 @@ function renderExpensesList(list) {
       if (!groups[yk].months[mk]) { groups[yk].months[mk] = { month: d ? d.getMonth() : -1, items: [] }; groups[yk].mOrder.push(mk); }
       groups[yk].months[mk].items.push(it);
     });
+    var monthGroupTotals = {}, yearGroupTotals = {};
+    items.concat(extraItems || []).forEach(function(it) {
+      var d = parseRuDate(it.Дата), s = expenseTotal(it);
+      if (!d) {
+        yearGroupTotals.nodate = round2((yearGroupTotals.nodate || 0) + s);
+        monthGroupTotals.nodate = round2((monthGroupTotals.nodate || 0) + s);
+        return;
+      }
+      var y = d.getFullYear(), ym = y + "-" + pad2(d.getMonth() + 1);
+      yearGroupTotals[y] = round2((yearGroupTotals[y] || 0) + s);
+      monthGroupTotals[ym] = round2((monthGroupTotals[ym] || 0) + s);
+    });
     return order.map(function(yk) {
       var yg = groups[yk];
       var yKeyNum = yg.year !== null ? String(yg.year) : "nodate";
-      var yTotal = yg.year !== null ? (yearTotals[yg.year] || 0) : noDateTotal;
-      var ySpent = yg.year !== null ? (yearSpent[yg.year] || 0) : noDateTotal;
-      var yFuture = yg.year !== null ? (yearFuture[yg.year] || 0) : 0;
+      var yTotal = yg.year !== null ? (yearGroupTotals[yg.year] || 0) : (yearGroupTotals.nodate || 0);
       var yTitle = yg.year !== null ? (yg.year + " год") : "Без даты";
       var yKey = "epy:" + yKeyNum, yCol = collapsedGroups.has(yKey);
-      var ySumTxt = periodSumText(yTotal, ySpent, yFuture, yg.year !== null && yg.year === curY);
+      var ySumTxt = periodSumText(yTotal);
       var out = '<div class="exp-period-group exp-period-year-grp"><div class="exp-period-row year' + (yCol ? " collapsed" : "") + '" onclick="toggleExpPeriod(\'' + yKey + '\',this)"><span class="exp-period-title">' + esc(yTitle) + '</span><span class="exp-period-sum">' + esc(ySumTxt) + '</span></div><div class="grp-body ' + (yCol ? "collapsed" : "") + '"><div class="grp-body-in">';
       out += yg.mOrder.map(function(mk) {
         var mg = yg.months[mk];
         var mTitle = mg.month >= 0 ? MONTHS_NOM_RU[mg.month] : "Без месяца";
         var ym = mg.month >= 0 ? (yg.year + "-" + pad2(mg.month + 1)) : "nodate";
-        var mTotal = mg.month >= 0 ? (monthTotals[ym] || 0) : noDateTotal;
-        var mSpent = mg.month >= 0 ? (monthSpent[ym] || 0) : noDateTotal;
-        var mFuture = mg.month >= 0 ? (monthFuture[ym] || 0) : 0;
+        var mTotal = mg.month >= 0 ? (monthGroupTotals[ym] || 0) : (monthGroupTotals.nodate || 0);
         var mKey = "epm:" + ym, mCol = collapsedGroups.has(mKey);
-        var mSumTxt = periodSumText(mTotal, mSpent, mFuture, ym === curYm);
+        var mSumTxt = periodSumText(mTotal);
         return '<div class="exp-period-month-grp"><div class="exp-period-row month' + (mCol ? " collapsed" : "") + '" onclick="toggleExpPeriod(\'' + mKey + '\',this)"><span class="exp-period-title">' + esc(mTitle) + '</span><span class="exp-period-sum">' + esc(mSumTxt) + '</span></div><div class="grp-body ' + (mCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + mg.items.map(function(x) { return cardExp(x, dailyTotals); }).join("") + '</div></div></div></div>';
       }).join("");
       return out + '</div></div></div>';
     }).join("");
   }
-  function expGroupHtml(cls, title, items, collapsed, toggleFn) {
-    return '<section class="exp-group ' + cls + (collapsed ? ' collapsed' : '') + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (collapsed ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span></div><div class="grp-body ' + (collapsed ? "collapsed" : "") + '"><div class="grp-body-in">' + renderPeriodGroups(items) + '</div></div></div></section>';
+  function expGroupHtml(cls, title, items, collapsed, toggleFn, extraTotals) {
+    return '<section class="exp-group ' + cls + (collapsed ? ' collapsed' : '') + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (collapsed ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span></div><div class="grp-body ' + (collapsed ? "collapsed" : "") + '"><div class="grp-body-in">' + renderPeriodGroups(items, extraTotals) + '</div></div></div></section>';
   }
   if (future.length) html += expGroupHtml("exp-future", "Будущие расходы", future, expFutureCollapsed, "toggleExpFuture");
-  if (past.length) html += expGroupHtml("exp-past", "Прошлые расходы", past, expPastCollapsed, "toggleExpPast");
+  if (past.length) html += expGroupHtml("exp-past", "Прошлые расходы", past, expPastCollapsed, "toggleExpPast", today);
   return html;
 }
 function toggleExpSection(sel, collapsed) {
@@ -1339,6 +1327,7 @@ function closeAllSwipes(exceptWrap) {
     if (w !== exceptWrap && w._resetOffset) w._resetOffset();
   });
 }
+var EDGE_ZONE = 22, EDGE_NAV_DIST = 64, edgeNavPid = null, edgeBackPid = null;
 function bindCards() {
   document.querySelectorAll(".sw-wrap").forEach(function(wrap) {
     var card = wrap.querySelector(".card"), tab = wrap.dataset.tab, idx = Number(wrap.dataset.idx);
@@ -1401,6 +1390,7 @@ function bindCards() {
       });
     }
     card.addEventListener("pointerdown", function(e) {
+      if (edgeNavPid !== null && e.pointerId === edgeNavPid) return;
       if (card.classList.contains("sw-result") || e.target.closest(".sw-undo")) return;
       if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -1772,6 +1762,7 @@ function unlockBodyScroll() {
 }
 function openModalSheet() {
   var ov = document.getElementById("mOv");
+  if (ov) ov.style.removeProperty("--modal-blur");
   suppressFocusUntil = Date.now() + 450;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   lockBodyScroll();
@@ -2270,15 +2261,18 @@ function initPullRefresh() {
   }, { passive: true });
 }
 function initModalSwipe() {
-  var m = document.getElementById("mSheet"); if (!m) return;
-  var startY = 0, dy = 0, active = false, pid = null;
+  var m = document.getElementById("mSheet"), ov = document.getElementById("mOv"); if (!m) return;
+  var startY = 0, dy = 0, active = false, pid = null, baseBlur = 12;
+  function resetBackdrop() { if (ov) ov.style.removeProperty("--modal-blur"); }
   m.addEventListener("pointerdown", function(e) {
+    if (edgeBackPid !== null && e.pointerId === edgeBackPid) return;
     if (!m.classList.contains("form-modal")) return;
     if (m.classList.contains("exp-doc-modal") || m.classList.contains("exp-row-modal")) {
       if (!(e.target.closest && e.target.closest(".m-head")) || e.target.closest("button")) return;
     }
     if (e.target.closest("button,input,textarea,select,.csel,.adv-panel,.m-foot,.adv-bar")) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    baseBlur = parseFloat(ov ? getComputedStyle(ov).getPropertyValue("--modal-blur") : "") || 12;
     startY = e.clientY; dy = 0; active = true; pid = e.pointerId;
     m.style.transition = "none";
     if (m.setPointerCapture) { try { m.setPointerCapture(pid); } catch (err) {} }
@@ -2286,8 +2280,15 @@ function initModalSwipe() {
   m.addEventListener("pointermove", function(e) {
     if (!active) return;
     dy = e.clientY - startY;
-    if (dy < 0) dy = 0;
-    if (dy > 0) { if (e.cancelable) e.preventDefault(); m.style.transform = "translateY(" + dy + "px)"; }
+    if (dy <= 0) {
+      dy = 0; m.style.transform = "";
+      if (ov) ov.style.setProperty("--modal-blur", baseBlur + "px");
+      return;
+    }
+    if (e.cancelable) e.preventDefault();
+    m.style.transform = "translateY(" + dy + "px)";
+    var progress = Math.min(1, dy / 200);
+    if (ov) ov.style.setProperty("--modal-blur", Math.max(0, baseBlur * (1 - progress)).toFixed(2) + "px");
   });
   function endSwipe() {
     if (!active) return;
@@ -2296,14 +2297,81 @@ function initModalSwipe() {
     if (dy > 100) {
       suppressClickUntil = Date.now() + 350;
       m.style.transform = "translateY(70px)";
-      setTimeout(function() { m.style.transform = ""; attemptCloseModal(); }, 110);
+      if (ov) ov.style.setProperty("--modal-blur", "0px");
+      setTimeout(function() { m.style.transform = ""; attemptCloseModal(); resetBackdrop(); }, 110);
     } else {
       m.style.transform = "";
+      resetBackdrop();
     }
     dy = 0;
   }
   m.addEventListener("pointerup", endSwipe);
   m.addEventListener("pointercancel", endSwipe);
+}
+function initEdgeGestures() {
+  var active = false, mode = "", pid = null, sx = 0, sy = 0, fired = false;
+  var NAV_ORDER = ["All", "Notes", "Vacations", "Expenses"];
+  function modalShown() { var ov = document.getElementById("mOv"); return !!(ov && ov.classList.contains("show")); }
+  function askShown() { var a = document.getElementById("askOv"); return !!(a && a.classList.contains("show")); }
+  function lockShown() { var l = document.getElementById("lockOverlay"); return !!(l && l.classList.contains("show")); }
+  function reset() { active = false; pid = null; fired = false; edgeNavPid = null; edgeBackPid = null; }
+  document.addEventListener("pointerdown", function(e) {
+    if (active) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (lockShown() || askShown()) return;
+    edgeNavPid = null; edgeBackPid = null;
+    var w = window.innerWidth || document.documentElement.clientWidth || 0, x = e.clientX;
+    if (modalShown()) {
+      if (x <= EDGE_ZONE) {
+        mode = "back"; active = true; pid = e.pointerId; sx = x; sy = e.clientY; fired = false;
+        edgeBackPid = pid;
+      }
+      return;
+    }
+    if (document.body.classList.contains("modal-open") || document.body.classList.contains("form-open") || document.body.classList.contains("kb-open")) return;
+    if (currentTab === "Settings" || NAV_ORDER.indexOf(currentTab) === -1) return;
+    var pp = document.getElementById("pagePicker"); if (pp && pp.classList.contains("show")) return;
+    if (x <= EDGE_ZONE) mode = "prev";
+    else if (x >= w - EDGE_ZONE) mode = "next";
+    else return;
+    active = true; pid = e.pointerId; sx = x; sy = e.clientY; fired = false;
+    edgeNavPid = pid;
+  }, true);
+  document.addEventListener("pointermove", function(e) {
+    if (!active || e.pointerId !== pid) return;
+    var dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    if (Math.abs(dy) > Math.abs(dx) * 0.9) { reset(); return; }
+    if (mode === "prev" || mode === "back") { if (dx < -12) { reset(); return; } }
+    else if (mode === "next") { if (dx > 12) { reset(); return; } }
+    if (Math.abs(dx) >= 12) { if (e.cancelable) { try { e.preventDefault(); } catch (err) {} } }
+    var passed = (mode === "next") ? (dx <= -EDGE_NAV_DIST) : (dx >= EDGE_NAV_DIST);
+    if (!fired && passed && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (mode === "back") {
+        reset();
+        suppressClickUntil = Date.now() + 450;
+        attemptCloseModal();
+        return;
+      }
+      var i = NAV_ORDER.indexOf(currentTab);
+      var ni = i + (mode === "next" ? 1 : -1);
+      reset();
+      if (i === -1 || ni < 0 || ni >= NAV_ORDER.length) return;
+      suppressClickUntil = Date.now() + 450;
+      closeAllSwipes();
+      switchTab(NAV_ORDER[ni]);
+    }
+  }, { capture: true, passive: false });
+  document.addEventListener("pointerup", function(e) {
+    if (active && (pid === null || e.pointerId === pid)) reset();
+    else if (edgeNavPid !== null && e.pointerId === edgeNavPid) { edgeNavPid = null; }
+    else if (edgeBackPid !== null && e.pointerId === edgeBackPid) { edgeBackPid = null; }
+  }, true);
+  document.addEventListener("pointercancel", function(e) {
+    if (active && (pid === null || e.pointerId === pid)) reset();
+    else if (edgeNavPid !== null && e.pointerId === edgeNavPid) edgeNavPid = null;
+    else if (edgeBackPid !== null && e.pointerId === edgeBackPid) edgeBackPid = null;
+  }, true);
 }
 function initViewport() {
   var rafId = 0, heavyPending = false;
@@ -2371,6 +2439,7 @@ function initViewport() {
   initPullRefresh();
   initStickyFade();
   initModalSwipe();
+  initEdgeGestures();
   setTimeout(function() {
     document.getElementById("mainApp").classList.add("revealed");
     if (sp) {
