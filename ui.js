@@ -43,17 +43,41 @@ function updateHeaderHeight() {
   document.documentElement.style.setProperty("--hdr-h", Math.round(r.height) + "px");
   updateStickyFade();
 }
+var lastKbOpen = false, lastVvh = -1, lastVvTop = -1, lastKbH = -1;
+function isEditableEl(el) {
+  if (!el) return false;
+  var tag = el.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    var t = String(el.type || "text").toLowerCase();
+    return !/^(button|submit|reset|checkbox|radio|range|color|file|image|hidden)$/.test(t);
+  }
+  return !!el.isContentEditable;
+}
 function updateViewportVars() {
   var vv = window.visualViewport;
-  var vh = vv ? vv.height : window.innerHeight;
+  var layoutH = window.innerHeight || document.documentElement.clientHeight || 0;
+  var vh = vv ? vv.height : layoutH;
   var top = vv ? vv.offsetTop : 0;
-  var kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
-  document.documentElement.style.setProperty("--vvh", Math.round(vh) + "px");
-  document.documentElement.style.setProperty("--vv-top", Math.round(top) + "px");
-  document.documentElement.style.setProperty("--kb-h", Math.round(kb) + "px");
-  document.body.classList.toggle("kb-open", kb > 80);
-  var ae = document.activeElement;
-  if (kb > 80 && ae && ae.id === "searchIn" && window.scrollY > 0) window.scrollTo(0, 0);
+  var editing = isEditableEl(document.activeElement);
+  var kb = (vv && editing) ? Math.max(0, layoutH - vh) : 0;
+  if (kb <= 80) kb = 0;
+  var rvh = Math.round(vh), rtop = Math.round(top), rkb = Math.round(kb);
+  var rootStyle = document.documentElement.style;
+  if (rvh !== lastVvh) { rootStyle.setProperty("--vvh", rvh + "px"); lastVvh = rvh; }
+  if (rtop !== lastVvTop && document.body.classList.contains("modal-open")) { rootStyle.setProperty("--vv-top", rtop + "px"); lastVvTop = rtop; }
+  if (rkb !== lastKbH) { rootStyle.setProperty("--kb-h", rkb + "px"); lastKbH = rkb; }
+  var kbOpen = kb > 0;
+  if (kbOpen !== lastKbOpen) {
+    document.body.classList.toggle("kb-open", kbOpen);
+    if (lastKbOpen && !kbOpen) {
+      var ae = document.activeElement;
+      if (editing && ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) {
+        try { ae.blur(); } catch (e) {}
+      }
+    }
+    lastKbOpen = kbOpen;
+  }
 }
 function countFilterRules(node) {
   if (!node) return 0;
@@ -268,6 +292,8 @@ function pickPage(tab, idx) { closePageChooser(); switchTab(tab, idx); }
 function switchTab(tab, idx) {
   closePageChooser();
   if (currentTab === tab) return;
+  var aeCur = document.activeElement;
+  if (aeCur && aeCur.blur && (aeCur.tagName === "INPUT" || aeCur.tagName === "TEXTAREA")) { try { aeCur.blur(); } catch (e) {} }
   if (tab === "Settings") { if (currentTab && currentTab !== "Settings") lastPageTab = currentTab; }
   else lastPageTab = tab;
   currentTab = tab; clearSelection();
@@ -1174,16 +1200,30 @@ function renderExpDescChips() {
   }
   el.innerHTML = expChipHtml(vals, "addExpDescChip");
 }
+function pickExpSumChips(rows, typeValue, max) {
+  var tv = expNormText(typeValue);
+  if (!tv) return pickMixedAmounts(rows, max);
+  var typeRows = rows.filter(function(r) { return expNormText(r.type) === tv; });
+  var out = [], seen = {};
+  function add(v) {
+    if (!(v > 0)) return;
+    var k = String(v);
+    if (seen[k] || out.length >= max) return;
+    seen[k] = 1; out.push(v);
+  }
+  typeRows.slice().sort(function(a, b) { return b.dateTs - a.dateTs; }).forEach(function(r) {
+    if (out.length < 3) add(r.sum);
+  });
+  if (expIsTransportType(tv)) { add(75); add(102); }
+  pickMixedAmounts(typeRows, max).forEach(add);
+  pickMixedAmounts(rows, max).forEach(add);
+  return out.slice(0, max);
+}
 function renderExpSumChips() {
   var el = document.getElementById("erSumChips"); if (!el) return;
   var rows = expenseHistoryRows(true);
-  var vals = pickMixedAmounts(rows, 5);
   var typeEl = document.getElementById("er_type");
-  if (expIsTransportType(typeEl ? typeEl.value : "")) {
-    var merged = [75, 102];
-    vals.forEach(function(v) { if (merged.length < 5 && merged.indexOf(v) === -1) merged.push(v); });
-    vals = merged.slice(0, 5);
-  }
+  var vals = pickExpSumChips(rows, typeEl ? typeEl.value : "", 5);
   el.innerHTML = expChipHtml(vals, "addExpAmountChip", true);
 }
 function updateExpQuickSugg() {
@@ -1699,6 +1739,7 @@ function openModalSheet() {
   suppressFocusUntil = Date.now() + 450;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   lockBodyScroll();
+  updateViewportVars();
   ov.classList.remove("show");
   void ov.offsetWidth;
   ov.classList.add("show");
@@ -1714,6 +1755,10 @@ function openModalSheet() {
 function closeModal(force) {
   if (force || !cardDirty) {
     var ov = document.getElementById("mOv"), m = document.getElementById("mSheet");
+    var ae = document.activeElement;
+    if (ae && ae.blur && ((m && m.contains(ae)) || document.body.classList.contains("form-open"))) {
+      try { ae.blur(); } catch (e) {}
+    }
     ov.classList.remove("show");
     setTimeout(function() {
       if (m && !ov.classList.contains("show")) {
@@ -1868,7 +1913,6 @@ function renderSettings(area) {
   var faceBtn = hasFace()
     ? '<button type="button" class="btn btn-del" onclick="disableFaceID()">Отключить Face ID</button>'
     : '<button type="button" class="btn btn-pri" onclick="setupFaceID()">Включить Face ID на iPhone</button>';
-  var pinInfo = hasPin() ? "Код-пароль задан (4 цифры)" + (appSettings.pinCredId ? " · привязан к Face ID" : " · хранится в параметрах страницы") : "Код-пароль не задан — задайте его для входа";
   var qT = readQueue().filter(function(x) { return x.kind !== "Expenses"; }).length, e = appSettings.exp;
   var statusNote = onlineMode ? "Онлайн — список обновляется из 1С:Элемент." : (navigator.onLine ? "Офлайн — изменения сохраняются в кэше и отправятся при связи." : "Нет сети — работаем с кэшем.");
   if (qT) statusNote += " В очереди: " + qT + ".";
@@ -1892,12 +1936,11 @@ function renderSettings(area) {
     elFields("appSettings.exp", e) +
     '<button type="button" class="btn btn-sec btn-sm" onclick="copyTaskElToExp()">Скопировать из настроек дел</button></div></details></div></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
-    '<p class="settings-note">Вход по Face ID или коду из 4 цифр. Хранится только хэш в параметрах страницы' + (appSettings.pinCredId ? ', привязанный к Face ID.' : '.') + '</p>' +
     faceBtn +
-    '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div><p class="settings-note">' + pinInfo + '</p></div></div>' +
+    '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
     '<div class="card settings-card"><h3>Оформление и регион</h3>' +
     '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
-    '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель по умолчанию</label>' + buildSelect("s_emp", d.employees, appSettings.defEmp, "appSettings.defEmp=value;saveCfg()") + '</div></div></div>' +
+    '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", d.employees, appSettings.defEmp, "appSettings.defEmp=value;saveCfg()") + '</div></div></div>' +
     '<div class="card settings-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="settings-note">Кэш: ' + esc(upd) + '</div><button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
   updateExpStatusNote();
 }
@@ -2125,6 +2168,10 @@ function clearAll() {
   }
 }
 var pullState = { active: false, startY: 0, dist: 0, busy: false };
+function setPullText(txt) {
+  var t = document.getElementById("pullRefreshTxt");
+  if (t) t.textContent = txt;
+}
 function updatePull(d, busy) {
   var el = document.getElementById("pullRefresh"); if (!el) return;
   var dist = Math.round(Math.min(d, 110));
@@ -2132,8 +2179,7 @@ function updatePull(d, busy) {
   document.documentElement.style.setProperty("--pull-shift", dist + "px");
   document.body.classList.toggle("pulling", dist > 0 && !busy);
   el.classList.toggle("show", d > 8 || !!busy);
-  var svg = el.querySelector("svg");
-  if (svg && !busy) svg.style.transform = "";
+  if (!busy && !pullState.busy) setPullText(d >= 56 ? "Отпустите" : "Обновить");
 }
 function doPullRefresh() {
   if (pullState.busy) return;
@@ -2143,12 +2189,17 @@ function doPullRefresh() {
   var el = document.getElementById("pullRefresh");
   if (el) {
     el.classList.add("show", "busy"); el.style.setProperty("--pull-px", "70px");
-    var svg = el.querySelector("svg"); if (svg) svg.style.transform = "";
   }
+  setPullText("Обновление…");
   var finish = function() {
     pullState.busy = false;
-    if (el) el.classList.remove("busy");
-    setTimeout(function() { if (!pullState.busy) updatePull(0, false); }, 420);
+    if (el) {
+      el.classList.remove("busy");
+      el.classList.add("show");
+      el.style.setProperty("--pull-px", "70px");
+    }
+    setPullText("Обновлено");
+    setTimeout(function() { if (!pullState.busy) updatePull(0, false); }, 1400);
   };
   var pr = currentTab === "Expenses" ? syncExpensesFromElement(true) : syncAllFromElement(true);
   pr.then(finish, finish);
@@ -2156,7 +2207,7 @@ function doPullRefresh() {
 function initPullRefresh() {
   function canPull() {
     return currentTab !== "Settings" && !document.body.classList.contains("modal-open") &&
-      window.scrollY <= 0 && !getOpenSwipeWrap();
+      !document.body.classList.contains("kb-open") && window.scrollY <= 0 && !getOpenSwipeWrap();
   }
   document.addEventListener("touchstart", function(e) {
     if (pullState.busy || e.touches.length !== 1 || !canPull()) return;
@@ -2223,25 +2274,47 @@ function initModalSwipe() {
   m.addEventListener("pointercancel", endSwipe);
 }
 function initViewport() {
+  var rafId = 0, heavyPending = false;
   var upd = function() {
-    updateViewportVars(); updateHeaderHeight(); syncListModalScroll(); positionAdvPanel(); if (typeof updateExpRowsFades === "function") updateExpRowsFades();
+    updateHeaderHeight(); syncListModalScroll(); positionAdvPanel();
+    if (typeof updateExpRowsFades === "function") updateExpRowsFades();
+    if (typeof fitLockScale === "function") fitLockScale();
     if (document.body.classList.contains("modal-open")) {
       var sbw = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
       if (sbw > 0 && document.body.style.paddingRight) { document.documentElement.style.setProperty("--sbw", sbw + "px"); document.body.style.paddingRight = sbw + "px"; }
     }
   };
-  window.addEventListener("resize", upd);
-  window.addEventListener("orientationchange", function() { setTimeout(upd, 160); });
+  var scheduleHeavy = function() {
+    heavyPending = true;
+    if (rafId) return;
+    rafId = requestAnimationFrame(function() {
+      rafId = 0; updateViewportVars();
+      if (heavyPending) { heavyPending = false; upd(); }
+    });
+  };
+  var scheduleVars = function() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(function() { rafId = 0; updateViewportVars(); });
+  };
+  window.addEventListener("resize", scheduleHeavy);
+  window.addEventListener("orientationchange", function() { setTimeout(scheduleHeavy, 160); });
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", upd);
-    window.visualViewport.addEventListener("scroll", upd);
+    window.visualViewport.addEventListener("resize", scheduleHeavy);
+    window.visualViewport.addEventListener("scroll", scheduleVars);
   }
   var si = document.getElementById("searchIn");
-  if (si) si.addEventListener("focus", function() { setTimeout(upd, 350); });
-  document.addEventListener("focusin", function(e) {
-    if (e.target && e.target.matches && e.target.matches("input,textarea,select")) setTimeout(upd, 320);
-  });
-  upd();
+  if (si) si.addEventListener("focus", function() { setTimeout(scheduleHeavy, 120); setTimeout(scheduleHeavy, 420); });
+  function onFocusDelta(e) {
+    if (e.type === "focusout") {
+      setTimeout(scheduleHeavy, 80); setTimeout(scheduleHeavy, 420);
+    } else if (e.target && e.target.matches && e.target.matches("input,textarea,select")) {
+      setTimeout(scheduleHeavy, 120); setTimeout(scheduleHeavy, 420);
+    }
+  }
+  document.addEventListener("focusin", onFocusDelta);
+  document.addEventListener("focusout", onFocusDelta);
+  document.addEventListener("visibilitychange", function() { if (!document.hidden) setTimeout(scheduleHeavy, 60); });
+  updateViewportVars(); upd();
 }
 (function startApp() {
   try { if (window.history && "scrollRestoration" in window.history) window.history.scrollRestoration = "manual"; } catch (e) {}
@@ -2260,8 +2333,10 @@ function initViewport() {
   initModalSwipe();
   setTimeout(function() {
     document.getElementById("mainApp").classList.add("revealed");
-    sp.classList.add("dissolve");
-    setTimeout(function() { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 1000);
+    if (sp) {
+      sp.classList.add("dissolve");
+      setTimeout(function() { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 1000);
+    }
   }, 900);
   syncAllFromElement(false);
   syncExpensesFromElement(false);

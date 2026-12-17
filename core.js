@@ -256,7 +256,23 @@ function lockShake() {
   box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake");
   setTimeout(function() { box.classList.remove("shake"); }, 420);
 }
+function fitLockScale() {
+  var ov = document.getElementById("lockOverlay"), box = document.getElementById("lockBox"), fit = document.getElementById("lockFit");
+  if (!box || !fit || (ov && !ov.classList.contains("show"))) return;
+  fit.style.transform = "";
+  var cs = getComputedStyle(box);
+  var padT = parseFloat(cs.paddingTop) || 0, padB = parseFloat(cs.paddingBottom) || 0,
+      padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
+  var availW = Math.max(80, box.clientWidth - padL - padR);
+  var availH = Math.max(80, box.clientHeight - padT - padB);
+  var natW = Math.max(1, fit.scrollWidth || fit.offsetWidth || 1);
+  var natH = Math.max(1, fit.scrollHeight || fit.offsetHeight || 1);
+  var scale = Math.min(1, availW / natW, availH / natH);
+  if (scale < 0.999) fit.style.transform = "scale(" + scale.toFixed(4) + ")";
+}
 function initLockScreen() {
+  var aeLock = document.activeElement;
+  if (aeLock && aeLock.blur && aeLock !== document.body) { try { aeLock.blur(); } catch (e) {} }
   LOCK.input = ""; LOCK.firstPin = ""; LOCK.busy = false; LOCK.setupStage = hasPin() ? 0 : 1;
   var ov = document.getElementById("lockOverlay"), box = document.getElementById("lockBox"), chk = document.getElementById("lockCheck");
   if (box) box.classList.remove("unlocked", "shake");
@@ -265,6 +281,8 @@ function initLockScreen() {
   if (ov) { ov.classList.remove("hide-out"); ov.classList.add("show"); }
   setLockMsg("");
   updateLockUI();
+  requestAnimationFrame(fitLockScale);
+  setTimeout(fitLockScale, 60);
   if (hasFace()) setTimeout(function() { if (ov && ov.classList.contains("show")) verifyFaceID(); }, 1350);
 }
 function pinPress(d) {
