@@ -64,6 +64,8 @@ html, body {
   color: var(--txt); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   overscroll-behavior: none; min-height: 100%; -webkit-font-smoothing: antialiased;
 }
+html.lock-open, html.lock-open body { height: 100%; overflow: hidden !important; overscroll-behavior: none; }
+html.lock-open body { position: fixed; left: 0; right: 0; top: 0; width: 100%; }
 body.modal-open { overflow: hidden !important; }
 body.select-mode .card { touch-action: none; }
 #splash {
@@ -373,22 +375,29 @@ html[data-theme="light"] .bottom-fade::after {
 .pp-sep { height: 1px; background: var(--pill-bg); margin: 4px 10px; flex-shrink: 0; }
 html.kb-list, html.kb-list body { height: 100%; overflow: hidden !important; }
 body.kb-list #mainApp {
-  margin-top: var(--vv-top, 0px);
+  position: fixed; left: 0; right: 0; top: var(--vv-top, 0px);
   height: var(--vvh, 100vh); display: flex; flex-direction: column; overflow: hidden;
 }
-body.kb-list .hdr { position: relative; top: auto; flex: 0 0 auto; }
+body.kb-list .hdr { position: relative; top: auto; flex: 0 0 auto; background: var(--bg); }
+body.kb-list .hdr-blur { display: none; }
 body.kb-list .app-wrap {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: 4px;
   scrollbar-width: none; -ms-overflow-style: none;
 }
 body.kb-list .app-wrap::-webkit-scrollbar { display: none; }
 body.kb-list .grp-date { top: 0; }
 body.kb-list .grp-emp { top: var(--date-h); }
-body.kb-list .hdr-blur { top: var(--vv-top, 0px); }
-body.kb-list .dock { top: calc(var(--vv-top, 0px) + var(--vvh, 100vh) - 68px); bottom: auto; }
-body.kb-list .bottom-fade { top: calc(var(--vv-top, 0px) + var(--vvh, 100vh) - 96px); bottom: auto; height: 96px; }
+body.kb-list .bottom-fade { display: none; }
+body.kb-list .dock {
+  position: relative; left: auto; right: auto; top: auto; bottom: auto; transform: none;
+  flex: 0 0 auto; align-self: center;
+  width: calc(100% - 24px); max-width: 520px; margin: 4px auto 12px;
+}
+body.kb-list.empty-list .app-wrap { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }
+body.kb-list.empty-list .main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+body.kb-list.empty-list .empty { flex: 1 1 auto; min-height: 0; height: auto; width: 100%; }
 .modal-ov {
   position: fixed; top: 0; left: 0; right: 0; bottom: auto; height: var(--vvh, 100vh); z-index: 60; background: var(--modal-veil, rgba(0, 0, 0, 0.62));
   --modal-blur: 12px;
@@ -614,7 +623,7 @@ body.empty-list .empty { min-height: calc(var(--vvh, 100vh) - var(--hdr-h, 74px)
 .lock-ov {
   position: fixed; top: 0; left: 0; right: 0; bottom: auto; height: var(--vvh, 100vh);
   z-index: 200; display: flex; align-items: center; justify-content: center;
-  padding: 0; background: var(--bg); opacity: 0; visibility: hidden; overflow: hidden;
+  padding: 0; background: var(--bg); opacity: 0; visibility: hidden; overflow: hidden; overscroll-behavior: contain;
   transition: opacity 0.28s ease, visibility 0.28s, transform 0.28s ease;
 }
 .lock-ov.show { opacity: 1; visibility: visible; }
@@ -869,8 +878,8 @@ html[data-theme="light"] .exp-rows-fade.bottom { background: linear-gradient(0de
   body.form-open .modal.form-modal::before { border-radius: 0; }
   body.form-open .modal.form-modal .adv-panel { border-radius: 18px; }
   body.kb-open:not(.form-open) .modal-ov { padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
-  body.kb-open .modal.form-modal { padding: calc(8px + env(safe-area-inset-top)) 14px 10px; gap: 8px; }
-  body.kb-open .modal.form-modal .form-card { gap: 6px; }
+  body.kb-open .modal.form-modal { padding: calc(14px + env(safe-area-inset-top)) 14px 10px; gap: 12px; }
+  body.kb-open .modal.form-modal .form-card { gap: 8px; }
   body.kb-open .modal.form-modal .ta-wrap { min-height: 48px; }
   body.kb-open .modal.form-modal .adv-panel { overflow: hidden; }
   body.kb-open .modal.form-modal .adv-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }

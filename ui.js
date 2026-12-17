@@ -140,18 +140,8 @@ function renderQuickBar() {
   updateFilterSortBadges();
   if (!qb) return;
   if (currentTab === "Expenses") {
-    var fCnt = 0, pCnt = 0;
-    (appData.Expenses || []).forEach(function(it) {
-      if (it.Удалена) return;
-      var st = getExpenseDayState(it);
-      if (st === "future") fCnt++; else if (st === "past") pCnt++;
-    });
-    if (quickFilter.indexOf("expFuture") !== -1 && fCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "expFuture"; });
-    if (quickFilter.indexOf("expPast") !== -1 && pCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "expPast"; });
-    var ehtml = "";
-    if (fCnt > 0) ehtml += '<button type="button" class="icon-btn q-btn q-exp-future ' + (quickFilter.indexOf("expFuture") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'expFuture\')" title="Будущие расходы: ' + fCnt + '" aria-label="Будущие расходы">' + FUTURE_SVG + '<span class="q-cnt-badge">' + fCnt + '</span></button>';
-    if (pCnt > 0) ehtml += '<button type="button" class="icon-btn q-btn q-exp-past ' + (quickFilter.indexOf("expPast") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'expPast\')" title="Прошлые расходы: ' + pCnt + '" aria-label="Прошлые расходы">' + PAST_SVG + '<span class="q-cnt-badge">' + pCnt + '</span></button>';
-    qb.innerHTML = ehtml;
+    if (quickFilter.length) quickFilter = quickFilter.filter(function(x) { return x !== "expFuture" && x !== "expPast"; });
+    qb.innerHTML = "";
     updateHeaderHeight();
     return;
   }
@@ -527,14 +517,16 @@ function expenseTotal(doc) {
   if (v === undefined || v === null || v === "") return 0;
   return round2(expNum(v));
 }
-function cardExp(it, dailyTotals) {
+function cardExp(it, dailyTotals, hideTodayWord) {
   var total = expenseTotal(it), content = expenseContentText(it), rows = it.Расходы || [];
   var dd = parseRuDate(it.Дата), dk = dd ? toInD(dd) : "nodate";
   var dayTotal = dailyTotals && dailyTotals[dk] !== undefined ? dailyTotals[dk] : total;
   var lvl = dayTotal <= 5000 ? "exp-lvl-green" : dayTotal <= 10000 ? "exp-lvl-yellow" : "exp-lvl-red";
   if (dayTotal > 20000) lvl += " exp-lvl-over";
   var rowsCnt = rows.length ? '<span class="exp-card-rows-cnt" title="Строк: ' + rows.length + '" aria-label="Строк: ' + rows.length + '">' + rows.length + '</span>' : '';
-  var html = '<div class="exp-card-main"><div class="exp-card-info"><div class="exp-card-title">' + esc(content) + '</div><div class="exp-card-meta"><span class="exp-date-pill">' + CAL_SVG + '<span>' + esc(fmtDateWithWeekday(it.Дата)) + '</span></span>' + (it.Номер ? '<span class="pill c-gry">№ ' + esc(it.Номер) + '</span>' : '') + '</div></div><div class="exp-card-right"><div class="exp-card-amount">' + esc(fmtMoney(total)) + '</div>' + rowsCnt + '</div></div>';
+  var dateTxt = fmtDateWithWeekday(it.Дата);
+  if (hideTodayWord) dateTxt = dateTxt.replace(/^Сегодня,\s*/i, "");
+  var html = '<div class="exp-card-main"><div class="exp-card-info"><div class="exp-card-title">' + esc(content) + '</div><div class="exp-card-meta"><span class="exp-date-pill">' + CAL_SVG + '<span>' + esc(dateTxt) + '</span></span>' + (it.Номер ? '<span class="pill c-gry">№ ' + esc(it.Номер) + '</span>' : '') + '</div></div><div class="exp-card-right"><div class="exp-card-amount">' + esc(fmtMoney(total)) + '</div>' + rowsCnt + '</div></div>';
   return wrapSwipe(html, "Expenses", it._i, false, selectedSet.has(it._i), "exp-item " + lvl);
 }
 var MONTHS_NOM_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
@@ -547,7 +539,7 @@ function renderExpensesList(list) {
     var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     if (d0 === t0) today.push(it); else if (d0 > t0) future.push(it); else past.push(it);
   });
-  var todayDateTxt = fmtDateWithWeekday(fmtRuDT(now));
+  var todayDateTxt = fmtDateWithWeekday(fmtRuDT(now)).replace(/^Сегодня,\s*/i, "");
   var dailyTotals = {};
   (appData.Expenses || []).forEach(function(it) {
     if (it.Удалена) return;
@@ -556,7 +548,7 @@ function renderExpensesList(list) {
   });
   function periodSumText(total) { return fmtMoney(total || 0); }
   var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">На сегодня</div></div><div class="exp-today-head-r"><div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div>' + (today.length ? '' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div></div>';
-  if (today.length) html += '<div class="grid exp-today-grid">' + today.map(function(x) { return cardExp(x, dailyTotals); }).join("") + '</div>';
+  if (today.length) html += '<div class="grid exp-today-grid">' + today.map(function(x) { return cardExp(x, dailyTotals, true); }).join("") + '</div>';
   html += '</section>';
   function renderPeriodGroups(items, extraItems) {
     if (!items.length) return "";

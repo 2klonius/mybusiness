@@ -279,6 +279,7 @@ function initLockScreen() {
   if (chk) chk.classList.remove("show");
   if (document.getElementById("btnFace")) document.getElementById("btnFace").classList.remove("scanning");
   if (ov) { ov.classList.remove("hide-out"); ov.classList.add("show"); }
+  document.documentElement.classList.add("lock-open");
   setLockMsg("");
   updateLockUI();
   requestAnimationFrame(fitLockScale);
@@ -349,6 +350,7 @@ function unlockWithAnim(method) {
     if (ma) startListEnter(ma);
     setTimeout(function() {
       if (ov) ov.classList.remove("show", "hide-out");
+      document.documentElement.classList.remove("lock-open");
       if (box) box.classList.remove("unlocked");
       if (chk) chk.classList.remove("show");
       LOCK.busy = false;
@@ -359,6 +361,7 @@ function unlockApp() {
   var ov = document.getElementById("lockOverlay"), ma = document.getElementById("mainApp");
   lastStaleLockAt = Date.now();
   if (ov) ov.classList.remove("show", "hide-out");
+  document.documentElement.classList.remove("lock-open");
   startListEnter(ma);
   LOCK.busy = false;
 }
