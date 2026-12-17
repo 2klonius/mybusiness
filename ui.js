@@ -15,11 +15,13 @@ var FLAME_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 var CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>';
 var X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
 var stickyFadeRaf = 0;
+function kbListScrollHost() {
+  if (!document.body.classList.contains("kb-list")) return null;
+  return document.querySelector("#mainApp .app-wrap");
+}
 function listScrollTop() {
-  if (document.body.classList.contains("kb-list")) {
-    var ma = document.getElementById("mainApp");
-    return ma ? ma.scrollTop : 0;
-  }
+  var host = kbListScrollHost();
+  if (host) return host.scrollTop;
   return window.scrollY || 0;
 }
 function updateStickyFade() {
@@ -45,6 +47,8 @@ function initStickyFade() {
   window.addEventListener("scroll", onScroll, { passive: true });
   var ma = document.getElementById("mainApp");
   if (ma) ma.addEventListener("scroll", onScroll, { passive: true });
+  var aw = document.querySelector("#mainApp .app-wrap");
+  if (aw) aw.addEventListener("scroll", onScroll, { passive: true });
   updateStickyFade();
 }
 function updateHeaderHeight() {
@@ -85,17 +89,17 @@ function updateViewportVars() {
   }
   var kbList = kbOpen && ae && ae.id === "searchIn" && !document.body.classList.contains("modal-open") && !document.body.classList.contains("form-open") && currentTab !== "Settings";
   if (kbList !== lastKbList) {
-    var ma = document.getElementById("mainApp");
+    var awKb = document.querySelector("#mainApp .app-wrap");
     if (kbList) {
       kbListScroll = window.scrollY || 0;
       document.documentElement.classList.add("kb-list");
       document.body.classList.add("kb-list");
-      if (ma) ma.scrollTop = kbListScroll;
+      if (awKb) awKb.scrollTop = 0;
       try { window.scrollTo(0, 0); } catch (e) {}
     } else {
       document.documentElement.classList.remove("kb-list");
       document.body.classList.remove("kb-list");
-      if (ma) ma.scrollTop = 0;
+      if (awKb) awKb.scrollTop = 0;
       try { window.scrollTo(0, kbListScroll); } catch (e) {}
       kbListScroll = 0;
     }
@@ -375,7 +379,7 @@ function renderCurrentTab() {
     area.innerHTML = '<div class="empty"><div>' + ((rawHas || searchQuery) ? "Нет подходящих записей" : "Список пуст") + '</div></div>';
     updateHeaderHeight();
     if (document.body.classList.contains("kb-list")) {
-      var maKb = document.getElementById("mainApp"); if (maKb) maKb.scrollTop = 0;
+      var awKb = document.querySelector("#mainApp .app-wrap"); if (awKb) awKb.scrollTop = 0;
     } else if (window.scrollY > 0) window.scrollTo(0, 0);
     return;
   }
@@ -1761,8 +1765,9 @@ function unlockBodyScroll() {
   document.body.style.paddingRight = "";
 }
 function openModalSheet() {
-  var ov = document.getElementById("mOv");
+  var ov = document.getElementById("mOv"), mOpen = document.getElementById("mSheet");
   if (ov) ov.style.removeProperty("--modal-blur");
+  if (mOpen) { mOpen.style.transform = ""; mOpen.style.transformOrigin = ""; mOpen.classList.remove("modal-dragging"); }
   suppressFocusUntil = Date.now() + 450;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   lockBodyScroll();
@@ -1789,8 +1794,8 @@ function closeModal(force) {
     ov.classList.remove("show");
     setTimeout(function() {
       if (m && !ov.classList.contains("show")) {
-        m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal");
-        if (m.style) m.style.transform = "";
+        m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "modal-dragging");
+        if (m.style) { m.style.transform = ""; m.style.transformOrigin = ""; }
         unlockBodyScroll();
         document.body.classList.remove("form-open");
         if (modalCtx.sh === "Expenses") { expCtx.mode = null; expDraft = null; expRowSel.clear(); }
@@ -2260,6 +2265,9 @@ function initPullRefresh() {
     if (pullState.active) { pullState.active = false; pullState.dist = 0; updatePull(0); }
   }, { passive: true });
 }
+function sheetDragScale(dist) {
+  return 1 / (1 + Math.max(0, dist) / 900);
+}
 function initModalSwipe() {
   var m = document.getElementById("mSheet"), ov = document.getElementById("mOv"); if (!m) return;
   var startY = 0, dy = 0, active = false, pid = null, baseBlur = 12;
@@ -2275,18 +2283,20 @@ function initModalSwipe() {
     baseBlur = parseFloat(ov ? getComputedStyle(ov).getPropertyValue("--modal-blur") : "") || 12;
     startY = e.clientY; dy = 0; active = true; pid = e.pointerId;
     m.style.transition = "none";
+    m.style.transformOrigin = "50% 0%";
     if (m.setPointerCapture) { try { m.setPointerCapture(pid); } catch (err) {} }
   });
   m.addEventListener("pointermove", function(e) {
     if (!active) return;
     dy = e.clientY - startY;
     if (dy <= 0) {
-      dy = 0; m.style.transform = "";
+      dy = 0; m.style.transform = ""; m.classList.remove("modal-dragging");
       if (ov) ov.style.setProperty("--modal-blur", baseBlur + "px");
       return;
     }
     if (e.cancelable) e.preventDefault();
-    m.style.transform = "translateY(" + dy + "px)";
+    m.classList.add("modal-dragging");
+    m.style.transform = "translateY(" + dy + "px) scale(" + sheetDragScale(dy).toFixed(4) + ")";
     var progress = Math.min(1, dy / 200);
     if (ov) ov.style.setProperty("--modal-blur", Math.max(0, baseBlur * (1 - progress)).toFixed(2) + "px");
   });
@@ -2296,11 +2306,13 @@ function initModalSwipe() {
     m.style.transition = "";
     if (dy > 100) {
       suppressClickUntil = Date.now() + 350;
-      m.style.transform = "translateY(70px)";
-      if (ov) ov.style.setProperty("--modal-blur", "0px");
-      setTimeout(function() { m.style.transform = ""; attemptCloseModal(); resetBackdrop(); }, 110);
+      m.style.transform = "translateY(" + dy + "px) scale(" + sheetDragScale(dy).toFixed(4) + ")";
+      if (ov) ov.style.setProperty("--modal-blur", Math.max(0, baseBlur * (1 - Math.min(1, dy / 200))).toFixed(2) + "px");
+      setTimeout(function() { resetBackdrop(); m.style.transform = ""; m.style.transformOrigin = ""; m.classList.remove("modal-dragging"); attemptCloseModal(); }, 110);
     } else {
       m.style.transform = "";
+      m.style.transformOrigin = "";
+      m.classList.remove("modal-dragging");
       resetBackdrop();
     }
     dy = 0;
@@ -2309,12 +2321,37 @@ function initModalSwipe() {
   m.addEventListener("pointercancel", endSwipe);
 }
 function initEdgeGestures() {
-  var active = false, mode = "", pid = null, sx = 0, sy = 0, fired = false;
+  var active = false, mode = "", pid = null, sx = 0, sy = 0, fired = false, lastDx = 0;
   var NAV_ORDER = ["All", "Notes", "Vacations", "Expenses"];
   function modalShown() { var ov = document.getElementById("mOv"); return !!(ov && ov.classList.contains("show")); }
   function askShown() { var a = document.getElementById("askOv"); return !!(a && a.classList.contains("show")); }
   function lockShown() { var l = document.getElementById("lockOverlay"); return !!(l && l.classList.contains("show")); }
-  function reset() { active = false; pid = null; fired = false; edgeNavPid = null; edgeBackPid = null; }
+  function reset() { active = false; pid = null; fired = false; lastDx = 0; edgeNavPid = null; edgeBackPid = null; }
+  function resetBackDrag() {
+    var m = document.getElementById("mSheet"), ov = document.getElementById("mOv");
+    if (!m) return;
+    if (m.classList.contains("modal-dragging") || m.style.transform) {
+      m.style.transition = "transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)";
+      m.classList.remove("modal-dragging");
+      m.style.transform = "";
+      m.style.transformOrigin = "";
+      setTimeout(function() { if (m.style.transform === "") { m.style.transition = ""; m.style.transformOrigin = ""; } }, 300);
+    }
+    if (ov) ov.style.removeProperty("--modal-blur");
+  }
+  function finishBackDrag() {
+    var dx = lastDx, m = document.getElementById("mSheet"), ov = document.getElementById("mOv");
+    reset();
+    if (dx >= EDGE_NAV_DIST) {
+      suppressClickUntil = Date.now() + 450;
+      if (m) { m.style.transition = ""; m.style.transform = ""; m.style.transformOrigin = ""; m.classList.remove("modal-dragging"); }
+      if (ov) ov.style.removeProperty("--modal-blur");
+      attemptCloseModal();
+    } else {
+      if (dx > 8) suppressClickUntil = Date.now() + 300;
+      resetBackDrag();
+    }
+  }
   document.addEventListener("pointerdown", function(e) {
     if (active) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -2323,7 +2360,7 @@ function initEdgeGestures() {
     var w = window.innerWidth || document.documentElement.clientWidth || 0, x = e.clientX;
     if (modalShown()) {
       if (x <= EDGE_ZONE) {
-        mode = "back"; active = true; pid = e.pointerId; sx = x; sy = e.clientY; fired = false;
+        mode = "back"; active = true; pid = e.pointerId; sx = x; sy = e.clientY; fired = false; lastDx = 0;
         edgeBackPid = pid;
       }
       return;
@@ -2334,25 +2371,37 @@ function initEdgeGestures() {
     if (x <= EDGE_ZONE) mode = "prev";
     else if (x >= w - EDGE_ZONE) mode = "next";
     else return;
-    active = true; pid = e.pointerId; sx = x; sy = e.clientY; fired = false;
+    active = true; pid = e.pointerId; sx = x; sy = e.clientY; fired = false; lastDx = 0;
     edgeNavPid = pid;
   }, true);
   document.addEventListener("pointermove", function(e) {
     if (!active || e.pointerId !== pid) return;
     var dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-    if (Math.abs(dy) > Math.abs(dx) * 0.9) { reset(); return; }
-    if (mode === "prev" || mode === "back") { if (dx < -12) { reset(); return; } }
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    if (Math.abs(dy) > Math.abs(dx) * 0.9) {
+      if (mode === "back") resetBackDrag();
+      reset(); return;
+    }
+    if (mode === "back") {
+      if (dx < -12) { resetBackDrag(); reset(); return; }
+      if (dx <= 0) return;
+      if (e.cancelable) { try { e.preventDefault(); } catch (err) {} }
+      lastDx = dx;
+      var m = document.getElementById("mSheet"), ov = document.getElementById("mOv");
+      if (m) {
+        m.style.transition = "none";
+        m.style.transformOrigin = "0% 50%";
+        m.classList.add("modal-dragging");
+        m.style.transform = "translateX(" + dx + "px) scale(" + sheetDragScale(dx).toFixed(4) + ")";
+      }
+      if (ov) ov.style.removeProperty("--modal-blur");
+      return;
+    }
+    if (mode === "prev") { if (dx < -12) { reset(); return; } }
     else if (mode === "next") { if (dx > 12) { reset(); return; } }
     if (Math.abs(dx) >= 12) { if (e.cancelable) { try { e.preventDefault(); } catch (err) {} } }
     var passed = (mode === "next") ? (dx <= -EDGE_NAV_DIST) : (dx >= EDGE_NAV_DIST);
     if (!fired && passed && Math.abs(dx) > Math.abs(dy) * 1.25) {
-      if (mode === "back") {
-        reset();
-        suppressClickUntil = Date.now() + 450;
-        attemptCloseModal();
-        return;
-      }
       var i = NAV_ORDER.indexOf(currentTab);
       var ni = i + (mode === "next" ? 1 : -1);
       reset();
@@ -2363,12 +2412,18 @@ function initEdgeGestures() {
     }
   }, { capture: true, passive: false });
   document.addEventListener("pointerup", function(e) {
-    if (active && (pid === null || e.pointerId === pid)) reset();
+    if (active && (pid === null || e.pointerId === pid)) {
+      if (mode === "back") { finishBackDrag(); return; }
+      reset();
+    }
     else if (edgeNavPid !== null && e.pointerId === edgeNavPid) { edgeNavPid = null; }
     else if (edgeBackPid !== null && e.pointerId === edgeBackPid) { edgeBackPid = null; }
   }, true);
   document.addEventListener("pointercancel", function(e) {
-    if (active && (pid === null || e.pointerId === pid)) reset();
+    if (active && (pid === null || e.pointerId === pid)) {
+      if (mode === "back") { resetBackDrag(); reset(); return; }
+      reset();
+    }
     else if (edgeNavPid !== null && e.pointerId === edgeNavPid) edgeNavPid = null;
     else if (edgeBackPid !== null && e.pointerId === edgeBackPid) edgeBackPid = null;
   }, true);

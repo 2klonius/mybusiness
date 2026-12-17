@@ -374,12 +374,18 @@ html[data-theme="light"] .bottom-fade::after {
 html.kb-list, html.kb-list body { height: 100%; overflow: hidden !important; }
 body.kb-list #mainApp {
   margin-top: var(--vv-top, 0px);
-  height: var(--vvh, 100vh); overflow-y: auto; overflow-x: hidden;
+  height: var(--vvh, 100vh); display: flex; flex-direction: column; overflow: hidden;
+}
+body.kb-list .hdr { position: relative; top: auto; flex: 0 0 auto; }
+body.kb-list .app-wrap {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
   scrollbar-width: none; -ms-overflow-style: none;
 }
-body.kb-list #mainApp::-webkit-scrollbar { display: none; }
-body.kb-list .app-wrap { min-height: 0; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+body.kb-list .app-wrap::-webkit-scrollbar { display: none; }
+body.kb-list .grp-date { top: 0; }
+body.kb-list .grp-emp { top: var(--date-h); }
 body.kb-list .hdr-blur { top: var(--vv-top, 0px); }
 body.kb-list .dock { top: calc(var(--vv-top, 0px) + var(--vvh, 100vh) - 68px); bottom: auto; }
 body.kb-list .bottom-fade { top: calc(var(--vv-top, 0px) + var(--vvh, 100vh) - 96px); bottom: auto; height: 96px; }
@@ -415,6 +421,14 @@ html[data-theme="light"] .modal.form-modal::before {
     linear-gradient(90deg, rgba(0,0,0,0.045) 0%, rgba(0,0,0,0) 100%) left/14px 100% no-repeat,
     linear-gradient(270deg, rgba(0,0,0,0.045) 0%, rgba(0,0,0,0) 100%) right/14px 100% no-repeat;
 }
+.modal.form-modal.modal-dragging {
+  border-radius: 28px !important;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+html[data-theme="light"] .modal.form-modal.modal-dragging { border-color: rgba(0, 0, 0, 0.12); }
+.modal.form-modal.modal-dragging::before { background: none !important; }
+body.form-open .modal.form-modal.modal-dragging::before { border-radius: 28px; }
 .modal.list-modal { max-height: 100%; overflow: hidden; }
 .modal.list-fit .modal-body, .modal.list-fits .modal-body { flex: 0 0 auto; }
 .modal-body.no-scroll { overflow-y: hidden !important; overscroll-behavior: none; }
