@@ -373,7 +373,8 @@ html[data-theme="light"] .bottom-fade::after {
 .pp-item.active .pp-ico { background: var(--acc); color: #fff; }
 .pp-ico svg { width: 20px; height: 20px; }
 .pp-sep { height: 1px; background: var(--pill-bg); margin: 4px 10px; flex-shrink: 0; }
-html.kb-list, html.kb-list body { height: 100%; overflow: hidden !important; }
+html.kb-list, html.kb-list body { height: 100%; overflow: hidden !important; overscroll-behavior: none; }
+html.kb-list body { position: fixed; left: 0; right: 0; top: 0; width: 100%; }
 body.kb-list #mainApp {
   position: fixed; left: 0; right: 0; top: var(--vv-top, 0px);
   height: var(--vvh, 100vh); display: flex; flex-direction: column; overflow: hidden;
@@ -381,8 +382,8 @@ body.kb-list #mainApp {
 body.kb-list .hdr { position: relative; top: auto; flex: 0 0 auto; background: var(--bg); }
 body.kb-list .hdr-blur { display: none; }
 body.kb-list .app-wrap {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
-  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  flex: 1 1 auto; width: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y;
   padding-bottom: 4px;
   scrollbar-width: none; -ms-overflow-style: none;
 }
@@ -393,7 +394,7 @@ body.kb-list .bottom-fade { display: none; }
 body.kb-list .dock {
   position: relative; left: auto; right: auto; top: auto; bottom: auto; transform: none;
   flex: 0 0 auto; align-self: center;
-  width: calc(100% - 24px); max-width: 520px; margin: 4px auto 12px;
+  width: calc(100% - 24px); max-width: 520px; margin: 4px auto 8px;
 }
 body.kb-list.empty-list .app-wrap { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }
 body.kb-list.empty-list .main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }

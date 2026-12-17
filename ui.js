@@ -58,6 +58,7 @@ function updateHeaderHeight() {
   updateStickyFade();
 }
 var lastKbOpen = false, lastKbList = false, lastVvh = -1, lastVvTop = -1, lastKbH = -1, kbListScroll = 0;
+var kbBaseH = 0, kbBaseW = 0;
 function isEditableEl(el) {
   if (!el) return false;
   var tag = el.tagName;
@@ -73,9 +74,12 @@ function updateViewportVars() {
   var layoutH = window.innerHeight || document.documentElement.clientHeight || 0;
   var vh = vv ? vv.height : layoutH;
   var top = vv ? vv.offsetTop : 0;
+  var wNow = window.innerWidth || document.documentElement.clientWidth || 0;
+  if (!kbBaseH || kbBaseW !== wNow) { kbBaseH = Math.max(layoutH, vh); kbBaseW = wNow; }
+  else if (layoutH > kbBaseH || vh > kbBaseH) kbBaseH = Math.max(layoutH, vh);
   var ae = document.activeElement;
   var editing = isEditableEl(ae);
-  var kb = (vv && editing) ? Math.max(0, layoutH - vh) : 0;
+  var kb = (vv && editing) ? Math.max(0, kbBaseH - vh) : 0;
   if (kb <= 80) kb = 0;
   var rvh = Math.round(vh), rtop = Math.round(top), rkb = Math.round(kb);
   var rootStyle = document.documentElement.style;
@@ -97,11 +101,18 @@ function updateViewportVars() {
       if (awKb) awKb.scrollTop = 0;
       try { window.scrollTo(0, 0); } catch (e) {}
     } else {
+      var restoreY = kbListScroll;
       document.documentElement.classList.remove("kb-list");
       document.body.classList.remove("kb-list");
       if (awKb) awKb.scrollTop = 0;
-      try { window.scrollTo(0, kbListScroll); } catch (e) {}
       kbListScroll = 0;
+      function restoreWindowScroll() {
+        if (document.body.classList.contains("kb-list") || document.body.classList.contains("modal-open")) return;
+        try { window.scrollTo(0, restoreY); } catch (e) {}
+      }
+      try { void document.documentElement.offsetHeight; restoreWindowScroll(); } catch (e) {}
+      setTimeout(restoreWindowScroll, 0);
+      setTimeout(function() { if (Math.abs((window.scrollY || 0) - restoreY) > 2) restoreWindowScroll(); }, 60);
     }
     lastKbList = kbList;
     updateStickyFade();
