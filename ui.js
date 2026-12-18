@@ -1,4 +1,4 @@
-function isTaskActive(it) {
+﻿function isTaskActive(it) {
   return !it.Удалена && it.СтатусДела !== "Выполнено" && it.СтатусДела !== "Отменено";
 }
 function getTaskDayState(it) {
@@ -1626,6 +1626,12 @@ function commitPendingSwipe(rec) {
   clearTimeout(rec.timer); clearInterval(rec.tick);
   pendingSwipes = pendingSwipes.filter(function(r) { return r !== rec; });
   saveSt();
+  rec.changes.forEach(function(ch) {
+    if (!ch || !ch.item) return;
+    if (ch.kind === "All") queueSheetUpsert("All", ch.item);
+    else if (ch.kind === "Notes" && ch.isDelete) queueSheetDelete("Notes", ch.item.Идентификатор);
+    else if (ch.kind === "Vacations") queueSheetUpsert("Vacations", ch.item);
+  });
   if (currentTab !== rec.tabAt) return;
   if (document.body.classList.contains("modal-open")) { pendingRenderDeferred = true; return; }
   var done = function() { if (currentTab === rec.tabAt) renderCurrentTab(); };
@@ -1924,9 +1930,12 @@ function updateTaskStatusNote(forceText) {
     var ld = new Date(last);
     lastTxt = " Последнее обновление: " + pad2(ld.getDate()) + "." + pad2(ld.getMonth() + 1) + "." + ld.getFullYear() + " " + pad2(ld.getHours()) + ":" + pad2(ld.getMinutes()) + ".";
   }
-  var text = forceText || (syncBusy ? "Загрузка из Google Таблицы…" : (onlineMode
-    ? "Онлайн — дела обновляются из Google Таблицы." + lastTxt
+  var text = forceText || (syncBusy ? "Синхронизация с Google Таблицей…" : (onlineMode
+    ? "Онлайн — дела, блокнот и отпуска обновляются из Google Таблицы." + lastTxt
     : (navigator.onLine ? "Данные из кэша. Потяните список вниз или нажмите «Обновить», чтобы загрузить из Google Таблицы." + lastTxt : "Нет сети — показаны сохранённые данные." + lastTxt)));
+  var q = readGsQueue().length;
+  if (q) text += " В очереди на запись: " + q + ".";
+  if (!String(appSettings.gsheetWriteUrl || "").trim()) text += " Для записи изменений обратно в таблицу укажите URL Apps Script ниже.";
   el.textContent = text;
 }
 function renderSettings(area) {
@@ -1940,8 +1949,9 @@ function renderSettings(area) {
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Обновление из Google Таблицы</h3><span class="sync-tag task">Дела</span></div>' +
     '<p class="settings-note" id="elStatusNote"></p>' +
     '<div class="fg"><label>Ссылка на Google Таблицу (лист All)</label><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
-    '<button type="button" class="btn btn-sec btn-sm" onclick="syncTasksFromSheet(true)">Обновить из таблицы</button>' +
-    '<p class="settings-note">Таблица должна быть открыта для чтения по ссылке: «Настройки доступа» → «Все, у кого есть ссылка» → «Читатель». Лист: All. Колонки: ДатаВыполнения, Категория, Исполнитель, ТекстДела, Приоритет, СтатусДела, Идентификатор.</p></div>' +
+    '<div class="fg"><label>URL для записи (Apps Script, /exec)</label><input type="text" class="fc" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(appSettings.gsheetWriteUrl || "") + '" oninput="appSettings.gsheetWriteUrl=this.value.trim();saveCfg()" /></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-sec btn-sm" onclick="syncSheetData(true)">Обновить из таблицы</button><button type="button" class="btn btn-sec btn-sm" onclick="pushPendingToSheetManual()">Отправить изменения</button><button type="button" class="btn btn-sec btn-sm" onclick="testSheetWriteUrl()">Проверить запись</button></div>' +
+    '<p class="settings-note">Чтение идёт напрямую с листов <b>All</b>, <b>Notes</b> и <b>Vacations</b> (доступ по ссылке). Для записи изменений обратно в таблицу разверните скрипт <b>google-sheet-writer.gs</b>: script.google.com → Новый проект → вставить код → Развернуть → Веб-приложение (Запуск: Я, Доступ: Все) → скопировать URL /exec сюда. Изменения обновляются в строке с тем же Идентификатором, новые записи добавляются в конец; удалённые заметки удаляются из листа Notes.</p></div>' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Расходы</h3><span class="sync-tag exp">Локально</span></div>' +
     '<p class="settings-note">Расходы пока не обновляются из таблицы и хранятся только в кэше устройства.</p></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
@@ -2098,24 +2108,28 @@ function openCreateModal() {
 function saveTask(i) {
   var it = appData.All[i];
   Object.assign(it, { ДатаВыполнения: fromInDT(document.getElementById("f_d").value), Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim().slice(0, 1000), Приоритет: document.getElementById("f_p").value, СтатусДела: document.getElementById("f_s").value, Идентификатор: it.Идентификатор || genUUID() });
+  var deletedNotes = [];
   if (modalCtx.fromNotes) {
     modalCtx.fromNotes.forEach(function(ni) {
       var nt = appData.Notes[ni];
-      if (nt) nt.Удалена = true;
+      if (nt) { nt.Удалена = true; deletedNotes.push(nt.Идентификатор); }
     });
     modalCtx.fromNotes = null; modalCtx.createdTasks = null;
   }
-  saveSt(); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
+  saveSt();
+  queueSheetUpsert("All", it);
+  deletedNotes.forEach(function(id) { if (id) queueSheetDelete("Notes", id); });
+  cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
 }
 function saveNote(i) {
   var it = appData.Notes[i], dtEl = document.getElementById("f_nd");
   Object.assign(it, { Период: dtEl && dtEl.value ? fromInDT(dtEl.value) : (it.Период || fmtRuDT(getTZNow())), ТекстЗаписи: document.getElementById("f_t").value.trim().slice(0, 1000), Идентификатор: it.Идентификатор || genUUID() });
-  saveSt(); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
+  saveSt(); queueSheetUpsert("Notes", it); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
 }
 function saveVac(i) {
   var it = appData.Vacations[i];
   Object.assign(it, { ДатаНачала: fromInD(document.getElementById("f_d1").value), ДатаОкончания: fromInD(document.getElementById("f_d2").value), Сотрудник: document.getElementById("f_e").value, КоличествоДней: Number(document.getElementById("f_n").value) || 0, Статус: document.getElementById("f_s").value, Комментарий: document.getElementById("f_c").value.trim().slice(0, 1000), Идентификатор: it.Идентификатор || genUUID() });
-  saveSt(); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
+  saveSt(); queueSheetUpsert("Vacations", it); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
 }
 function removePendingCreatedTasks() {
   if (modalCtx.createdTasks && modalCtx.createdTasks.length) {
@@ -2191,7 +2205,7 @@ function updatePull(d) {
 function doPullRefresh() {
   if (pullState.busy || connState.hold) return;
   if (currentTab === "Expenses") { showToast("Расходы пока не обновляются"); return; }
-  if (currentTab !== "All") { showToast("Обновление из Google Таблицы — на вкладке «Дела»"); return; }
+  if (currentTab === "Settings") return;
   pullState.busy = true; pullState.active = false; pullState.dist = 0;
   connState.hold = true;
   clearTimeout(connState.holdTimer);
@@ -2207,7 +2221,7 @@ function doPullRefresh() {
     }, 3000);
   };
   var pr;
-  try { pr = syncTasksFromSheet(true); }
+  try { pr = syncSheetData(true); }
   catch (e) { pr = false; }
   Promise.resolve(pr).then(function(ok) { finish(ok !== false); }, function() { finish(false); });
 }
@@ -2481,5 +2495,5 @@ function initViewport() {
       setTimeout(function() { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 1000);
     }
   }, 900);
-  syncTasksFromSheet(false);
+  syncSheetData(false);
 })();

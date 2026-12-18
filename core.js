@@ -30,7 +30,7 @@ var storedCfg = {};
 try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } catch (e) { storedCfg = {}; }
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
-  pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL
+  pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: ""
 }, storedCfg);
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 (function cleanupOldCfg() {
@@ -49,7 +49,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261219a";
+var APP_VER = "20261219c";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -527,7 +527,7 @@ function connBadgeSet(mode, p) {
 }
 function refreshConnBadge(force) {
   if (connState.hold && !force) return;
-  if (currentTab !== "All") { connBadgeSet("hidden"); return; }
+  if (currentTab === "Expenses" || currentTab === "Settings") { connBadgeSet("hidden"); return; }
   if (syncBusy) { connBadgeSet("loading"); return; }
   if (onlineMode) connBadgeSet("hidden"); else connBadgeSet("offline");
 }
@@ -564,7 +564,155 @@ function gsheetErrText(e) {
   if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return "нет связи с Google Таблицей";
   return m || "ошибка сети";
 }
-function fetchGSheetTable(id, timeoutMs) {
+function fetchSimple(url, opts, ms) {
+  ms = ms || 20000;
+  var ctrl = new AbortController();
+  var id = setTimeout(function() { ctrl.abort(); }, ms);
+  var o = Object.assign({}, opts || {}, { signal: ctrl.signal, cache: "no-store" });
+  return fetch(url, o).then(function(r) { clearTimeout(id); return r; }, function(e) {
+    clearTimeout(id);
+    if (e && (e.name === "AbortError" || /aborted/i.test(String(e.message || "")))) throw new Error("таймаут " + Math.round(ms / 1000) + " с");
+    throw e;
+  });
+}
+function readGsQueue() { try { return JSON.parse(localStorage.getItem("md_gs_queue") || "[]") || []; } catch (e) { return []; } }
+function writeGsQueue(q) { localStorage.setItem("md_gs_queue", JSON.stringify(q || [])); }
+function sheetItemFor(kind, it) {
+  it = it || {};
+  if (kind === "Notes") {
+    return {
+      Идентификатор: it.Идентификатор || genUUID(),
+      Период: it.Период || fmtRuDT(getTZNow()),
+      ТекстЗаписи: String(it.ТекстЗаписи || "").slice(0, 1000)
+    };
+  }
+  if (kind === "Vacations") {
+    return {
+      Идентификатор: it.Идентификатор || genUUID(),
+      ДатаНачала: it.ДатаНачала || "",
+      ДатаОкончания: it.ДатаОкончания || "",
+      Сотрудник: it.Сотрудник || "",
+      КоличествоДней: Number(it.КоличествоДней) || 0,
+      Статус: it.Статус || "Черновик",
+      Комментарий: String(it.Комментарий || "").slice(0, 1000)
+    };
+  }
+  return {
+    Идентификатор: it.Идентификатор || genUUID(),
+    ДатаВыполнения: it.ДатаВыполнения || fmtRuDT(getTZNow()),
+    Категория: it.Категория || "Общее",
+    Исполнитель: it.Исполнитель || "",
+    ТекстДела: String(it.ТекстДела || "").slice(0, 1000),
+    Приоритет: it.Приоритет || "Средний",
+    СтатусДела: it.СтатусДела || "Не начато"
+  };
+}
+function queueSheetChange(kind, action, data) {
+  kind = kind || "All";
+  var id = action === "delete" ? data : (data && data.Идентификатор);
+  if (!id) return;
+  var q = readGsQueue();
+  q = q.filter(function(x) {
+    if ((x.kind || "All") !== kind) return true;
+    if (x.action === "delete") return x.id !== id;
+    return !(x.item && x.item.Идентификатор === id);
+  });
+  var op = { opId: String(Date.now()) + "_" + Math.random().toString(36).slice(2), action: action, kind: kind, t: Date.now() };
+  if (action === "delete") op.id = id; else op.item = data;
+  q.push(op);
+  writeGsQueue(q);
+  if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+  if (navigator.onLine && String(appSettings.gsheetWriteUrl || "").trim()) {
+    flushGsQueue().then(function() {
+      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    }, function() {
+      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    });
+  }
+}
+function queueSheetUpsert(kind, item) { if (item && item.Идентификатор) queueSheetChange(kind, "upsert", sheetItemFor(kind, item)); }
+function queueSheetDelete(kind, id) { if (id) queueSheetChange(kind, "delete", String(id)); }
+function queueTaskPush(item) { queueSheetUpsert("All", item); }
+async function sendGsPayload(url, payload) {
+  var body = JSON.stringify(payload), j = null, lastErr = null;
+  try {
+    var resp = await fetchSimple(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body }, 25000);
+    var txt = await resp.text();
+    if (resp.ok) { try { j = JSON.parse(txt); } catch (e) {} }
+    else lastErr = new Error("HTTP " + resp.status);
+  } catch (e) { lastErr = e; }
+  if (!j) {
+    try {
+      var u2 = url + (url.indexOf("?") >= 0 ? "&" : "?") + "payload=" + encodeURIComponent(body) + "&_=" + Date.now();
+      var r2 = await fetchSimple(u2, { method: "GET" }, 25000);
+      var t2 = await r2.text();
+      if (!r2.ok) throw new Error("HTTP " + r2.status);
+      try { j = JSON.parse(t2); } catch (e2) { throw new Error("неверный ответ сервера записи (проверьте URL Apps Script)"); }
+    } catch (e3) { throw lastErr || e3; }
+  }
+  if (!j) throw new Error("неверный ответ сервера записи (проверьте URL Apps Script)");
+  if (!j.ok) throw new Error(j.error || "ошибка записи в таблицу");
+  return j;
+}
+var gsFlushPromise = null;
+function flushGsQueue() {
+  if (gsFlushPromise) return gsFlushPromise;
+  var p = (async function() {
+    if (!readGsQueue().length) return true;
+    if (!navigator.onLine) throw new Error("нет сети");
+    var url = String(appSettings.gsheetWriteUrl || "").trim();
+    if (!url) throw new Error("укажите URL для записи (Apps Script) в настройках");
+    var guard = 0;
+    while (guard++ < 500) {
+      var q = readGsQueue();
+      if (!q.length) break;
+      var op = q[0];
+      var payload = op.action === "delete" ? { action: "delete", sheet: op.kind || "All", ids: [op.id] } : { action: "upsert", sheet: op.kind || "All", items: [op.item] };
+      await sendGsPayload(url, payload);
+      var after = readGsQueue();
+      var idx = -1;
+      for (var i = 0; i < after.length; i++) if (after[i].opId === op.opId) { idx = i; break; }
+      if (idx >= 0) after.splice(idx, 1);
+      writeGsQueue(after);
+    }
+    return true;
+  })();
+  gsFlushPromise = p;
+  p.then(function() { if (gsFlushPromise === p) gsFlushPromise = null; }, function() { if (gsFlushPromise === p) gsFlushPromise = null; });
+  return p;
+}
+async function pushPendingToSheetManual() {
+  if (!readGsQueue().length) {
+    showToast("Нет изменений для отправки [v " + APP_VER + "]");
+    if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    return true;
+  }
+  if (!navigator.onLine) { showToast("Нет сети — изменения отправятся позже [v " + APP_VER + "]"); return false; }
+  try {
+    await flushGsQueue();
+    if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    showToast("Изменения отправлены в Google Таблицу [v " + APP_VER + "]");
+    return true;
+  } catch (e) {
+    if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    showToast("Не удалось записать в таблицу [v " + APP_VER + "] — " + gsheetErrText(e));
+    return false;
+  }
+}
+async function testSheetWriteUrl() {
+  var url = String(appSettings.gsheetWriteUrl || "").trim();
+  if (!url) { showToast("Сначала укажите URL для записи (Apps Script)"); return; }
+  try {
+    var r = await fetchSimple(url + (url.indexOf("?") >= 0 ? "&" : "?") + "ping=1&_=" + Date.now(), { method: "GET" }, 20000);
+    var t = await r.text();
+    var j = null; try { j = JSON.parse(t); } catch (e) {}
+    if (j && j.ok) showToast("Запись в таблицу настроена: строка " + j.rows + " [" + APP_VER + "]");
+    else showToast("Apps Script ответил неверно — проверьте URL и доступ «Все»");
+  } catch (e) {
+    showToast("Сервер записи недоступен: " + gsheetErrText(e));
+  }
+}
+function fetchGSheetTable(id, sheetName, timeoutMs) {
   return new Promise(function(resolve, reject) {
     var cb = "__gsheetCb" + Date.now() + Math.floor(Math.random() * 1e6);
     var script = document.createElement("script");
@@ -585,22 +733,22 @@ function fetchGSheetTable(id, timeoutMs) {
     window[cb] = function(resp) {
       try {
         if (!resp || resp.status === "error" || !resp.table) {
-          var msg = "ошибка ответа Google Таблицы";
+          var msg = "ошибка ответа Google Таблицы (" + sheetName + ")";
           try { if (resp && resp.errors && resp.errors[0]) msg = resp.errors[0].detailed_message || resp.errors[0].message || msg; } catch (e) {}
           throw new Error(msg);
         }
         finish(null, resp.table);
       } catch (e) { finish(e); }
     };
-    script.onerror = function() { finish(new Error("не удалось загрузить Google Таблицу (проверьте доступ и интернет)")); };
+    script.onerror = function() { finish(new Error("не удалось загрузить лист " + sheetName + " (проверьте доступ и интернет)")); };
     var url = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(id) +
-      "/gviz/tq?sheet=" + encodeURIComponent(GSHEET_SHEET_NAME) +
+      "/gviz/tq?sheet=" + encodeURIComponent(sheetName) +
       "&tqx=out:json;responseHandler:" + cb + "&_=" + Date.now();
     script.src = url;
     document.head.appendChild(script);
   });
 }
-function mapGSheetTasks(table) {
+function sheetTableRows(table) {
   var rawRows = (table && table.rows) || [];
   var rows = [];
   for (var r = 0; r < rawRows.length; r++) {
@@ -608,15 +756,30 @@ function mapGSheetTasks(table) {
     for (var c = 0; c < cells.length; c++) row.push(String(gsheetCellText(cells[c]) || "").trim());
     rows.push(row);
   }
+  return rows;
+}
+function sheetHasHeader(rows, names) {
+  if (!rows || !rows.length) return false;
+  var first = (rows[0] || []).join(" ");
+  for (var i = 0; i < names.length; i++) if (first.indexOf(names[i]) >= 0) return true;
+  return false;
+}
+function sheetIndexer(rows, hasHeader) {
+  var head = hasHeader ? (rows[0] || []) : [];
+  return function(name, def) {
+    if (hasHeader) { var i = head.indexOf(name); if (i >= 0) return i; }
+    return def;
+  };
+}
+function mapGSheetAll(table) {
+  var rows = sheetTableRows(table);
   if (!rows.length) return [];
-  var head = rows[0].map(function(x) { return String(x || "").trim(); });
-  function col(name, def) { var i = head.indexOf(name); return i >= 0 ? i : def; }
+  var hasHeader = sheetHasHeader(rows, ["ДатаВыполнения", "ТекстДела", "СтатусДела", "Идентификатор"]);
+  var col = sheetIndexer(rows, hasHeader);
   var iDate = col("ДатаВыполнения", 0), iCat = col("Категория", 1), iEmp = col("Исполнитель", 2),
       iTxt = col("ТекстДела", 3), iPrio = col("Приоритет", 4), iStat = col("СтатусДела", 5), iId = col("Идентификатор", 6);
-  var hasHeader = /ДатаВыполнения|ТекстДела|СтатусДела|Идентификатор/i.test(head.join(" "));
-  var start = hasHeader ? 1 : 0;
   var out = [], seen = {};
-  for (var i = start; i < rows.length; i++) {
+  for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
     if (!row || !row.length) continue;
     var hasAny = false;
@@ -650,12 +813,83 @@ function mapGSheetTasks(table) {
   }
   return out;
 }
-async function syncTasksFromSheet(manual) {
+function mapGSheetNotes(table) {
+  var rows = sheetTableRows(table);
+  if (!rows.length) return [];
+  var hasHeader = sheetHasHeader(rows, ["Период", "ТекстЗаписи", "Идентификатор"]);
+  var col = sheetIndexer(rows, hasHeader);
+  var iPer = col("Период", 0), iTxt = col("ТекстЗаписи", 1), iId = col("Идентификатор", 2);
+  var out = [], seen = {};
+  for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || !row.length) continue;
+    var hasAny = false;
+    for (var j = 0; j < row.length; j++) if (row[j]) { hasAny = true; break; }
+    if (!hasAny) continue;
+    var text = row[iTxt] || "";
+    var perRaw = row[iPer] || "";
+    if (!text && !row[iId] && !perRaw) continue;
+    var id = row[iId] || genUUID();
+    if (seen[id]) continue;
+    seen[id] = 1;
+    var d = parseRuDate(perRaw);
+    out.push({
+      Идентификатор: id,
+      Период: d ? fmtRuDT(d) : perRaw,
+      ТекстЗаписи: text,
+      ПользовательИд: "",
+      ПользовательНаименование: "",
+      ПеренесеноВДело: false,
+      ДатаПереноса: ""
+    });
+  }
+  return out;
+}
+function mapGSheetVacations(table) {
+  var rows = sheetTableRows(table);
+  if (!rows.length) return [];
+  var hasHeader = sheetHasHeader(rows, ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"]);
+  var col = sheetIndexer(rows, hasHeader);
+  var iStart = col("ДатаНачала", 0), iEnd = col("ДатаОкончания", 1), iEmp = col("Сотрудник", 2),
+      iDays = col("КоличествоДней", 3), iStat = col("Статус", 4), iCom = col("Комментарий", 5), iId = col("Идентификатор", 6);
+  var out = [], seen = {};
+  for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || !row.length) continue;
+    var hasAny = false;
+    for (var j = 0; j < row.length; j++) if (row[j]) { hasAny = true; break; }
+    if (!hasAny) continue;
+    var id = row[iId] || genUUID();
+    if (seen[id]) continue;
+    seen[id] = 1;
+    var ds = parseRuDate(row[iStart] || ""), de = parseRuDate(row[iEnd] || "");
+    var startStr = ds ? fmtRuDT(ds) : (row[iStart] || "");
+    var endStr = de ? fmtRuDT(de) : (row[iEnd] || "");
+    var stat = row[iStat] || "Черновик";
+    if (ENUMS.СтатусыОтпуска.indexOf(stat) === -1) stat = "Черновик";
+    var days = Number(String(row[iDays] || "0").replace(",", ".")) || 0;
+    out.push({
+      Идентификатор: id,
+      Дата: startStr,
+      Номер: "",
+      Сотрудник: row[iEmp] || "",
+      СотрудникИд: "",
+      ДатаНачала: startStr,
+      ДатаОкончания: endStr,
+      КоличествоДней: days,
+      Статус: stat,
+      Комментарий: row[iCom] || ""
+    });
+  }
+  return out;
+}
+async function syncSheetData(manual) {
   if (syncBusy) {
     if (manual) showToast("Обновление уже идёт…");
     return false;
   }
   if (!manual && document.body.classList.contains("modal-open")) return false;
+  if (!manual && typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
   if (!navigator.onLine) {
     onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
@@ -669,13 +903,22 @@ async function syncTasksFromSheet(manual) {
     return false;
   }
   syncBusy = true; onlineMode = false;
-  if (typeof updateTaskStatusNote === "function") updateTaskStatusNote("Загрузка из Google Таблицы…");
+  if (typeof updateTaskStatusNote === "function") updateTaskStatusNote(readGsQueue().length ? "Отправка изменений в Google Таблицу…" : "Загрузка из Google Таблицы…");
   refreshConnBadge(true);
   try {
-    var table = await fetchGSheetTable(id, 30000);
-    var tasks = mapGSheetTasks(table);
-    if (!tasks.length) throw new Error("в листе " + GSHEET_SHEET_NAME + " нет данных");
-    appData.All = tasks;
+    if (readGsQueue().length) await flushGsQueue();
+    var tables = await Promise.all([
+      fetchGSheetTable(id, "All", 30000),
+      fetchGSheetTable(id, "Notes", 20000),
+      fetchGSheetTable(id, "Vacations", 20000)
+    ]);
+    var all = mapGSheetAll(tables[0]);
+    var notes = mapGSheetNotes(tables[1]);
+    var vacs = mapGSheetVacations(tables[2]);
+    if (!all.length) throw new Error("в листе All нет данных");
+    appData.All = all;
+    appData.Notes = notes;
+    appData.Vacations = vacs;
     saveSt();
     var now = Date.now();
     localStorage.setItem("md_sheet_ts", String(now));
@@ -683,13 +926,16 @@ async function syncTasksFromSheet(manual) {
     lastStaleLockAt = 0;
     onlineMode = true;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-    if (currentTab === "All") renderCurrentTab();
-    if (manual) showToast("Дела обновлены из Google Таблицы: " + tasks.length + " [v " + APP_VER + "]");
+    if (currentTab === "All" || currentTab === "Notes" || currentTab === "Vacations") renderCurrentTab();
+    if (manual) showToast("Обновлено из Google Таблицы: дела " + all.length + ", блокнот " + notes.length + ", отпуска " + vacs.length + " [v " + APP_VER + "]");
     return true;
   } catch (e) {
     onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-    if (manual) showToast("Не удалось обновить дела [v " + APP_VER + "] — " + gsheetErrText(e));
+    if (manual) {
+      var extra = readGsQueue().length ? " (в очереди: " + readGsQueue().length + ")" : "";
+      showToast("Не удалось обновить [v " + APP_VER + "] — " + gsheetErrText(e) + extra);
+    }
     return false;
   } finally {
     syncBusy = false;
@@ -698,7 +944,7 @@ async function syncTasksFromSheet(manual) {
 }
 var syncTimer = null;
 function startSyncLoop() {
-  window.addEventListener("online", function() { syncTasksFromSheet(false); });
+  window.addEventListener("online", function() { syncSheetData(false); });
   window.addEventListener("offline", function() {
     onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
@@ -708,7 +954,7 @@ function startSyncLoop() {
     document.body.classList.toggle("app-hidden", !!document.hidden);
     if (!document.hidden) {
       enforceStaleLock();
-      if (navigator.onLine && !syncBusy && Date.now() - sheetLastTs() > GSHEET_STALE_MS) syncTasksFromSheet(false);
+      if (navigator.onLine && !syncBusy && Date.now() - sheetLastTs() > GSHEET_STALE_MS) syncSheetData(false);
     }
   });
   document.body.classList.toggle("app-hidden", !!document.hidden);
@@ -716,6 +962,6 @@ function startSyncLoop() {
   syncTimer = setInterval(function() {
     if (document.hidden) return;
     enforceStaleLock();
-    if (navigator.onLine && !syncBusy && Date.now() - sheetLastTs() > GSHEET_STALE_MS) syncTasksFromSheet(false);
+    if (navigator.onLine && !syncBusy && Date.now() - sheetLastTs() > GSHEET_STALE_MS) syncSheetData(false);
   }, 60000);
 }
