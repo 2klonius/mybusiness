@@ -599,8 +599,23 @@ function elErrText(e) {
     if (code === "404") return "адрес не найден (HTTP 404) — проверьте настройки подключения";
     return "ошибка сервера 1С:Элемент (HTTP " + code + ")";
   }
-  if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return "запрос заблокирован браузером (CORS) или нет сети — проверьте прокси-сервер";
+  if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return String(appSettings.proxyUrl || "").trim() ? "запрос не дошёл до прокси-сервера — проверьте его URL и доступность" : "запрос заблокирован браузером (CORS) — укажите прокси-сервер в настройках";
+  if (/^таймаут/.test(m) && !String(appSettings.proxyUrl || "").trim()) return m + " (прокси-сервер не указан)";
   return m || "нет связи";
+}
+async function testProxyConnection() {
+  var p = String(appSettings.proxyUrl || "").trim();
+  if (!p) { showToast("Сначала укажите URL прокси-сервера"); return; }
+  if (!/^https?:\/\//i.test(p)) p = "https://" + p;
+  var ctrl = new AbortController(), id = setTimeout(function() { ctrl.abort(); }, 10000);
+  try {
+    var r = await fetch(p, { method: "GET", cache: "no-store", signal: ctrl.signal });
+    var t = await r.text();
+    if (r.status === 400 && t.indexOf("Missing url") >= 0) showToast("Прокси доступен");
+    else showToast("Прокси ответил HTTP " + r.status + " — проверьте URL");
+  } catch (e) {
+    showToast("Прокси недоступен: " + ((e && e.name === "AbortError") ? "таймаут" : ((e && e.message) || "ошибка сети")));
+  } finally { clearTimeout(id); }
 }
 async function fetchWithTimeout(url, opts, ms) {
   ms = ms || 6000;

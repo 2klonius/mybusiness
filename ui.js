@@ -1979,7 +1979,8 @@ function renderSettings(area) {
     '<button type="button" class="btn btn-sec btn-sm" onclick="copyTaskElToExp()">Скопировать из настроек дел</button></div></details></div></div>' +
     '<div class="card settings-card"><h3>Прокси для 1С:Элемент</h3>' +
     '<p class="settings-note">1С:Элемент блокирует прямые запросы из браузера (CORS). Если при обновлении возникает «Нет связи», разверните прокси из файла cloudflare-worker.js и укажите его адрес.</p>' +
-    '<div class="fg"><label>URL прокси-сервера</label><input type="text" class="fc" placeholder="https://ваш-прокси.workers.dev" value="' + esc(appSettings.proxyUrl || "") + '" oninput="appSettings.proxyUrl=this.value.trim();saveCfg()" /></div></div>' +
+    '<div class="fg"><label>URL прокси-сервера</label><input type="text" class="fc" placeholder="https://ваш-прокси.workers.dev" value="' + esc(appSettings.proxyUrl || "") + '" oninput="appSettings.proxyUrl=this.value.trim();saveCfg()" /></div>' +
+    '<button type="button" class="btn btn-sec btn-sm" onclick="testProxyConnection()">Проверить прокси</button></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     faceBtn +
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
