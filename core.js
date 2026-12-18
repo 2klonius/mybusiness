@@ -587,6 +587,7 @@ function elCfgReady(kind) {
 function proxiedUrl(url) {
   var p = String(appSettings.proxyUrl || "").trim();
   if (!p) return url;
+  if (!/^https?:\/\//i.test(p)) p = "https://" + p;
   return p + (p.indexOf("?") >= 0 ? "&" : "?") + "url=" + encodeURIComponent(url);
 }
 function elErrText(e) {
@@ -598,15 +599,37 @@ function elErrText(e) {
     if (code === "404") return "адрес не найден (HTTP 404) — проверьте настройки подключения";
     return "ошибка сервера 1С:Элемент (HTTP " + code + ")";
   }
-  if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return "запрос заблокирован браузером (CORS) или нет сети — укажите прокси-сервер";
+  if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return "запрос заблокирован браузером (CORS) или нет сети — проверьте прокси-сервер";
   return m || "нет связи";
 }
 async function fetchWithTimeout(url, opts, ms) {
-  var ctrl = new AbortController(), id = setTimeout(function() { ctrl.abort(); }, ms || 6000);
+  ms = ms || 6000;
+  var ctrl = new AbortController(), timedOut = false, id = setTimeout(function() { timedOut = true; ctrl.abort(); }, ms);
   try { return await fetch(proxiedUrl(url), Object.assign({}, opts, { signal: ctrl.signal })); }
-  finally { clearTimeout(id); }
+  catch (e) {
+    if (timedOut || (e && (e.name === "AbortError" || /aborted/i.test(String(e.message || ""))))) {
+      throw new Error("таймаут " + Math.round(ms / 1000) + " с: " + url.replace(/^https?:\/\//i, ""));
+    }
+    throw e;
+  } finally { clearTimeout(id); }
+}
+var elTokenCache = { tasks: null, expenses: null }, elTokenPending = { tasks: null, expenses: null };
+function tokenExpiry(json) {
+  var now = Date.now(), exp = now + 10 * 60 * 1000;
+  if (json && json.expires_in) { var s = Number(json.expires_in); if (isFinite(s) && s > 0) exp = now + Math.max(10, s - 30) * 1000; }
+  var jwt = json && json.id_token;
+  if (jwt && String(jwt).split(".").length >= 2) {
+    try {
+      var b = String(jwt).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      while (b.length % 4) b += "=";
+      var p = JSON.parse(decodeURIComponent(escape(atob(b))));
+      if (p && p.exp) exp = Math.min(exp, Number(p.exp) * 1000 - 30000);
+    } catch (e) {}
+  }
+  return exp;
 }
 async function getElementToken(isExp) {
+  var dom = isExp ? "expenses" : "tasks";
   var cfg = isExp ? appSettings.exp : appSettings;
   if (!elCfgReady(isExp ? "Expenses" : "All")) return "";
   var host = isExp ? (cfg.host || cfg.elHost) : (cfg.elHost || cfg.host);
@@ -614,15 +637,26 @@ async function getElementToken(isExp) {
   var secret = isExp ? (cfg.clientSecret || cfg.elClientSecret || "") : (cfg.elClientSecret || cfg.clientSecret || "");
   var tokenPath = isExp ? (cfg.tokenPath || "/oauth2/token") : (cfg.elTokenPath || cfg.tokenPath || "/oauth2/token");
   var url = buildElUrl(tokenPath, cfg);
+  var cache = elTokenCache[dom];
+  if (cache && cache.url === url && cache.cid === cid && cache.secret === secret && cache.exp > Date.now() + 5000) return cache.tok;
+  var pend = elTokenPending[dom];
+  if (pend && pend.url === url && pend.cid === cid && pend.secret === secret) return pend.p;
   var auth = btoa(unescape(encodeURIComponent(cid + ":" + secret)));
-  var resp = await fetchWithTimeout(url, {
-    method: "POST",
-    headers: { "Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
-    body: "grant_type=client_credentials"
-  }, 6000);
-  if (!resp.ok) throw new Error("HTTP " + resp.status);
-  var json = await resp.json();
-  return json.id_token || json.access_token || "";
+  var p = (async function() {
+    var resp = await fetchWithTimeout(url, {
+      method: "POST",
+      headers: { "Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
+      body: "grant_type=client_credentials"
+    }, 15000);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    var json = await resp.json();
+    var tok = json.id_token || json.access_token || "";
+    if (!tok) throw new Error("1С:Элемент не вернул токен");
+    elTokenCache[dom] = { url: url, cid: cid, secret: secret, tok: tok, exp: tokenExpiry(json) };
+    return tok;
+  })();
+  elTokenPending[dom] = { url: url, cid: cid, secret: secret, p: p };
+  try { return await p; } finally { if (elTokenPending[dom] && elTokenPending[dom].p === p) elTokenPending[dom] = null; }
 }
 async function postElement(endpoint, payload, isSend, isExp) {
   var cfg = isExp ? appSettings.exp : appSettings;
@@ -632,7 +666,7 @@ async function postElement(endpoint, payload, isSend, isExp) {
   var url = buildElUrl(base.replace(/\/?$/, "/") + endpoint, cfg);
   var opts = { method: "POST", headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" } };
   if (payload !== undefined) opts.body = JSON.stringify(payload);
-  var resp = await fetchWithTimeout(url, opts, 8000);
+  var resp = await fetchWithTimeout(url, opts, 20000);
   if (!resp.ok) throw new Error("HTTP " + resp.status);
   return await resp.json();
 }
