@@ -32,7 +32,7 @@ var TASK_DEFAULT = {
   elRecvUrl: "applications/mybusiness/api/v1/get"
 };
 var EXP_DEFAULT = {
-  use: true, host: "lismakexpenses.1cmycloud.com", clientId: "", clientSecret: "",
+  use: true, todayOnly: false, host: "lismakexpenses.1cmycloud.com", clientId: "", clientSecret: "",
   tokenPath: "/applications/myexpenses/sys/token",
   sendUrl: "applications/myexpenses/api/v1/put",
   recvUrl: "applications/myexpenses/api/v1/get"
@@ -936,6 +936,18 @@ async function syncExpensesFromElement(manual) {
   expSyncBusy = true; expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote("Синхронизация…"); refreshConnBadge();
   try {
     await flushElementQueue("expenses");
+    if (cfg.todayOnly) {
+      var nowTz = getTZNow();
+      var dayStart = new Date(nowTz.getFullYear(), nowTz.getMonth(), nowTz.getDate(), 0, 0, 0, 0).getTime();
+      var dayEnd = dayStart + 86400000 - 1000;
+      if (typeof updateExpStatusNote === "function") updateExpStatusNote("Загрузка расходов за сегодня…");
+      await fetchExpensesRange(dayStart, dayEnd, false, 12000);
+      saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0;
+      expSyncBusy = false; expOnlineMode = true; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
+      if (currentTab === "Expenses") renderCurrentTab();
+      if (manual) showToast("Расходы за сегодня синхронизированы");
+      return true;
+    }
     var st = loadExpSyncState();
     if (st.v !== 2) st = {};
     if (!st.fullDone) {

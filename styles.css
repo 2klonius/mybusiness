@@ -147,7 +147,7 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
 .conn-btn.state-loading svg { animation: connSpin 0.8s linear infinite; }
 .conn-btn.state-ok { color: var(--ok) !important; background: rgba(48, 209, 88, 0.16); }
 .conn-btn.state-err { color: var(--err) !important; background: rgba(255, 69, 58, 0.16); }
-@keyframes connSpin { to { transform: rotate(360deg); } }
+@keyframes connSpin { to { transform: rotate(-360deg); } }
 .quick-bar { display: flex; align-items: center; gap: 6px; margin: 0; }
 .q-btn.overdue { color: var(--err); }
 .q-btn.overdue svg { width: 28px; height: 28px; }

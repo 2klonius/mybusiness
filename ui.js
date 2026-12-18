@@ -1936,6 +1936,10 @@ function setExpUse(on) {
   refreshConnBadge();
   if (on) syncExpensesFromElement(false);
 }
+function setExpTodayOnly(on) {
+  appSettings.exp.todayOnly = !!on; saveCfg();
+  showToast(on ? "Расходы: загрузка только за сегодня" : "Расходы: полная загрузка");
+}
 function copyTaskElToExp() {
   var e = appSettings.exp;
   e.host = appSettings.elHost; e.clientId = appSettings.elClientId; e.clientSecret = appSettings.elClientSecret;
@@ -1974,6 +1978,7 @@ function renderSettings(area) {
     '<p class="settings-note" id="expStatusNote"></p>' +
     '<label class="chk-row"><input type="checkbox" ' + (e.use ? "checked" : "") + ' onchange="setExpUse(this.checked)" /> Синхронизация расходов</label>' +
     '<div id="elExpSettings" class="sync-card-body" style="display:' + (e.use ? "" : "none") + '">' +
+    '<label class="chk-row"><input type="checkbox" ' + (e.todayOnly ? "checked" : "") + ' onchange="setExpTodayOnly(this.checked)" /> Тест: загружать только за сегодня</label>' +
     '<details class="set-acc"><summary>Подключение к 1С:Элемент — расходы</summary><div class="set-acc-body">' +
     elFields("appSettings.exp", e, false) +
     '<button type="button" class="btn btn-sec btn-sm" onclick="copyTaskElToExp()">Скопировать из настроек дел</button></div></details></div></div>' +
