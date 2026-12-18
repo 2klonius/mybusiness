@@ -1001,17 +1001,17 @@ function loadMobState(kind) {
   try { return JSON.parse(localStorage.getItem(MOB_SYNC[kind].stateKey) || "null") || {}; } catch (e) { return {}; }
 }
 function saveMobState(kind, st) {
-  st = st || {}; st.v = 3;
+  st = st || {}; st.v = 4;
   localStorage.setItem(MOB_SYNC[kind].stateKey, JSON.stringify(st));
 }
 async function syncMobKind(kind, progressFn) {
   var cfg = MOB_SYNC[kind];
   var startedIso = toIso1C(fmtRuDT(getTZNow()));
   var st = loadMobState(kind);
-  if (st.v !== 3) st = {};
+  if (st.v !== 4) st = {};
   if (!st.fullDone) {
     var fullThreshold = "2000-01-01T00:00:00";
-    if (!Array.isArray(st.days)) {
+    if (!Array.isArray(st.days) || !st.days.length) {
       var info = await fetchMobMeta(kind, fullThreshold, false, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 0);
       var total = Number(info && info.Количество) || 0;
       if (!total) {
