@@ -26,13 +26,13 @@ var appData = JSON.parse(localStorage.getItem("md_data") || "null") || JSON.pars
 
 var OLD_TOKEN_DEFAULT = "/oauth2/token", OLD_API_DEFAULT = "/hs/api/";
 var TASK_DEFAULT = {
-  elUse: true, elHost: "lismak.1cmycloud.com", elClientId: "AZkh65OJtOTcP1-lhG51EqDRKGd8mo8WeIwVvQkrmcQ=", elClientSecret: "",
+  elUse: true, elHost: "lismak.1cmycloud.com", elClientId: "AZkh65OJtOTcP1-lhG51EqDRKGd8mo8WeIwVvQkrmcQ=", elClientSecret: "0KsqKL4b83VcX-ic2NzhatWDr4cYrUKH8Y87H08olFE=",
   elTokenPath: "/applications/mybusiness/sys/token",
   elSendUrl: "applications/mybusiness/api/v1/put",
   elRecvUrl: "applications/mybusiness/api/v1/get"
 };
 var EXP_DEFAULT = {
-  use: true, host: "lismakexpenses.1cmycloud.com", clientId: "kCu2YQ2rz66uNw-V_XgMYkaH9m6hoBRDRDFTWMX91wQ=", clientSecret: "",
+  use: true, host: "lismakexpenses.1cmycloud.com", clientId: "kCu2YQ2rz66uNw-V_XgMYkaH9m6hoBRDRDFTWMX91wQ=", clientSecret: "Hs2be-TEAbqy-NOrH4oqnRd8I-eYmjg9Uh35S1wi2z0=",
   tokenPath: "/applications/myexpenses/sys/token",
   sendUrl: "applications/myexpenses/api/v1/put",
   recvUrl: "applications/myexpenses/api/v1/get"
@@ -54,6 +54,7 @@ try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } ca
   migrateAlias("elRecvUrl", "recvUrl");
   if (!String(storedCfg.elHost || "").trim()) storedCfg.elHost = TASK_DEFAULT.elHost;
   if (!String(storedCfg.elClientId || "").trim()) storedCfg.elClientId = TASK_DEFAULT.elClientId;
+  if (!String(storedCfg.elClientSecret || "").trim()) storedCfg.elClientSecret = TASK_DEFAULT.elClientSecret;
   if (!storedCfg.elTokenPath || storedCfg.elTokenPath === OLD_TOKEN_DEFAULT) storedCfg.elTokenPath = TASK_DEFAULT.elTokenPath;
   if (!storedCfg.elSendUrl || storedCfg.elSendUrl === OLD_API_DEFAULT) storedCfg.elSendUrl = TASK_DEFAULT.elSendUrl;
   if (!storedCfg.elRecvUrl || storedCfg.elRecvUrl === OLD_API_DEFAULT) storedCfg.elRecvUrl = TASK_DEFAULT.elRecvUrl;
@@ -63,6 +64,7 @@ try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } ca
   if (wasOldDefault && se.use === false) e.use = EXP_DEFAULT.use;
   if (!String(e.host || "").trim()) e.host = EXP_DEFAULT.host;
   if (!String(e.clientId || "").trim()) e.clientId = EXP_DEFAULT.clientId;
+  if (!String(e.clientSecret || "").trim()) e.clientSecret = EXP_DEFAULT.clientSecret;
   if (!e.tokenPath || e.tokenPath === OLD_TOKEN_DEFAULT) e.tokenPath = EXP_DEFAULT.tokenPath;
   if (!e.sendUrl || e.sendUrl === OLD_API_DEFAULT) e.sendUrl = EXP_DEFAULT.sendUrl;
   if (!e.recvUrl || e.recvUrl === OLD_API_DEFAULT) e.recvUrl = EXP_DEFAULT.recvUrl;
