@@ -947,25 +947,32 @@ function mergeMobItems(kind, rawArr) {
   rerenderForKind(kind);
 }
 async function fetchMobDay(kind, day, onlyChanged, thresholdIso) {
-  var cfg = MOB_SYNC[kind], lastErr = null;
-  for (var attempt = 0; attempt < 2; attempt++) {
-    try {
-      var res = await mobLimit(function() { return postElement(cfg.mob, {
-        ДатаС: day + "T00:00:00",
-        ДатаПо: day + "T23:59:59",
-        ТолькоИзмененные: !!onlyChanged,
-        СброситьОбновлен: true,
-        ДатаИзмененияС: thresholdIso || "2000-01-01T00:00:00"
-      }, false, cfg.isExp, 12000); });
-      mergeMobItems(kind, res);
-      return;
-    } catch (e) {
-      lastErr = e;
-      if (attempt === 0 && isRetryableNetErr(e)) { await sleep(500); continue; }
-      throw e;
+  var cfg = MOB_SYNC[kind], offset = 0, limit = 8;
+  while (offset < 5000) {
+    var res = null, lastErr = null;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        res = await mobLimit(function() { return postElement(cfg.mob, {
+          ДатаС: day + "T00:00:00",
+          ДатаПо: day + "T23:59:59",
+          ТолькоИзмененные: !!onlyChanged,
+          СброситьОбновлен: true,
+          ДатаИзмененияС: thresholdIso || "2000-01-01T00:00:00",
+          Смещение: offset,
+          Лимит: limit
+        }, false, cfg.isExp, 12000); });
+        break;
+      } catch (e) {
+        lastErr = e;
+        if (attempt === 0 && isRetryableNetErr(e)) { await sleep(500); continue; }
+        throw e;
+      }
     }
+    var arr = Array.isArray(res) ? res : [];
+    mergeMobItems(kind, arr);
+    if (arr.length < limit) break;
+    offset += limit;
   }
-  throw lastErr;
 }
 async function runMobPool(items, limit, worker) {
   var i = 0, errs = [];
