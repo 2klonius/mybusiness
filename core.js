@@ -684,7 +684,7 @@ async function getElementToken(isExp) {
       method: "POST",
       headers: { "Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
       body: "grant_type=client_credentials"
-    }, 15000);
+    }, 20000);
     if (!resp.ok) throw new Error("HTTP " + resp.status);
     var json = await resp.json();
     var tok = json.id_token || json.access_token || "";
@@ -703,7 +703,7 @@ async function postElement(endpoint, payload, isSend, isExp) {
   var url = buildElUrl(base.replace(/\/?$/, "/") + endpoint, cfg);
   var opts = { method: "POST", headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" } };
   if (payload !== undefined) opts.body = JSON.stringify(payload);
-  var resp = await fetchWithTimeout(url, opts, 20000);
+  var resp = await fetchWithTimeout(url, opts, 120000);
   if (!resp.ok) throw new Error("HTTP " + resp.status);
   return await resp.json();
 }
