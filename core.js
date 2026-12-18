@@ -80,6 +80,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
+var APP_VER = "20261218w";
 var onlineMode = false, syncBusy = false, expOnlineMode = false, expSyncBusy = false;
 
 var ENUMS = {
@@ -611,8 +612,8 @@ function proxyRequestArgs(url, opts) {
     body: (o.body !== undefined && o.body !== null) ? o.body : null
   };
   return {
-    url: proxiedUrl(url),
-    opts: { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(wrap) }
+    url: proxiedUrl(url) + "&_t=" + Date.now() + Math.floor(Math.random() * 1e6),
+    opts: { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(wrap), cache: "no-store" }
   };
 }
 function isRetryableNetErr(e) {
@@ -843,11 +844,11 @@ var MOB_SYNC = {
   Notes: { isExp: false, dom: "tasks", meta: "notesmeta", mob: "notesmob", dataKey: "Notes", map: function(r) { return mapNoteFrom1C(r); }, stateKey: "md_sync_state_Notes", lastKey: "md_sync_last_Notes", notesDelete: true, pageSize: 12, groupTarget: 10 },
   Vacations: { isExp: false, dom: "tasks", meta: "vacationmeta", mob: "vacationmob", dataKey: "Vacations", map: function(r) { return mapVacFrom1C(r); }, stateKey: "md_sync_state_Vacations", lastKey: "md_sync_last_Vacations", pageSize: 10, groupTarget: 8 }
 };
-var mobNetActive = 0, mobNetQueue = [];
+var mobNetActive = 0, mobNetQueue = [], MOB_CONCURRENCY = 1;
 function mobLimit(task) {
   return new Promise(function(resolve, reject) {
     function next() {
-      while (mobNetActive < 4 && mobNetQueue.length) {
+      while (mobNetActive < MOB_CONCURRENCY && mobNetQueue.length) {
         var job = mobNetQueue.shift();
         mobNetActive++;
         Promise.resolve().then(job.task).then(function(v) {
@@ -1052,14 +1053,14 @@ function loadMobState(kind) {
   try { return JSON.parse(localStorage.getItem(MOB_SYNC[kind].stateKey) || "null") || {}; } catch (e) { return {}; }
 }
 function saveMobState(kind, st) {
-  st = st || {}; st.v = 7;
+  st = st || {}; st.v = 8;
   localStorage.setItem(MOB_SYNC[kind].stateKey, JSON.stringify(st));
 }
 async function syncMobKind(kind, progressFn) {
   var cfg = MOB_SYNC[kind];
   var startedIso = toIso1C(fmtRuDT(getTZNow()));
   var st = loadMobState(kind);
-  if (st.v !== 7) st = {};
+  if (st.v !== 8) st = {};
   if (!st.fullDone) {
     var fullThreshold = "2000-01-01T00:00:00";
     if (!Array.isArray(st.batches) || !st.batches.length) {
@@ -1088,7 +1089,7 @@ async function syncMobKind(kind, progressFn) {
     }
     var batchTotal = st.batches.length, doneBatches = 0;
     var loadedBefore = (appData[cfg.dataKey] || []).length;
-    var errs = await runMobPool(st.batches.slice(), 4, async function(b) {
+    var errs = await runMobPool(st.batches.slice(), 1, async function(b) {
       await fetchMobDay(kind, b.s, b.e, false, fullThreshold);
       st.batches = st.batches.filter(function(x) { return !(x.s === b.s && x.e === b.e); });
       doneBatches++;
@@ -1122,7 +1123,7 @@ async function syncMobKind(kind, progressFn) {
     return { ok: true, empty: true };
   }
   var deltaTotal = batches2.length, deltaDone = 0;
-  var errs2 = await runMobPool(batches2, 4, async function(b) {
+  var errs2 = await runMobPool(batches2, 1, async function(b) {
     await fetchMobDay(kind, b.s, b.e, true, threshold);
     deltaDone++;
     if (progressFn) progressFn(deltaDone, deltaTotal, (appData[cfg.dataKey] || []).length);
@@ -1209,16 +1210,16 @@ async function syncExpensesFromElement(manual) {
     if (typeof updateExpStatusNote === "function") updateExpStatusNote();
     if (currentTab === "Expenses") renderCurrentTab();
     if (!res || !res.ok) {
-      if (manual) showToast("Расходы загружены частично — осталось порций: " + (res && res.left || 0) + (res && res.err ? " (" + elErrText(res.err) + ")" : ""));
+      if (manual) showToast("Расходы загружены частично — осталось порций: " + (res && res.left || 0) + (res && res.err ? " (" + elErrText(res.err) + ")" : "") + " [v " + APP_VER + "]");
       scheduleSyncRetry("expenses");
       return false;
     }
     clearSyncRetry("expenses"); syncRetryCounts.expenses = 0;
-    if (manual) showToast("Расходы синхронизированы с 1С:Элемент");
+    if (manual) showToast("Расходы синхронизированы с 1С:Элемент [v " + APP_VER + "]");
     return true;
   } catch (e) {
     expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
-    if (manual) showToast("Нет связи с 1С:Элемент (расходы) — " + elErrText(e) + ". Данные сохранены в кэше");
+    if (manual) showToast("Нет связи с 1С:Элемент (расходы) [v " + APP_VER + "] — " + elErrText(e) + ". Данные сохранены в кэше");
     scheduleSyncRetry("expenses");
     return false;
   } finally { expSyncBusy = false; refreshConnBadge(true); }
