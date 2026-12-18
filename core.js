@@ -611,14 +611,30 @@ function proxyRequestArgs(url, opts) {
     opts: { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(wrap) }
   };
 }
+async function httpError(resp, url) {
+  var body = "";
+  try { body = await resp.text(); } catch (e) {}
+  var detail = "";
+  try {
+    var j = JSON.parse(body);
+    if (j) {
+      if (j.error && typeof j.error === "object") detail = (j.error.message || j.error.status || "") + (j.error["error-id"] ? " [" + j.error["error-id"] + "]" : "");
+      else if (j.error_description) detail = j.error_description;
+      else if (j.error_code) detail = j.error_code + (j.error_description ? ": " + j.error_description : "");
+      else if (j.message) detail = String(j.message);
+    }
+  } catch (e) { detail = String(body || "").replace(/\s+/g, " ").trim().slice(0, 120); }
+  if (detail.length > 140) detail = detail.slice(0, 140) + "…";
+  var path = String(url || "").replace(/^https?:\/\/[^/]+/i, "");
+  return new Error("HTTP " + resp.status + (detail ? " (" + detail + ")" : "") + (path ? " @ " + path : ""));
+}
 function elErrText(e) {
   var m = String((e && e.message) || e || "");
-  var hm = /^HTTP (\d+)/.exec(m);
+  var hm = /^HTTP (\d+)(?:\s*\(([\s\S]*?)\))?(?:\s*@\s*(.*))?$/.exec(m);
   if (hm) {
-    var code = hm[1];
-    if (code === "401" || code === "403") return "ошибка доступа (HTTP " + code + ") — проверьте Client-Id и Secret";
-    if (code === "404") return "адрес не найден (HTTP 404) — проверьте настройки подключения";
-    return "ошибка сервера 1С:Элемент (HTTP " + code + ")";
+    var code = hm[1], detail = hm[2] || "", path = hm[3] || "";
+    if (code === "401" || code === "403") return "ошибка доступа (HTTP " + code + ") — проверьте Client-Id и Secret" + (path ? " (" + path + ")" : "");
+    return "ошибка сервера 1С:Элемент (HTTP " + code + ")" + (path ? " " + path : "") + (detail ? " — " + detail : "");
   }
   if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return String(appSettings.proxyUrl || "").trim() ? "запрос не дошёл до прокси-сервера — проверьте его URL и доступность" : "запрос заблокирован браузером (CORS) — укажите прокси-сервер в настройках";
   if (/^таймаут/.test(m) && !String(appSettings.proxyUrl || "").trim()) return m + " (прокси-сервер не указан)";
@@ -685,7 +701,7 @@ async function getElementToken(isExp) {
       headers: { "Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
       body: "grant_type=client_credentials"
     }, 20000);
-    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    if (!resp.ok) throw await httpError(resp, url);
     var json = await resp.json();
     var tok = json.id_token || json.access_token || "";
     if (!tok) throw new Error("1С:Элемент не вернул токен");
@@ -704,7 +720,7 @@ async function postElement(endpoint, payload, isSend, isExp) {
   var opts = { method: "POST", headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" } };
   if (payload !== undefined) opts.body = JSON.stringify(payload);
   var resp = await fetchWithTimeout(url, opts, 120000);
-  if (!resp.ok) throw new Error("HTTP " + resp.status);
+  if (!resp.ok) throw await httpError(resp, url);
   return await resp.json();
 }
 function mapTaskFrom1C(r) {
@@ -810,7 +826,7 @@ async function syncAllFromElement(manual) {
   syncBusy = true; updateConnBadge(false, "Синхронизация…");
   try {
     await flushElementQueue("tasks");
-    var res = await Promise.all([postElement("business"), postElement("notes"), postElement("vacation")]);
+    var res = [await postElement("business"), await postElement("notes"), await postElement("vacation")];
     if (Array.isArray(res[0])) appData.All = res[0].map(mapTaskFrom1C);
     if (Array.isArray(res[1])) appData.Notes = res[1].filter(function(x) { return !x.Удален; }).map(mapNoteFrom1C);
     if (Array.isArray(res[2])) appData.Vacations = res[2].map(mapVacFrom1C);

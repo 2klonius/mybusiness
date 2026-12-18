@@ -55,7 +55,16 @@ export default {
     const init = { method: method, headers: headers, redirect: "follow" };
     if (bodyText !== null && method !== "GET" && method !== "HEAD") init.body = bodyText;
 
-    const resp = await fetch(t.toString(), init);
+    let resp;
+    try {
+      resp = await fetch(t.toString(), init);
+    } catch (e) {
+      const errHeaders = new Headers();
+      for (const k in CORS) errHeaders.set(k, CORS[k]);
+      errHeaders.set("Content-Type", "application/json");
+      errHeaders.set("Cache-Control", "no-store");
+      return new Response(JSON.stringify({ error: "upstream", message: String((e && e.message) || e || "fetch failed") }), { status: 502, headers: errHeaders });
+    }
     const out = new Headers();
     const rct = resp.headers.get("Content-Type");
     if (rct) out.set("Content-Type", rct);
