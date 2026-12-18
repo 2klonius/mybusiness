@@ -895,7 +895,7 @@ function metaDays(meta) {
   return out;
 }
 async function collectMobDays(kind, startMs, endMs, thresholdIso, onlyChanged, setObj) {
-  var meta = await fetchMobMeta(kind, thresholdIso, onlyChanged, toIso1C(fmtRuDT(new Date(startMs))), toIso1C(fmtRuDT(new Date(endMs))), 250);
+  var meta = await fetchMobMeta(kind, thresholdIso, onlyChanged, toIso1C(fmtRuDT(new Date(startMs))), toIso1C(fmtRuDT(new Date(endMs))), 10);
   var cnt = Number(meta && meta.Количество) || 0;
   if (!cnt) return;
   var a = new Date(startMs), b = new Date(endMs);
@@ -903,8 +903,10 @@ async function collectMobDays(kind, startMs, endMs, thresholdIso, onlyChanged, s
   if (meta.Обрезано && !sameDay) {
     var mid = startMs + Math.floor((endMs - startMs) / 2000) * 1000;
     if (mid >= startMs && mid < endMs) {
-      await collectMobDays(kind, startMs, mid, thresholdIso, onlyChanged, setObj);
-      await collectMobDays(kind, mid + 1000, endMs, thresholdIso, onlyChanged, setObj);
+      await Promise.all([
+        collectMobDays(kind, startMs, mid, thresholdIso, onlyChanged, setObj),
+        collectMobDays(kind, mid + 1000, endMs, thresholdIso, onlyChanged, setObj)
+      ]);
       return;
     }
   }
