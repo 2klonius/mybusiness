@@ -895,7 +895,7 @@ function metaDays(meta) {
   return out;
 }
 async function collectMobDays(kind, startMs, endMs, thresholdIso, onlyChanged, setObj) {
-  var meta = await fetchMobMeta(kind, thresholdIso, onlyChanged, toIso1C(fmtRuDT(new Date(startMs))), toIso1C(fmtRuDT(new Date(endMs))), 10);
+  var meta = await fetchMobMeta(kind, thresholdIso, onlyChanged, toIso1C(fmtRuDT(new Date(startMs))), toIso1C(fmtRuDT(new Date(endMs))), 150);
   var cnt = Number(meta && meta.Количество) || 0;
   if (!cnt) return;
   var a = new Date(startMs), b = new Date(endMs);
