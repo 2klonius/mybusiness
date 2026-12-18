@@ -871,13 +871,13 @@ function mobMetaBody(thresholdIso, onlyChanged, startIso, endIso, maxDates) {
   };
 }
 async function fetchMobMeta(kind, thresholdIso, onlyChanged, startIso, endIso, maxDates) {
-  var cfg = MOB_SYNC[kind], lastErr = null;
-  for (var attempt = 0; attempt < 3; attempt++) {
+  var cfg = MOB_SYNC[kind], lastErr = null, delays = [700, 1500, 3000];
+  for (var attempt = 0; attempt < 4; attempt++) {
     try { return await mobLimit(function() { return postElement(cfg.meta, mobMetaBody(thresholdIso, onlyChanged, startIso, endIso, maxDates), false, cfg.isExp, 12000); }); }
     catch (e) {
       lastErr = e;
-      if (attempt === 2 || !isRetryableNetErr(e)) throw e;
-      await sleep(600);
+      if (attempt === 3 || !isRetryableNetErr(e)) throw e;
+      await sleep(delays[attempt] || 3000);
     }
   }
   throw lastErr;
@@ -929,6 +929,30 @@ async function collectMobDays(kind, startMs, endMs, thresholdIso, onlyChanged, d
     if (k) dayCounts[k] = (dayCounts[k] || 0) + 1;
   });
 }
+function countsFromMetaDates(meta) {
+  var counts = {}, arr = Array.isArray(meta && meta.Даты) ? meta.Даты : [];
+  arr.forEach(function(v) {
+    var k = dayKeyOf(v);
+    if (k) counts[k] = (counts[k] || 0) + 1;
+  });
+  return counts;
+}
+async function discoverMobDays(kind, thresholdIso, onlyChanged) {
+  var wide = await fetchMobMeta(kind, thresholdIso, onlyChanged, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 200);
+  var total = Number(wide && wide.Количество) || 0;
+  if (!total) return { total: 0, counts: {} };
+  var counts = countsFromMetaDates(wide);
+  if (!wide.Обрезано && Object.keys(counts).length) return { total: total, counts: counts };
+  var minMs = parseMetaDateMs(wide && wide.ДатаМин), maxMs = parseMetaDateMs(wide && wide.ДатаМакс), all = {};
+  if (minMs && maxMs && maxMs >= minMs) await collectMobDays(kind, minMs, maxMs, thresholdIso, onlyChanged, all);
+  if (!Object.keys(all).length) {
+    var info = await fetchMobMeta(kind, thresholdIso, onlyChanged, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 0);
+    total = Number(info && info.Количество) || total;
+    var mn = parseMetaDateMs(info && info.ДатаМин), mx = parseMetaDateMs(info && info.ДатаМакс);
+    if (mn && mx && mx >= mn) await collectMobDays(kind, mn, mx, thresholdIso, onlyChanged, all);
+  }
+  return { total: total, counts: all };
+}
 function buildMobBatches(dayCounts, targetDocs) {
   var days = Object.keys(dayCounts).sort();
   var batches = [], cur = null;
@@ -976,8 +1000,8 @@ async function fetchMobDay(kind, startDay, endDay, onlyChanged, thresholdIso) {
   var cfg = MOB_SYNC[kind], offset = 0, limit = cfg.pageSize || 8;
   if (!endDay) endDay = startDay;
   while (offset < 5000) {
-    var res = null, lastErr = null;
-    for (var attempt = 0; attempt < 2; attempt++) {
+    var res = null, lastErr = null, dayDelays = [700, 1500];
+    for (var attempt = 0; attempt < 3; attempt++) {
       try {
         res = await mobLimit(function() { return postElement(cfg.mob, {
           ДатаС: startDay + "T00:00:00",
@@ -991,8 +1015,8 @@ async function fetchMobDay(kind, startDay, endDay, onlyChanged, thresholdIso) {
         break;
       } catch (e) {
         lastErr = e;
-        if (attempt === 0 && isRetryableNetErr(e)) { await sleep(500); continue; }
-        throw e;
+        if (attempt === 2 || !isRetryableNetErr(e)) throw e;
+        await sleep(dayDelays[attempt] || 1500);
       }
     }
     var arr = Array.isArray(res) ? res : [];
@@ -1039,16 +1063,14 @@ async function syncMobKind(kind, progressFn) {
   if (!st.fullDone) {
     var fullThreshold = "2000-01-01T00:00:00";
     if (!Array.isArray(st.batches) || !st.batches.length) {
-      var info = await fetchMobMeta(kind, fullThreshold, false, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 0);
-      var total = Number(info && info.Количество) || 0;
+      var disc = await discoverMobDays(kind, fullThreshold, false);
+      var total = disc.total;
       if (!total) {
         saveMobState(kind, { fullDone: true });
         setLastSyncIso(kind, startedIso);
         return { ok: true, empty: true };
       }
-      var minMs = parseMetaDateMs(info.ДатаМин), maxMs = parseMetaDateMs(info.ДатаМакс), countsFull = {};
-      if (minMs && maxMs && maxMs >= minMs) await collectMobDays(kind, minMs, maxMs, fullThreshold, false, countsFull);
-      var batches = buildMobBatches(countsFull, cfg.groupTarget || 6);
+      var batches = buildMobBatches(disc.counts, cfg.groupTarget || 6);
       if (!batches.length) {
         saveMobState(kind, { fullDone: true });
         setLastSyncIso(kind, startedIso);
@@ -1075,15 +1097,12 @@ async function syncMobKind(kind, progressFn) {
     return { ok: true };
   }
   var threshold = deltaThresholdIso(kind);
-  var info2 = await fetchMobMeta(kind, threshold, true, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 0);
-  var totalChanged = Number(info2 && info2.Количество) || 0;
-  if (!totalChanged) {
+  var dd = await discoverMobDays(kind, threshold, true);
+  if (!dd.total) {
     setLastSyncIso(kind, startedIso);
     return { ok: true, empty: true };
   }
-  var dmin = parseMetaDateMs(info2.ДатаМин), dmax = parseMetaDateMs(info2.ДатаМакс), countsDelta = {};
-  if (dmin && dmax && dmax >= dmin) await collectMobDays(kind, dmin, dmax, threshold, true, countsDelta);
-  var batches2 = buildMobBatches(countsDelta, cfg.groupTarget || 6);
+  var batches2 = buildMobBatches(dd.counts, cfg.groupTarget || 6);
   if (!batches2.length) {
     setLastSyncIso(kind, startedIso);
     return { ok: true, empty: true };
@@ -1098,6 +1117,28 @@ async function syncMobKind(kind, progressFn) {
   setLastSyncIso(kind, startedIso);
   return { ok: true };
 }
+var syncRetryTimers = { expenses: null, tasks: null }, syncRetryCounts = { expenses: 0, tasks: 0 };
+function clearSyncRetry(kind) {
+  if (syncRetryTimers[kind]) { clearTimeout(syncRetryTimers[kind]); syncRetryTimers[kind] = null; }
+}
+function scheduleSyncRetry(kind) {
+  if (syncRetryTimers[kind]) return;
+  var n = syncRetryCounts[kind] || 0;
+  var delay = Math.min(30000, 2500 * Math.pow(2, n));
+  syncRetryCounts[kind] = Math.min(5, n + 1);
+  syncRetryTimers[kind] = setTimeout(function() {
+    syncRetryTimers[kind] = null;
+    if (document.hidden || !navigator.onLine) { scheduleSyncRetry(kind); return; }
+    if (kind === "expenses") {
+      var c = appSettings.exp;
+      if (!c.use || !c.host || !c.clientId || expSyncBusy) { scheduleSyncRetry(kind); return; }
+      syncExpensesFromElement(false);
+    } else {
+      if (!appSettings.elUse || !appSettings.elHost || !appSettings.elClientId || syncBusy) { scheduleSyncRetry(kind); return; }
+      syncAllFromElement(false);
+    }
+  }, delay);
+}
 async function syncAllFromElement(manual) {
   if (typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
   if (syncBusy) return false;
@@ -1106,6 +1147,7 @@ async function syncAllFromElement(manual) {
     if (manual) showToast(!appSettings.elUse || !appSettings.elHost ? "Настройте обмен с 1С:Элемент" : "Нет сети — работаем с кэшем");
     return false;
   }
+  if (manual) { clearSyncRetry("tasks"); syncRetryCounts.tasks = 0; }
   syncBusy = true; onlineMode = false; refreshConnBadge();
   try {
     await flushElementQueue("tasks");
@@ -1118,14 +1160,17 @@ async function syncAllFromElement(manual) {
     if (failed.length) {
       var fe = failed[0];
       if (manual) showToast("Синхронизировано частично" + (fe.partial ? " — осталось дней: " + fe.left : "") + (fe.err ? " (" + elErrText(fe.err) + ")" : ""));
+      scheduleSyncRetry("tasks");
       return false;
     }
+    clearSyncRetry("tasks"); syncRetryCounts.tasks = 0;
     if (manual) showToast("Синхронизировано с 1С:Элемент");
     return true;
   } catch (e) {
     onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (manual) showToast("Нет связи с 1С:Элемент — " + elErrText(e) + ". Данные сохранены в кэше");
+    scheduleSyncRetry("tasks");
     return false;
   } finally { syncBusy = false; refreshConnBadge(true); }
 }
@@ -1138,6 +1183,7 @@ async function syncExpensesFromElement(manual) {
     if (manual) showToast(!cfg.use || !cfg.host ? "Настройте обмен расходами с 1С:Элемент" : "Нет сети — работаем с кэшем");
     return false;
   }
+  if (manual) { clearSyncRetry("expenses"); syncRetryCounts.expenses = 0; }
   expSyncBusy = true; expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote("Синхронизация…"); refreshConnBadge();
   try {
     await flushElementQueue("expenses");
@@ -1149,14 +1195,17 @@ async function syncExpensesFromElement(manual) {
     if (typeof updateExpStatusNote === "function") updateExpStatusNote();
     if (currentTab === "Expenses") renderCurrentTab();
     if (!res || !res.ok) {
-      if (manual) showToast("Расходы загружены частично — осталось дней: " + (res && res.left || 0) + (res && res.err ? " (" + elErrText(res.err) + ")" : ""));
+      if (manual) showToast("Расходы загружены частично — осталось порций: " + (res && res.left || 0) + (res && res.err ? " (" + elErrText(res.err) + ")" : ""));
+      scheduleSyncRetry("expenses");
       return false;
     }
+    clearSyncRetry("expenses"); syncRetryCounts.expenses = 0;
     if (manual) showToast("Расходы синхронизированы с 1С:Элемент");
     return true;
   } catch (e) {
     expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
     if (manual) showToast("Нет связи с 1С:Элемент (расходы) — " + elErrText(e) + ". Данные сохранены в кэше");
+    scheduleSyncRetry("expenses");
     return false;
   } finally { expSyncBusy = false; refreshConnBadge(true); }
 }

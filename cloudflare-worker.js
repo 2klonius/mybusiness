@@ -64,17 +64,22 @@ export default {
       const init = { method: method, headers: headers, redirect: "follow" };
       if (bodyText !== null && method !== "GET" && method !== "HEAD") init.body = bodyText;
 
-      const ctrl = new AbortController();
-      const timer = setTimeout(function() { ctrl.abort(); }, 10000);
-      let resp, buf;
-      try {
-        resp = await fetch(t.toString(), Object.assign({}, init, { signal: ctrl.signal }));
-        buf = await resp.arrayBuffer();
-      } catch (e) {
-        return fail(504, (e && e.message) || e || "upstream error");
-      } finally {
-        clearTimeout(timer);
+      let resp, buf, lastErr = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(function() { ctrl.abort(); }, 5000);
+        try {
+          resp = await fetch(t.toString(), Object.assign({}, init, { signal: ctrl.signal }));
+          buf = await resp.arrayBuffer();
+          lastErr = null;
+          break;
+        } catch (e) {
+          lastErr = e;
+        } finally {
+          clearTimeout(timer);
+        }
       }
+      if (lastErr) return fail(504, (lastErr && lastErr.message) || lastErr || "upstream error");
 
       const out = new Headers();
       const rct = resp.headers.get("Content-Type");
