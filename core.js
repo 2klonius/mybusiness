@@ -721,7 +721,9 @@ async function postElement(endpoint, payload, isSend, isExp) {
   if (payload !== undefined) opts.body = JSON.stringify(payload);
   var resp = await fetchWithTimeout(url, opts, 120000);
   if (!resp.ok) throw await httpError(resp, url);
-  return await resp.json();
+  var txt = await resp.text();
+  if (!txt) return null;
+  try { return JSON.parse(txt); } catch (e) { return { text: txt }; }
 }
 function mapTaskFrom1C(r) {
   return { Идентификатор: r.Ид || genUUID(), Дата: fmtRuDT(parseRuDate(r.Дата)), Номер: r.Номер || "", Категория: r.КатегорияНаименование || "Общее", КатегорияИд: r.Категория || "", Исполнитель: r.ИсполнительНаименование || "", ИсполнительИд: r.Исполнитель || "", ТекстДела: r.ТекстДела || "", ДатаВыполнения: fmtRuDT(parseRuDate(r.ДатаВыполнения)), Приоритет: r.Приоритет || "Средний", СтатусДела: STAT_1C_TO_RU[r.СтатусДела] || r.СтатусДела || "Не начато", ДляВсех: !!r.ДляВсех, Выполнено: !!r.Выполнено };
@@ -840,6 +842,30 @@ async function syncAllFromElement(manual) {
     return false;
   } finally { syncBusy = false; }
 }
+function mergeExpensesFrom1C(arr) {
+  if (!Array.isArray(arr)) return;
+  if (!Array.isArray(appData.Expenses)) appData.Expenses = [];
+  var idx = {};
+  for (var i = 0; i < appData.Expenses.length; i++) {
+    var id = appData.Expenses[i] && appData.Expenses[i].Идентификатор;
+    if (id) idx[id] = i;
+  }
+  arr.forEach(function(raw) {
+    var item = mapExpenseFrom1C(raw);
+    if (idx[item.Идентификатор] !== undefined) appData.Expenses[idx[item.Идентификатор]] = item;
+    else { idx[item.Идентификатор] = appData.Expenses.length; appData.Expenses.push(item); }
+  });
+}
+function loadExpSyncState() {
+  try { return JSON.parse(localStorage.getItem("md_exp_sync") || "null") || {}; } catch (e) { return {}; }
+}
+function saveExpSyncState(st) { localStorage.setItem("md_exp_sync", JSON.stringify(st || {})); }
+function parseMetaDateMs(v) {
+  if (!v) return 0;
+  var d = parseRuDate(v);
+  return d ? d.getTime() : 0;
+}
+var EXP_SYNC_DELTA_FROM = "2000-01-01T00:00:00", EXP_SYNC_DELTA_TO = "2100-12-31T23:59:59";
 async function syncExpensesFromElement(manual) {
   if (typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
   if (expSyncBusy) return false;
@@ -852,9 +878,50 @@ async function syncExpensesFromElement(manual) {
   expSyncBusy = true; expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote("Синхронизация…"); refreshConnBadge();
   try {
     await flushElementQueue("expenses");
-    var res = await postElement("expenses", undefined, false, true);
-    var arr = Array.isArray(res) ? res : (res && Array.isArray(res.value) ? res.value : (res && Array.isArray(res.Расходы) ? [res] : null));
-    if (arr) appData.Expenses = arr.map(mapExpenseFrom1C);
+    var st = loadExpSyncState();
+    if (!st.fullDone) {
+      if (!st.meta || !st.meta.maxMs) {
+        var meta = await postElement("expensesmeta", undefined, false, true);
+        var minMs = parseMetaDateMs(meta && meta.ДатаМин), maxMs = parseMetaDateMs(meta && meta.ДатаМакс);
+        var total = Number(meta && meta.Количество) || 0;
+        if (!total || !minMs || !maxMs || maxMs < minMs) {
+          st = { fullDone: true };
+          saveExpSyncState(st);
+        } else {
+          var spanDays = Math.max(1, Math.ceil((maxMs - minMs) / 86400000) + 1);
+          var nChunks = Math.max(1, Math.ceil(total / 100));
+          if (nChunks > 120) nChunks = 120;
+          st = { fullDone: false, meta: { minMs: minMs, maxMs: maxMs, total: total }, chunkDays: Math.max(1, Math.ceil(spanDays / nChunks)), cursorMs: minMs };
+          saveExpSyncState(st);
+        }
+      }
+      if (!st.fullDone) {
+        while (st.cursorMs <= st.meta.maxMs) {
+          var endMs = Math.min(st.meta.maxMs, st.cursorMs + st.chunkDays * 86400000 - 1000);
+          if (typeof updateExpStatusNote === "function") updateExpStatusNote("Загрузка расходов… " + appData.Expenses.length + " из ~" + st.meta.total);
+          var chunk = await postElement("expensesmob", {
+            ДатаС: toIso1C(fmtRuDT(new Date(st.cursorMs))),
+            ДатаПо: toIso1C(fmtRuDT(new Date(endMs))),
+            ТолькоИзмененные: false,
+            СброситьОбновлен: true
+          }, false, true);
+          if (Array.isArray(chunk)) mergeExpensesFrom1C(chunk);
+          st.cursorMs = endMs + 1000;
+          saveExpSyncState(st);
+          saveSt();
+          if (currentTab === "Expenses") renderCurrentTab();
+        }
+        saveExpSyncState({ fullDone: true });
+      }
+    } else {
+      var delta = await postElement("expensesmob", {
+        ДатаС: EXP_SYNC_DELTA_FROM,
+        ДатаПо: EXP_SYNC_DELTA_TO,
+        ТолькоИзмененные: true,
+        СброситьОбновлен: true
+      }, false, true);
+      if (Array.isArray(delta)) mergeExpensesFrom1C(delta);
+    }
     saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0;
     expSyncBusy = false; expOnlineMode = true; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
     if (currentTab === "Expenses") renderCurrentTab();
