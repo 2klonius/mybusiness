@@ -838,10 +838,10 @@ function pushItemToElement(kind, item, isDelete) {
     });
 }
 var MOB_SYNC = {
-  Expenses: { isExp: true, dom: "expenses", meta: "expensesmeta", mob: "expensesmob", dataKey: "Expenses", map: function(r) { return mapExpenseFrom1C(r); }, stateKey: "md_sync_state_Expenses", lastKey: "md_sync_last_Expenses" },
-  All: { isExp: false, dom: "tasks", meta: "businessmeta", mob: "businessmob", dataKey: "All", map: function(r) { return mapTaskFrom1C(r); }, stateKey: "md_sync_state_All", lastKey: "md_sync_last_All" },
-  Notes: { isExp: false, dom: "tasks", meta: "notesmeta", mob: "notesmob", dataKey: "Notes", map: function(r) { return mapNoteFrom1C(r); }, stateKey: "md_sync_state_Notes", lastKey: "md_sync_last_Notes", notesDelete: true },
-  Vacations: { isExp: false, dom: "tasks", meta: "vacationmeta", mob: "vacationmob", dataKey: "Vacations", map: function(r) { return mapVacFrom1C(r); }, stateKey: "md_sync_state_Vacations", lastKey: "md_sync_last_Vacations" }
+  Expenses: { isExp: true, dom: "expenses", meta: "expensesmeta", mob: "expensesmob", dataKey: "Expenses", map: function(r) { return mapExpenseFrom1C(r); }, stateKey: "md_sync_state_Expenses", lastKey: "md_sync_last_Expenses", pageSize: 8, groupTarget: 6 },
+  All: { isExp: false, dom: "tasks", meta: "businessmeta", mob: "businessmob", dataKey: "All", map: function(r) { return mapTaskFrom1C(r); }, stateKey: "md_sync_state_All", lastKey: "md_sync_last_All", pageSize: 10, groupTarget: 8 },
+  Notes: { isExp: false, dom: "tasks", meta: "notesmeta", mob: "notesmob", dataKey: "Notes", map: function(r) { return mapNoteFrom1C(r); }, stateKey: "md_sync_state_Notes", lastKey: "md_sync_last_Notes", notesDelete: true, pageSize: 20, groupTarget: 16 },
+  Vacations: { isExp: false, dom: "tasks", meta: "vacationmeta", mob: "vacationmob", dataKey: "Vacations", map: function(r) { return mapVacFrom1C(r); }, stateKey: "md_sync_state_Vacations", lastKey: "md_sync_last_Vacations", pageSize: 12, groupTarget: 10 }
 };
 var mobNetActive = 0, mobNetQueue = [];
 function mobLimit(task) {
@@ -898,8 +898,12 @@ function metaDays(meta) {
   out.reverse();
   return out;
 }
-async function collectMobDays(kind, startMs, endMs, thresholdIso, onlyChanged, setObj) {
-  var meta = await fetchMobMeta(kind, thresholdIso, onlyChanged, toIso1C(fmtRuDT(new Date(startMs))), toIso1C(fmtRuDT(new Date(endMs))), 150);
+function dayKeyOf(v) {
+  var d = parseRuDate(v); if (!d) return "";
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+}
+async function collectMobDays(kind, startMs, endMs, thresholdIso, onlyChanged, dayCounts) {
+  var meta = await fetchMobMeta(kind, thresholdIso, onlyChanged, toIso1C(fmtRuDT(new Date(startMs))), toIso1C(fmtRuDT(new Date(endMs))), 200);
   var cnt = Number(meta && meta.Количество) || 0;
   if (!cnt) return;
   var a = new Date(startMs), b = new Date(endMs);
@@ -908,13 +912,35 @@ async function collectMobDays(kind, startMs, endMs, thresholdIso, onlyChanged, s
     var mid = startMs + Math.floor((endMs - startMs) / 2000) * 1000;
     if (mid >= startMs && mid < endMs) {
       await Promise.all([
-        collectMobDays(kind, startMs, mid, thresholdIso, onlyChanged, setObj),
-        collectMobDays(kind, mid + 1000, endMs, thresholdIso, onlyChanged, setObj)
+        collectMobDays(kind, startMs, mid, thresholdIso, onlyChanged, dayCounts),
+        collectMobDays(kind, mid + 1000, endMs, thresholdIso, onlyChanged, dayCounts)
       ]);
       return;
     }
   }
-  metaDays(meta).forEach(function(day) { setObj[day] = 1; });
+  var arr = Array.isArray(meta && meta.Даты) ? meta.Даты : [];
+  if (meta.Обрезано && sameDay) {
+    var dk = dayKeyOf(startMs);
+    if (dk) dayCounts[dk] = (dayCounts[dk] || 0) + cnt;
+    return;
+  }
+  arr.forEach(function(v) {
+    var k = dayKeyOf(v);
+    if (k) dayCounts[k] = (dayCounts[k] || 0) + 1;
+  });
+}
+function buildMobBatches(dayCounts, targetDocs) {
+  var days = Object.keys(dayCounts).sort();
+  var batches = [], cur = null;
+  days.forEach(function(day) {
+    var c = Math.max(1, Number(dayCounts[day]) || 1);
+    if (!cur) { cur = { s: day, e: day, c: c }; return; }
+    if (cur.c + c <= targetDocs) { cur.e = day; cur.c += c; }
+    else { batches.push({ s: cur.s, e: cur.e }); cur = { s: day, e: day, c: c }; }
+  });
+  if (cur) batches.push({ s: cur.s, e: cur.e });
+  batches.reverse();
+  return batches;
 }
 function rerenderForKind(kind) {
   if (kind === "Expenses" && currentTab === "Expenses") renderCurrentTab();
@@ -946,15 +972,16 @@ function mergeMobItems(kind, rawArr) {
   saveSt();
   rerenderForKind(kind);
 }
-async function fetchMobDay(kind, day, onlyChanged, thresholdIso) {
-  var cfg = MOB_SYNC[kind], offset = 0, limit = 8;
+async function fetchMobDay(kind, startDay, endDay, onlyChanged, thresholdIso) {
+  var cfg = MOB_SYNC[kind], offset = 0, limit = cfg.pageSize || 8;
+  if (!endDay) endDay = startDay;
   while (offset < 5000) {
     var res = null, lastErr = null;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         res = await mobLimit(function() { return postElement(cfg.mob, {
-          ДатаС: day + "T00:00:00",
-          ДатаПо: day + "T23:59:59",
+          ДатаС: startDay + "T00:00:00",
+          ДатаПо: endDay + "T23:59:59",
           ТолькоИзмененные: !!onlyChanged,
           СброситьОбновлен: true,
           ДатаИзмененияС: thresholdIso || "2000-01-01T00:00:00",
@@ -1001,17 +1028,17 @@ function loadMobState(kind) {
   try { return JSON.parse(localStorage.getItem(MOB_SYNC[kind].stateKey) || "null") || {}; } catch (e) { return {}; }
 }
 function saveMobState(kind, st) {
-  st = st || {}; st.v = 4;
+  st = st || {}; st.v = 5;
   localStorage.setItem(MOB_SYNC[kind].stateKey, JSON.stringify(st));
 }
 async function syncMobKind(kind, progressFn) {
   var cfg = MOB_SYNC[kind];
   var startedIso = toIso1C(fmtRuDT(getTZNow()));
   var st = loadMobState(kind);
-  if (st.v !== 4) st = {};
+  if (st.v !== 5) st = {};
   if (!st.fullDone) {
     var fullThreshold = "2000-01-01T00:00:00";
-    if (!Array.isArray(st.days) || !st.days.length) {
+    if (!Array.isArray(st.batches) || !st.batches.length) {
       var info = await fetchMobMeta(kind, fullThreshold, false, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 0);
       var total = Number(info && info.Количество) || 0;
       if (!total) {
@@ -1019,29 +1046,29 @@ async function syncMobKind(kind, progressFn) {
         setLastSyncIso(kind, startedIso);
         return { ok: true, empty: true };
       }
-      var minMs = parseMetaDateMs(info.ДатаМин), maxMs = parseMetaDateMs(info.ДатаМакс), setFull = {};
-      if (minMs && maxMs && maxMs >= minMs) await collectMobDays(kind, minMs, maxMs, fullThreshold, false, setFull);
-      var days = Object.keys(setFull).sort().reverse();
-      if (!days.length) {
+      var minMs = parseMetaDateMs(info.ДатаМин), maxMs = parseMetaDateMs(info.ДатаМакс), countsFull = {};
+      if (minMs && maxMs && maxMs >= minMs) await collectMobDays(kind, minMs, maxMs, fullThreshold, false, countsFull);
+      var batches = buildMobBatches(countsFull, cfg.groupTarget || 6);
+      if (!batches.length) {
         saveMobState(kind, { fullDone: true });
         setLastSyncIso(kind, startedIso);
         return { ok: true, empty: true };
       }
-      st = { fullDone: false, days: days, total: total };
+      st = { fullDone: false, batches: batches, total: total };
       saveMobState(kind, st);
     }
-    var batchTotal = st.days.length, doneDays = 0;
+    var batchTotal = st.batches.length, doneBatches = 0;
     var loadedBefore = (appData[cfg.dataKey] || []).length;
-    var errs = await runMobPool(st.days.slice(), 4, async function(day) {
-      await fetchMobDay(kind, day, false, fullThreshold);
-      st.days = st.days.filter(function(x) { return x !== day; });
-      doneDays++;
+    var errs = await runMobPool(st.batches.slice(), 4, async function(b) {
+      await fetchMobDay(kind, b.s, b.e, false, fullThreshold);
+      st.batches = st.batches.filter(function(x) { return !(x.s === b.s && x.e === b.e); });
+      doneBatches++;
       saveMobState(kind, st);
-      if (progressFn) progressFn(doneDays, batchTotal, loadedBefore);
+      if (progressFn) progressFn(doneBatches, batchTotal, loadedBefore);
     });
-    if (errs.length || st.days.length) {
+    if (errs.length || st.batches.length) {
       saveMobState(kind, st);
-      return { ok: false, partial: true, left: st.days.length, err: errs[0] };
+      return { ok: false, partial: true, left: st.batches.length, err: errs[0] };
     }
     saveMobState(kind, { fullDone: true });
     setLastSyncIso(kind, startedIso);
@@ -1054,16 +1081,16 @@ async function syncMobKind(kind, progressFn) {
     setLastSyncIso(kind, startedIso);
     return { ok: true, empty: true };
   }
-  var dmin = parseMetaDateMs(info2.ДатаМин), dmax = parseMetaDateMs(info2.ДатаМакс), setDelta = {};
-  if (dmin && dmax && dmax >= dmin) await collectMobDays(kind, dmin, dmax, threshold, true, setDelta);
-  var days2 = Object.keys(setDelta).sort().reverse();
-  if (!days2.length) {
+  var dmin = parseMetaDateMs(info2.ДатаМин), dmax = parseMetaDateMs(info2.ДатаМакс), countsDelta = {};
+  if (dmin && dmax && dmax >= dmin) await collectMobDays(kind, dmin, dmax, threshold, true, countsDelta);
+  var batches2 = buildMobBatches(countsDelta, cfg.groupTarget || 6);
+  if (!batches2.length) {
     setLastSyncIso(kind, startedIso);
     return { ok: true, empty: true };
   }
-  var deltaTotal = days2.length, deltaDone = 0;
-  var errs2 = await runMobPool(days2.slice(), 4, async function(day) {
-    await fetchMobDay(kind, day, true, threshold);
+  var deltaTotal = batches2.length, deltaDone = 0;
+  var errs2 = await runMobPool(batches2, 4, async function(b) {
+    await fetchMobDay(kind, b.s, b.e, true, threshold);
     deltaDone++;
     if (progressFn) progressFn(deltaDone, deltaTotal, (appData[cfg.dataKey] || []).length);
   });
@@ -1115,7 +1142,7 @@ async function syncExpensesFromElement(manual) {
   try {
     await flushElementQueue("expenses");
     var res = await syncMobKind("Expenses", function(done, total) {
-      if (typeof updateExpStatusNote === "function") updateExpStatusNote("Загрузка расходов… " + done + " / " + total + " дн.");
+      if (typeof updateExpStatusNote === "function") updateExpStatusNote("Загрузка расходов… " + done + " / " + total + " порций");
     });
     saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0;
     expOnlineMode = !!(res && res.ok);
