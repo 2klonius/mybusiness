@@ -25,12 +25,13 @@ var appData = JSON.parse(localStorage.getItem("md_data") || "null") || JSON.pars
 ["All", "Notes", "Vacations", "Expenses"].forEach(function(k) { if (!Array.isArray(appData[k])) appData[k] = []; });
 
 var GSHEET_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1hXRZGjlVuXNvJiGWJBRxPyXjoZX4fsCU/edit?rtpof=true";
+var GSHEET_WRITE_URL = "https://script.google.com/macros/s/AKfycbyaumV9UK9tX33qLwVunD-2lL97TP426OoRVCj31CMgzshhrmxGCsOut8dDlsxxAjtrxw/exec";
 var GSHEET_SHEET_NAME = "All";
 var storedCfg = {};
 try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } catch (e) { storedCfg = {}; }
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
-  pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: ""
+  pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL
 }, storedCfg);
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 (function cleanupOldCfg() {
@@ -39,6 +40,9 @@ if (appSettings.dataMode) { delete appSettings.dataMode; }
     if (k in appSettings) { delete appSettings[k]; dirty = true; }
   });
   if (!String(appSettings.gsheetUrl || "").trim()) { appSettings.gsheetUrl = GSHEET_DEFAULT_URL; dirty = true; }
+  if (!String(appSettings.gsheetWriteUrl || "").trim() || !/^https:\/\/script\.google\.com\//i.test(String(appSettings.gsheetWriteUrl || "").trim())) {
+    appSettings.gsheetWriteUrl = GSHEET_WRITE_URL; dirty = true;
+  }
   ["md_queue", "md_sync_state_Expenses", "md_sync_state_All", "md_sync_state_Notes", "md_sync_state_Vacations", "md_sync_last_Expenses", "md_sync_last_All", "md_sync_last_Notes", "md_sync_last_Vacations"].forEach(function(k) {
     try { localStorage.removeItem(k); } catch (e) {}
   });
@@ -49,7 +53,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261219c";
+var APP_VER = "20261219d";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -487,10 +491,10 @@ function getDicts() {
   return { categories: Array.from(cats), employees: Array.from(emps) };
 }
 function isFileMode() { return false; }
-var CONN_ICO_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="3" y1="3" x2="21" y2="21"/></svg>';
+var CONN_ICO_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="9" y1="10" x2="16" y2="17"/><line x1="16" y1="10" x2="9" y2="17"/></svg>';
 var CONN_ICO_REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><polyline points="4 3 4 8 9 8"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><polyline points="20 21 20 16 15 16"/></svg>';
-var CONN_ICO_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
-var CONN_ICO_ERR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+var CONN_ICO_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><polyline points="8.5 13.5 10.8 15.8 15.2 11.4" stroke-width="2.6"/></svg>';
+var CONN_ICO_ERR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="9" y1="11" x2="15" y2="17" stroke-width="2.6"/><line x1="15" y1="11" x2="9" y2="17" stroke-width="2.6"/></svg>';
 var connState = { hold: false, holdTimer: null, mode: "" };
 function connBadgeSet(mode, p) {
   connState.mode = mode;
@@ -520,8 +524,8 @@ function connBadgeSet(mode, p) {
     b.classList.add("state-err"); b.innerHTML = CONN_ICO_ERR;
     b.title = "Не удалось обновить"; b.setAttribute("aria-label", "Не удалось обновить");
   } else {
-    b.classList.add("state-offline", "offline"); b.innerHTML = CONN_ICO_OFF;
-    var tt = (typeof navigator !== "undefined" && !navigator.onLine) ? "Нет сети" : "Офлайн-режим";
+    b.classList.add("state-err"); b.innerHTML = CONN_ICO_ERR;
+    var tt = (typeof navigator !== "undefined" && !navigator.onLine) ? "Нет сети" : "Нет связи с Google Таблицей";
     b.title = tt; b.setAttribute("aria-label", tt);
   }
 }
@@ -529,7 +533,7 @@ function refreshConnBadge(force) {
   if (connState.hold && !force) return;
   if (currentTab === "Expenses" || currentTab === "Settings") { connBadgeSet("hidden"); return; }
   if (syncBusy) { connBadgeSet("loading"); return; }
-  if (onlineMode) connBadgeSet("hidden"); else connBadgeSet("offline");
+  if (onlineMode) connBadgeSet("ok"); else connBadgeSet("err");
 }
 function expNum(v) { if (typeof v === "number") return isFinite(v) ? v : 0; var s = String(v == null ? "" : v).replace(/[\s\u00a0]/g, "").replace(",", "."); var n = parseFloat(s); return isFinite(n) ? n : 0; }
 function round2(n) { n = Number(n) || 0; return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -683,31 +687,31 @@ function flushGsQueue() {
 }
 async function pushPendingToSheetManual() {
   if (!readGsQueue().length) {
-    showToast("Нет изменений для отправки [v " + APP_VER + "]");
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     return true;
   }
-  if (!navigator.onLine) { showToast("Нет сети — изменения отправятся позже [v " + APP_VER + "]"); return false; }
+  if (!navigator.onLine) return false;
   try {
     await flushGsQueue();
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-    showToast("Изменения отправлены в Google Таблицу [v " + APP_VER + "]");
+    showToast("Отправлено");
     return true;
   } catch (e) {
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-    showToast("Не удалось записать в таблицу [v " + APP_VER + "] — " + gsheetErrText(e));
+    showToast("Не удалось записать: " + gsheetErrText(e));
     return false;
   }
 }
 async function testSheetWriteUrl() {
   var url = String(appSettings.gsheetWriteUrl || "").trim();
-  if (!url) { showToast("Сначала укажите URL для записи (Apps Script)"); return; }
+  if (!url) { showToast("URL записи не указан"); return; }
   try {
     var r = await fetchSimple(url + (url.indexOf("?") >= 0 ? "&" : "?") + "ping=1&_=" + Date.now(), { method: "GET" }, 20000);
     var t = await r.text();
+    if (r.status === 403) { showToast("Доступ закрыт (403) — в развёртывании укажите Доступ: Все"); return; }
     var j = null; try { j = JSON.parse(t); } catch (e) {}
-    if (j && j.ok) showToast("Запись в таблицу настроена: строка " + j.rows + " [" + APP_VER + "]");
-    else showToast("Apps Script ответил неверно — проверьте URL и доступ «Все»");
+    if (r.ok && j && j.ok) showToast("Запись настроена");
+    else showToast("Apps Script ответил неверно (HTTP " + r.status + ")");
   } catch (e) {
     showToast("Сервер записи недоступен: " + gsheetErrText(e));
   }
@@ -884,24 +888,17 @@ function mapGSheetVacations(table) {
   return out;
 }
 async function syncSheetData(manual) {
-  if (syncBusy) {
-    if (manual) showToast("Обновление уже идёт…");
-    return false;
-  }
+  if (syncBusy) return false;
   if (!manual && document.body.classList.contains("modal-open")) return false;
   if (!manual && typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
   if (!navigator.onLine) {
     onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     refreshConnBadge(true);
-    if (manual) showToast("Нет сети — показаны сохранённые данные [v " + APP_VER + "]");
     return false;
   }
   var id = parseGSheetId(appSettings.gsheetUrl || GSHEET_DEFAULT_URL);
-  if (!id) {
-    if (manual) showToast("Укажите ссылку на Google Таблицу в настройках");
-    return false;
-  }
+  if (!id) return false;
   syncBusy = true; onlineMode = false;
   if (typeof updateTaskStatusNote === "function") updateTaskStatusNote(readGsQueue().length ? "Отправка изменений в Google Таблицу…" : "Загрузка из Google Таблицы…");
   refreshConnBadge(true);
@@ -927,15 +924,10 @@ async function syncSheetData(manual) {
     onlineMode = true;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (currentTab === "All" || currentTab === "Notes" || currentTab === "Vacations") renderCurrentTab();
-    if (manual) showToast("Обновлено из Google Таблицы: дела " + all.length + ", блокнот " + notes.length + ", отпуска " + vacs.length + " [v " + APP_VER + "]");
     return true;
   } catch (e) {
     onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-    if (manual) {
-      var extra = readGsQueue().length ? " (в очереди: " + readGsQueue().length + ")" : "";
-      showToast("Не удалось обновить [v " + APP_VER + "] — " + gsheetErrText(e) + extra);
-    }
     return false;
   } finally {
     syncBusy = false;

@@ -1924,18 +1924,16 @@ function openSortModal() {
 }
 function updateTaskStatusNote(forceText) {
   var el = document.getElementById("elStatusNote"); if (!el) return;
+  var text = forceText || (syncBusy ? "Синхронизация…" : (onlineMode
+    ? "Онлайн — данные из Google Таблицы."
+    : (navigator.onLine ? "Данные из кэша." : "Нет сети — данные из кэша.")));
   var last = sheetLastTs();
-  var lastTxt = "";
   if (last) {
     var ld = new Date(last);
-    lastTxt = " Последнее обновление: " + pad2(ld.getDate()) + "." + pad2(ld.getMonth() + 1) + "." + ld.getFullYear() + " " + pad2(ld.getHours()) + ":" + pad2(ld.getMinutes()) + ".";
+    text += " Обновлено " + pad2(ld.getDate()) + "." + pad2(ld.getMonth() + 1) + " " + pad2(ld.getHours()) + ":" + pad2(ld.getMinutes()) + ".";
   }
-  var text = forceText || (syncBusy ? "Синхронизация с Google Таблицей…" : (onlineMode
-    ? "Онлайн — дела, блокнот и отпуска обновляются из Google Таблицы." + lastTxt
-    : (navigator.onLine ? "Данные из кэша. Потяните список вниз или нажмите «Обновить», чтобы загрузить из Google Таблицы." + lastTxt : "Нет сети — показаны сохранённые данные." + lastTxt)));
   var q = readGsQueue().length;
-  if (q) text += " В очереди на запись: " + q + ".";
-  if (!String(appSettings.gsheetWriteUrl || "").trim()) text += " Для записи изменений обратно в таблицу укажите URL Apps Script ниже.";
+  if (q) text += " В очереди: " + q + ".";
   el.textContent = text;
 }
 function renderSettings(area) {
@@ -1946,14 +1944,11 @@ function renderSettings(area) {
     ? '<button type="button" class="btn btn-del" onclick="disableFaceID()">Отключить Face ID</button>'
     : '<button type="button" class="btn btn-pri" onclick="setupFaceID()">Включить Face ID на iPhone</button>';
   area.innerHTML = '<div class="grid">' +
-    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Обновление из Google Таблицы</h3><span class="sync-tag task">Дела</span></div>' +
+    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3><span class="sync-tag task">Дела · Блокнот · Отпуска</span></div>' +
     '<p class="settings-note" id="elStatusNote"></p>' +
-    '<div class="fg"><label>Ссылка на Google Таблицу (лист All)</label><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
-    '<div class="fg"><label>URL для записи (Apps Script, /exec)</label><input type="text" class="fc" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(appSettings.gsheetWriteUrl || "") + '" oninput="appSettings.gsheetWriteUrl=this.value.trim();saveCfg()" /></div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-sec btn-sm" onclick="syncSheetData(true)">Обновить из таблицы</button><button type="button" class="btn btn-sec btn-sm" onclick="pushPendingToSheetManual()">Отправить изменения</button><button type="button" class="btn btn-sec btn-sm" onclick="testSheetWriteUrl()">Проверить запись</button></div>' +
-    '<p class="settings-note">Чтение идёт напрямую с листов <b>All</b>, <b>Notes</b> и <b>Vacations</b> (доступ по ссылке). Для записи изменений обратно в таблицу разверните скрипт <b>google-sheet-writer.gs</b>: script.google.com → Новый проект → вставить код → Развернуть → Веб-приложение (Запуск: Я, Доступ: Все) → скопировать URL /exec сюда. Изменения обновляются в строке с тем же Идентификатором, новые записи добавляются в конец; удалённые заметки удаляются из листа Notes.</p></div>' +
-    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Расходы</h3><span class="sync-tag exp">Локально</span></div>' +
-    '<p class="settings-note">Расходы пока не обновляются из таблицы и хранятся только в кэше устройства.</p></div>' +
+    '<div class="fg"><label>Ссылка на таблицу</label><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-sec btn-sm" onclick="syncSheetData(true)">Обновить</button><button type="button" class="btn btn-sec btn-sm" onclick="testSheetWriteUrl()">Проверить запись</button></div></div>' +
+    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Расходы</h3><span class="sync-tag exp">Локально</span></div></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     faceBtn +
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
