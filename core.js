@@ -711,7 +711,7 @@ async function getElementToken(isExp) {
   elTokenPending[dom] = { url: url, cid: cid, secret: secret, p: p };
   try { return await p; } finally { if (elTokenPending[dom] && elTokenPending[dom].p === p) elTokenPending[dom] = null; }
 }
-async function postElement(endpoint, payload, isSend, isExp) {
+async function postElement(endpoint, payload, isSend, isExp, timeoutMs) {
   var cfg = isExp ? appSettings.exp : appSettings;
   var tok = await getElementToken(!!isExp);
   if (!tok) throw new Error("Нет токена");
@@ -719,7 +719,7 @@ async function postElement(endpoint, payload, isSend, isExp) {
   var url = buildElUrl(String(base || "").replace(/\/+$/, "") + endpoint, cfg);
   var opts = { method: "POST", headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" } };
   if (payload !== undefined) opts.body = JSON.stringify(payload);
-  var resp = await fetchWithTimeout(url, opts, 120000);
+  var resp = await fetchWithTimeout(url, opts, timeoutMs || 120000);
   if (!resp.ok) throw await httpError(resp, url);
   var txt = await resp.text();
   if (!txt) return null;
@@ -859,13 +859,46 @@ function mergeExpensesFrom1C(arr) {
 function loadExpSyncState() {
   try { return JSON.parse(localStorage.getItem("md_exp_sync") || "null") || {}; } catch (e) { return {}; }
 }
-function saveExpSyncState(st) { localStorage.setItem("md_exp_sync", JSON.stringify(st || {})); }
+function saveExpSyncState(st) { st = st || {}; st.v = 2; localStorage.setItem("md_exp_sync", JSON.stringify(st)); }
 function parseMetaDateMs(v) {
   if (!v) return 0;
   var d = parseRuDate(v);
   return d ? d.getTime() : 0;
 }
-var EXP_SYNC_DELTA_FROM = "2000-01-01T00:00:00", EXP_SYNC_DELTA_TO = "2100-12-31T23:59:59";
+function expChunkDays(minMs, maxMs, total) {
+  var spanDays = Math.max(1, Math.ceil((maxMs - minMs) / 86400000) + 1);
+  if (total <= 6) return spanDays;
+  var d = Math.floor(4 * spanDays / Math.max(total, 1));
+  if (d < 1) d = 1;
+  if (d > spanDays) d = spanDays;
+  return d;
+}
+async function fetchExpensesRange(startMs, endMs, onlyChanged, timeoutMs) {
+  try {
+    var res = await postElement("expensesmob", {
+      ДатаС: toIso1C(fmtRuDT(new Date(startMs))),
+      ДатаПо: toIso1C(fmtRuDT(new Date(endMs))),
+      ТолькоИзмененные: !!onlyChanged,
+      СброситьОбновлен: true
+    }, false, true, timeoutMs || 25000);
+    if (Array.isArray(res)) mergeExpensesFrom1C(res);
+    saveSt();
+    if (currentTab === "Expenses") renderCurrentTab();
+  } catch (e) {
+    var msg = String((e && e.message) || e || "");
+    var retryable = /^таймаут/.test(msg) || /Failed to fetch|NetworkError|Load failed|fetch failed/i.test(msg) || /^HTTP 50[234]/.test(msg);
+    if (retryable && endMs - startMs >= 1000) {
+      var mid = startMs + Math.floor((endMs - startMs) / 2000) * 1000;
+      if (mid >= startMs && mid < endMs) {
+        if (typeof updateExpStatusNote === "function") updateExpStatusNote("Загрузка расходов… (уменьшаем порцию)");
+        await fetchExpensesRange(startMs, mid, onlyChanged, timeoutMs);
+        await fetchExpensesRange(mid + 1000, endMs, onlyChanged, timeoutMs);
+        return;
+      }
+    }
+    throw e;
+  }
+}
 async function syncExpensesFromElement(manual) {
   if (typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
   if (expSyncBusy) return false;
@@ -879,19 +912,17 @@ async function syncExpensesFromElement(manual) {
   try {
     await flushElementQueue("expenses");
     var st = loadExpSyncState();
+    if (st.v !== 2) st = {};
     if (!st.fullDone) {
       if (!st.meta || !st.meta.maxMs) {
-        var meta = await postElement("expensesmeta", undefined, false, true);
+        var meta = await postElement("expensesmeta", undefined, false, true, 30000);
         var minMs = parseMetaDateMs(meta && meta.ДатаМин), maxMs = parseMetaDateMs(meta && meta.ДатаМакс);
         var total = Number(meta && meta.Количество) || 0;
         if (!total || !minMs || !maxMs || maxMs < minMs) {
           st = { fullDone: true };
           saveExpSyncState(st);
         } else {
-          var spanDays = Math.max(1, Math.ceil((maxMs - minMs) / 86400000) + 1);
-          var nChunks = Math.max(1, Math.ceil(total / 100));
-          if (nChunks > 120) nChunks = 120;
-          st = { fullDone: false, meta: { minMs: minMs, maxMs: maxMs, total: total }, chunkDays: Math.max(1, Math.ceil(spanDays / nChunks)), cursorMs: minMs };
+          st = { fullDone: false, meta: { minMs: minMs, maxMs: maxMs, total: total }, chunkDays: expChunkDays(minMs, maxMs, total), cursorMs: minMs };
           saveExpSyncState(st);
         }
       }
@@ -899,28 +930,27 @@ async function syncExpensesFromElement(manual) {
         while (st.cursorMs <= st.meta.maxMs) {
           var endMs = Math.min(st.meta.maxMs, st.cursorMs + st.chunkDays * 86400000 - 1000);
           if (typeof updateExpStatusNote === "function") updateExpStatusNote("Загрузка расходов… " + appData.Expenses.length + " из ~" + st.meta.total);
-          var chunk = await postElement("expensesmob", {
-            ДатаС: toIso1C(fmtRuDT(new Date(st.cursorMs))),
-            ДатаПо: toIso1C(fmtRuDT(new Date(endMs))),
-            ТолькоИзмененные: false,
-            СброситьОбновлен: true
-          }, false, true);
-          if (Array.isArray(chunk)) mergeExpensesFrom1C(chunk);
+          await fetchExpensesRange(st.cursorMs, endMs, false, 25000);
           st.cursorMs = endMs + 1000;
           saveExpSyncState(st);
-          saveSt();
-          if (currentTab === "Expenses") renderCurrentTab();
         }
-        saveExpSyncState({ fullDone: true });
+        st = { fullDone: true };
+        saveExpSyncState(st);
       }
     } else {
-      var delta = await postElement("expensesmob", {
-        ДатаС: EXP_SYNC_DELTA_FROM,
-        ДатаПо: EXP_SYNC_DELTA_TO,
-        ТолькоИзмененные: true,
-        СброситьОбновлен: true
-      }, false, true);
-      if (Array.isArray(delta)) mergeExpensesFrom1C(delta);
+      var meta2 = await postElement("expensesmeta", undefined, false, true, 30000);
+      var dmin = parseMetaDateMs(meta2 && meta2.ДатаМин), dmax = parseMetaDateMs(meta2 && meta2.ДатаМакс);
+      var dtot = Number(meta2 && meta2.Количество) || 0;
+      var changed = (meta2 && meta2.Измененные !== undefined) ? (Number(meta2.Измененные) || 0) : dtot;
+      if (dtot && changed && dmin && dmax && dmax >= dmin) {
+        var deltaChunkDays = expChunkDays(dmin, dmax, changed);
+        var cur = dmin;
+        while (cur <= dmax) {
+          var eEnd = Math.min(dmax, cur + deltaChunkDays * 86400000 - 1000);
+          await fetchExpensesRange(cur, eEnd, true, 25000);
+          cur = eEnd + 1000;
+        }
+      }
     }
     saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0;
     expSyncBusy = false; expOnlineMode = true; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
