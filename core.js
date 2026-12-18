@@ -80,7 +80,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261218x";
+var APP_VER = "20261218y";
 var onlineMode = false, syncBusy = false, expOnlineMode = false, expSyncBusy = false;
 
 var ENUMS = {
@@ -658,7 +658,7 @@ async function testProxyConnection() {
   try {
     var r = await fetch(p, { method: "GET", cache: "no-store", signal: ctrl.signal });
     var t = await r.text();
-    if (r.status === 400 && t.indexOf("Missing url") >= 0) showToast("Прокси доступен");
+    if (t.indexOf("Missing url") >= 0) showToast("Прокси доступен");
     else showToast("Прокси ответил HTTP " + r.status + " — проверьте URL");
   } catch (e) {
     showToast("Прокси недоступен: " + ((e && e.name === "AbortError") ? "таймаут" : ((e && e.message) || "ошибка сети")));
@@ -668,7 +668,17 @@ async function fetchWithTimeout(url, opts, ms) {
   ms = ms || 6000;
   var ctrl = new AbortController(), timedOut = false, id = setTimeout(function() { timedOut = true; ctrl.abort(); }, ms);
   var pa = proxyRequestArgs(url, opts);
-  try { return await fetch(pa.url, Object.assign({}, pa.opts, { signal: ctrl.signal })); }
+  try {
+    var resp = await fetch(pa.url, Object.assign({}, pa.opts, { signal: ctrl.signal }));
+    var txt = await resp.text();
+    if (/^\s*\{\s*"__gp"\s*:\s*1/.test(txt)) {
+      var wj = JSON.parse(txt);
+      var st = Number(wj.status) || 200;
+      if (st === 204) return new Response(null, { status: 200, headers: { "Content-Type": "application/json" } });
+      return new Response(wj.text == null ? "" : String(wj.text), { status: st, headers: { "Content-Type": wj.ct || "application/json" } });
+    }
+    return new Response(txt, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+  }
   catch (e) {
     if (timedOut || (e && (e.name === "AbortError" || /aborted/i.test(String(e.message || ""))))) {
       throw new Error("таймаут " + Math.round(ms / 1000) + " с: " + url.replace(/^https?:\/\//i, ""));
