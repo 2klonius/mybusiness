@@ -10,7 +10,8 @@ function getTaskDayState(it) {
   if (d0 === t0) return "today";
   return "future";
 }
-var suppressClickUntil = 0;
+var suppressClickUntil = 0, lastListScrollTs = 0;
+document.addEventListener("scroll", function() { lastListScrollTs = Date.now(); }, true);
 var FLAME_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.4c.9 3.5-1.7 5.4-2.9 7.4-1.3 2.2-.9 4.8.9 6.4 1.8 1.6 4.5 1.6 6.2-.1 1.9-1.8 2-4.7.4-6.9-.6.8-1.3 1.2-2 1.4.5-3.1-.4-6-2.6-8.2Z"/></svg>';
 var CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>';
 var X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
@@ -534,10 +535,9 @@ function cardExp(it, dailyTotals, hideTodayWord) {
   var dayTotal = dailyTotals && dailyTotals[dk] !== undefined ? dailyTotals[dk] : total;
   var lvl = dayTotal <= 5000 ? "exp-lvl-green" : dayTotal <= 10000 ? "exp-lvl-yellow" : "exp-lvl-red";
   if (dayTotal > 20000) lvl += " exp-lvl-over";
-  var rowsCnt = rows.length ? '<span class="exp-card-rows-cnt" title="Строк: ' + rows.length + '" aria-label="Строк: ' + rows.length + '">' + rows.length + '</span>' : '';
   var dateTxt = fmtDateWithWeekday(it.Дата);
   if (hideTodayWord) dateTxt = dateTxt.replace(/^Сегодня,\s*/i, "");
-  var html = '<div class="exp-card-main"><div class="exp-card-info"><div class="exp-card-title">' + esc(content) + '</div><div class="exp-card-meta"><span class="exp-date-pill">' + CAL_SVG + '<span>' + esc(dateTxt) + '</span></span>' + (it.Номер ? '<span class="pill c-gry">№ ' + esc(it.Номер) + '</span>' : '') + '</div></div><div class="exp-card-right"><div class="exp-card-amount">' + esc(fmtMoney(total)) + '</div>' + rowsCnt + '</div></div>';
+  var html = '<div class="exp-card-main"><div class="exp-card-info"><div class="exp-card-title">' + esc(content) + '</div><div class="exp-card-meta"><span class="exp-date-pill">' + CAL_SVG + '<span>' + esc(dateTxt) + '</span></span></div></div><div class="exp-card-right"><div class="exp-card-amount">' + esc(fmtMoney(total)) + '</div></div></div>';
   return wrapSwipe(html, "Expenses", it._i, false, selectedSet.has(it._i), "exp-item " + lvl);
 }
 var MONTHS_NOM_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
@@ -724,7 +724,7 @@ function renderExpenseDocModal() {
   var title = expDraftIsNew ? (expCtx.isCopy ? "Копия расхода" : "Новый расход") : "Расход";
   var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
   var advBtn = '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button>';
-  var summary = '<div class="adv-bar" onclick="toggleAdvPanel()" title="Дополнительно"><div class="form-summary" id="formSummary"></div></div>';
+  var summary = '';
   m.innerHTML = '<div class="m-head"><h2>' + title + '</h2><div class="m-head-acts">' + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card exp-doc-card">' + summary +
       '<div class="exp-doc-fixed">' +
@@ -747,9 +747,14 @@ function renderExpenseDocModal() {
       '</div>' +
     '</div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseDoc()">Сохранить</button></div>';
-  updateExpRowSelBar(); bindExpRows(); refreshFormSummary();
+  updateExpRowSelBar(); bindExpRows(); refreshFormSummary(); resizeExpDocContent();
   bindExpRowsScroll();
   if (document.getElementById("advPanel") && document.getElementById("advPanel").classList.contains("open")) positionAdvPanel();
+}
+function resizeExpDocContent() {
+  var c = document.getElementById("e_content"); if (!c) return;
+  c.style.height = "auto";
+  c.style.height = Math.max(66, c.scrollHeight + 2) + "px";
 }
 function updateExpRowsFades() {
   var sc = document.getElementById("expRowsScroll"), wrap = document.getElementById("expDocScrollWrap");
@@ -848,7 +853,7 @@ function bindExpRows() {
     var row = wrap.querySelector(".exp-row"), idx = Number(wrap.dataset.erow);
     if (!row) return;
     var copyBtn = wrap.querySelector(".exp-row-btn.copy"), delBtn = wrap.querySelector(".exp-row-btn.del");
-    var base = 0, sx = 0, sy = 0, dragging = false, lpTimer = null, pressTimer = null, lpFired = false, dx = 0, side = 0, hotSide = 0;
+    var base = 0, sx = 0, sy = 0, dragging = false, moved = false, lpTimer = null, pressTimer = null, lpFired = false, dx = 0, side = 0, hotSide = 0;
     function clearHot() {
       hotSide = 0;
       [copyBtn, delBtn].forEach(function(b) { if (b) { b.classList.remove("hot"); b.style.removeProperty("--hot-w"); } });
@@ -892,6 +897,7 @@ function bindExpRows() {
       }
       sx = 0; sy = 0;
       if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); return; }
+      if (moved || Date.now() - lastListScrollTs < 350) { moved = false; return; }
       if (expRowSel.size > 0) { if (expRowSel.has(idx)) expRowSel.delete(idx); else expRowSel.add(idx); refreshExpRowSelectionUI(); }
       else openExpenseRowModal(idx, false);
     }
@@ -900,7 +906,7 @@ function bindExpRows() {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       closeAllExpRowSwipes(wrap);
       clearHot();
-      sx = e.clientX; sy = e.clientY; dx = base; dragging = false; lpFired = false;
+      sx = e.clientX; sy = e.clientY; dx = base; dragging = false; moved = false; lpFired = false;
       side = base > 0 ? 1 : (base < 0 ? -1 : 0);
       clearTimeout(lpTimer); clearTimeout(pressTimer);
       if (base === 0 && expRowSel.size === 0) {
@@ -921,7 +927,7 @@ function bindExpRows() {
       if (sx === 0 && sy === 0) return;
       if (lpFired) return;
       var mx = e.clientX - sx, my = e.clientY - sy;
-      if (!dragging && (Math.abs(mx) > 8 || Math.abs(my) > 8)) { clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); }
+      if (!dragging && (Math.abs(mx) > 8 || Math.abs(my) > 8)) { moved = true; clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); }
       if (!dragging && Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.15) {
         dragging = true; clearTimeout(lpTimer); clearTimeout(pressTimer); row.style.transition = "none";
         if (side === 0) side = mx > 0 ? 1 : -1;
@@ -941,7 +947,7 @@ function bindExpRows() {
     });
     row.addEventListener("pointerup", end);
     row.addEventListener("pointercancel", function() {
-      clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); sx = 0; sy = 0; dragging = false; lpFired = false;
+      clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); sx = 0; sy = 0; dragging = false; moved = false; lpFired = false;
       row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0);
     });
     row.addEventListener("contextmenu", function(e) { e.preventDefault(); });
@@ -1341,7 +1347,7 @@ function bindCards() {
     var edgeL = wrap.querySelector('[data-edge="left"]'), edgeR = wrap.querySelector('[data-edge="right"]');
     var leftAct = wrap.querySelector(".sw-left"), rightAct = wrap.querySelector(".sw-right");
     var openShift = tab === "All" ? 156 : 84;
-    var sx = 0, sy = 0, lastY = 0, dx = 0, baseOffset = 0, startOffset = 0, swipeSide = 0, dragging = false, lpTimer = null, pressTimer = null, lpFired = false, hotAction = "", paintState = false;
+    var sx = 0, sy = 0, lastY = 0, dx = 0, baseOffset = 0, startOffset = 0, swipeSide = 0, dragging = false, moved = false, lpTimer = null, pressTimer = null, lpFired = false, hotAction = "", paintState = false;
     function applyActionFit(off) {
       var n = Math.max(0, Math.floor((Math.abs(off) - 8) / 60));
       if (leftAct) leftAct.querySelectorAll(".sw-btn").forEach(function(b, i) { b.classList.toggle("sw-nofit", off <= 8 || i >= n); });
@@ -1402,7 +1408,7 @@ function bindCards() {
       if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; dx = baseOffset; startOffset = baseOffset;
-      dragging = false; lpFired = false; clearHot();
+      dragging = false; moved = false; lpFired = false; clearHot();
       swipeSide = baseOffset > 0 ? 1 : (baseOffset < 0 ? -1 : 0);
       clearTimeout(lpTimer); clearTimeout(pressTimer);
       if (baseOffset === 0 && tab !== "Expenses") {
@@ -1437,6 +1443,7 @@ function bindCards() {
       var mx = e.clientX - sx, my = e.clientY - sy;
       var threshold = baseOffset !== 0 ? 2 : 11;
       if (!dragging && (Math.abs(mx) > 10 || Math.abs(my) > 10)) {
+        if (Math.abs(my) > 8 || Math.abs(mx) > 8) moved = true;
         clearTimeout(lpTimer); clearTimeout(pressTimer);
         card.classList.remove("sel-pressing");
       }
@@ -1495,16 +1502,18 @@ function bindCards() {
           card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
           setCardOffset(0);
         } else if (selectedSet.size > 0) toggleSelectIdx(idx, card);
-        else {
+        else if (moved || Date.now() - lastListScrollTs < 350) {
+          if (e) { if (e.cancelable) e.preventDefault(); }
+        } else {
           if (e) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
           if (tab === "Expenses") openExpenseDoc(idx, false); else openEdit(tab, idx);
         }
       }
-      sx = 0; sy = 0; dragging = false;
+      sx = 0; sy = 0; dragging = false; moved = false;
     }
     card.addEventListener("pointerup", endGesture);
     card.addEventListener("pointercancel", function() {
-      clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot(); sx = 0; sy = 0; dragging = false; lpFired = false;
+      clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot(); sx = 0; sy = 0; dragging = false; moved = false; lpFired = false;
       card.classList.remove("sw-dragging", "sel-pressing");
       card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
       setCardOffset(0);
@@ -2005,10 +2014,9 @@ function refreshFormSummary() {
     if (d1) parts.push(fmtDateCompact(fromInD(d1))); if (d2) parts.push(fmtDateCompact(fromInD(d2)));
     if (dn) parts.push(dn + " дн."); if (emp2) parts.push(emp2); if (st2) parts.push(st2);
   } else if (modalCtx.sh === "Expenses") {
-    var autoC = expDraft ? expDocTypeNames(expDraft) : "",
-        numVal = val("e_num") || (expDraft && expDraft.Номер) || "";
-    if (autoC) parts.push(autoC);
-    if (numVal) parts.push("№ " + String(numVal).trim());
+    s.innerHTML = "";
+    resizeExpDocContent();
+    return;
   }
   s.innerHTML = parts.length ? parts.map(function(p, i) {
     return '<span class="sum-part">' + esc(p) + (i < parts.length - 1 ? '<span class="sum-sep">&nbsp;·&nbsp;</span>' : '') + '</span>';
@@ -2032,7 +2040,7 @@ function toggleAdvPanel(force) {
   if (!open) p.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); });
   var btn = document.querySelector(".adv-toggle");
   if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
-  if (open) positionAdvPanel();
+  if (open) { positionAdvPanel(); resizeExpDocContent(); }
   refreshFormSummary();
 }
 function calcVacDays() {

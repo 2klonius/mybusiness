@@ -839,13 +839,37 @@ var MOB_SYNC = {
   Notes: { isExp: false, dom: "tasks", meta: "notesmeta", mob: "notesmob", dataKey: "Notes", map: function(r) { return mapNoteFrom1C(r); }, stateKey: "md_sync_state_Notes", lastKey: "md_sync_last_Notes", notesDelete: true },
   Vacations: { isExp: false, dom: "tasks", meta: "vacationmeta", mob: "vacationmob", dataKey: "Vacations", map: function(r) { return mapVacFrom1C(r); }, stateKey: "md_sync_state_Vacations", lastKey: "md_sync_last_Vacations" }
 };
-function mobMetaBody(thresholdIso, onlyChanged) {
-  return { ДатаИзмененияС: thresholdIso || "2000-01-01T00:00:00", ТолькоИзмененные: !!onlyChanged };
+var mobNetActive = 0, mobNetQueue = [];
+function mobLimit(task) {
+  return new Promise(function(resolve, reject) {
+    function next() {
+      while (mobNetActive < 4 && mobNetQueue.length) {
+        var job = mobNetQueue.shift();
+        mobNetActive++;
+        Promise.resolve().then(job.task).then(function(v) {
+          mobNetActive--; job.resolve(v); next();
+        }, function(e) {
+          mobNetActive--; job.reject(e); next();
+        });
+      }
+    }
+    mobNetQueue.push({ task: task, resolve: resolve, reject: reject });
+    next();
+  });
 }
-async function fetchMobMeta(kind, thresholdIso, onlyChanged) {
+function mobMetaBody(thresholdIso, onlyChanged, startIso, endIso, maxDates) {
+  return {
+    ДатаИзмененияС: thresholdIso || "2000-01-01T00:00:00",
+    ТолькоИзмененные: !!onlyChanged,
+    ДатаС: startIso || "2000-01-01T00:00:00",
+    ДатаПо: endIso || "2100-12-31T23:59:59",
+    МаксДат: Number(maxDates) || 0
+  };
+}
+async function fetchMobMeta(kind, thresholdIso, onlyChanged, startIso, endIso, maxDates) {
   var cfg = MOB_SYNC[kind], lastErr = null;
   for (var attempt = 0; attempt < 3; attempt++) {
-    try { return await postElement(cfg.meta, mobMetaBody(thresholdIso, onlyChanged), false, cfg.isExp, 12000); }
+    try { return await mobLimit(function() { return postElement(cfg.meta, mobMetaBody(thresholdIso, onlyChanged, startIso, endIso, maxDates), false, cfg.isExp, 12000); }); }
     catch (e) {
       lastErr = e;
       if (attempt === 2 || !isRetryableNetErr(e)) throw e;
@@ -854,6 +878,11 @@ async function fetchMobMeta(kind, thresholdIso, onlyChanged) {
   }
   throw lastErr;
 }
+function parseMetaDateMs(v) {
+  if (!v) return 0;
+  var d = parseRuDate(v);
+  return d ? d.getTime() : 0;
+}
 function metaDays(meta) {
   var arr = Array.isArray(meta && meta.Даты) ? meta.Даты : [], set = {}, out = [];
   arr.forEach(function(v) {
@@ -861,21 +890,25 @@ function metaDays(meta) {
     var k = d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
     if (!set[k]) { set[k] = 1; out.push(k); }
   });
-  if (!out.length && meta && meta.ДатаМин && meta.ДатаМакс && (Number(meta.Количество) || 0) > 0) {
-    var a = parseRuDate(meta.ДатаМин), b = parseRuDate(meta.ДатаМакс);
-    if (a && b) {
-      var cur = new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime();
-      var end = new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime();
-      while (cur <= end) {
-        var dd = new Date(cur);
-        out.push(dd.getFullYear() + "-" + pad2(dd.getMonth() + 1) + "-" + pad2(dd.getDate()));
-        cur += 86400000;
-      }
-    }
-  }
   out.sort();
   out.reverse();
   return out;
+}
+async function collectMobDays(kind, startMs, endMs, thresholdIso, onlyChanged, setObj) {
+  var meta = await fetchMobMeta(kind, thresholdIso, onlyChanged, toIso1C(fmtRuDT(new Date(startMs))), toIso1C(fmtRuDT(new Date(endMs))), 250);
+  var cnt = Number(meta && meta.Количество) || 0;
+  if (!cnt) return;
+  var a = new Date(startMs), b = new Date(endMs);
+  var sameDay = a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (meta.Обрезано && !sameDay) {
+    var mid = startMs + Math.floor((endMs - startMs) / 2000) * 1000;
+    if (mid >= startMs && mid < endMs) {
+      await collectMobDays(kind, startMs, mid, thresholdIso, onlyChanged, setObj);
+      await collectMobDays(kind, mid + 1000, endMs, thresholdIso, onlyChanged, setObj);
+      return;
+    }
+  }
+  metaDays(meta).forEach(function(day) { setObj[day] = 1; });
 }
 function rerenderForKind(kind) {
   if (kind === "Expenses" && currentTab === "Expenses") renderCurrentTab();
@@ -911,13 +944,13 @@ async function fetchMobDay(kind, day, onlyChanged, thresholdIso) {
   var cfg = MOB_SYNC[kind], lastErr = null;
   for (var attempt = 0; attempt < 2; attempt++) {
     try {
-      var res = await postElement(cfg.mob, {
+      var res = await mobLimit(function() { return postElement(cfg.mob, {
         ДатаС: day + "T00:00:00",
         ДатаПо: day + "T23:59:59",
         ТолькоИзмененные: !!onlyChanged,
         СброситьОбновлен: true,
         ДатаИзмененияС: thresholdIso || "2000-01-01T00:00:00"
-      }, false, cfg.isExp, 12000);
+      }, false, cfg.isExp, 12000); });
       mergeMobItems(kind, res);
       return;
     } catch (e) {
@@ -966,10 +999,17 @@ async function syncMobKind(kind, progressFn) {
   if (!st.fullDone) {
     var fullThreshold = "2000-01-01T00:00:00";
     if (!Array.isArray(st.days)) {
-      var meta = await fetchMobMeta(kind, fullThreshold, false);
-      var total = Number(meta && meta.Количество) || 0;
-      var days = metaDays(meta);
-      if (!total || !days.length) {
+      var info = await fetchMobMeta(kind, fullThreshold, false, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 0);
+      var total = Number(info && info.Количество) || 0;
+      if (!total) {
+        saveMobState(kind, { fullDone: true });
+        setLastSyncIso(kind, startedIso);
+        return { ok: true, empty: true };
+      }
+      var minMs = parseMetaDateMs(info.ДатаМин), maxMs = parseMetaDateMs(info.ДатаМакс), setFull = {};
+      if (minMs && maxMs && maxMs >= minMs) await collectMobDays(kind, minMs, maxMs, fullThreshold, false, setFull);
+      var days = Object.keys(setFull).sort().reverse();
+      if (!days.length) {
         saveMobState(kind, { fullDone: true });
         setLastSyncIso(kind, startedIso);
         return { ok: true, empty: true };
@@ -995,10 +1035,16 @@ async function syncMobKind(kind, progressFn) {
     return { ok: true };
   }
   var threshold = deltaThresholdIso(kind);
-  var meta2 = await fetchMobMeta(kind, threshold, true);
-  var totalChanged = Number(meta2 && meta2.Количество) || 0;
-  var days2 = metaDays(meta2);
-  if (!totalChanged || !days2.length) {
+  var info2 = await fetchMobMeta(kind, threshold, true, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 0);
+  var totalChanged = Number(info2 && info2.Количество) || 0;
+  if (!totalChanged) {
+    setLastSyncIso(kind, startedIso);
+    return { ok: true, empty: true };
+  }
+  var dmin = parseMetaDateMs(info2.ДатаМин), dmax = parseMetaDateMs(info2.ДатаМакс), setDelta = {};
+  if (dmin && dmax && dmax >= dmin) await collectMobDays(kind, dmin, dmax, threshold, true, setDelta);
+  var days2 = Object.keys(setDelta).sort().reverse();
+  if (!days2.length) {
     setLastSyncIso(kind, startedIso);
     return { ok: true, empty: true };
   }
