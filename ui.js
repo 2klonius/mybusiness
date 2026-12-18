@@ -1952,24 +1952,30 @@ function renderSettings(area) {
   var qT = readQueue().filter(function(x) { return x.kind !== "Expenses"; }).length, e = appSettings.exp;
   var statusNote = onlineMode ? "Онлайн — список обновляется из 1С:Элемент." : (navigator.onLine ? "Офлайн — изменения сохраняются в кэше и отправятся при связи." : "Нет сети — работаем с кэшем.");
   if (qT) statusNote += " В очереди: " + qT + ".";
-  var elFields = function(p, o) {
-    return '<div class="fg"><label>Сервер (Хост)</label><input type="text" class="fc" placeholder="https://1cmycloud.com" value="' + esc(o.host) + '" oninput="' + p + '.host=this.value;saveCfg()" /></div>' +
-      '<div class="row2"><div class="fg"><label>ClientID</label><input type="text" class="fc" value="' + esc(o.clientId) + '" oninput="' + p + '.clientId=this.value;saveCfg()" /></div><div class="fg"><label>ClientSecret</label><input type="password" class="fc" value="' + esc(o.clientSecret) + '" oninput="' + p + '.clientSecret=this.value;saveCfg()" /></div></div>' +
-      '<div class="fg"><label>Путь токена</label><input type="text" class="fc" value="' + esc(o.tokenPath) + '" oninput="' + p + '.tokenPath=this.value;saveCfg()" /></div>' +
-      '<div class="row2"><div class="fg"><label>URL отправка</label><input type="text" class="fc" value="' + esc(o.sendUrl) + '" oninput="' + p + '.sendUrl=this.value;saveCfg()" /></div><div class="fg"><label>URL приёмка</label><input type="text" class="fc" value="' + esc(o.recvUrl) + '" oninput="' + p + '.recvUrl=this.value;saveCfg()" /></div></div>';
+  var elFields = function(p, o, task) {
+    var f = task
+      ? { host: "elHost", cid: "elClientId", sec: "elClientSecret", tok: "elTokenPath", send: "elSendUrl", recv: "elRecvUrl" }
+      : { host: "host", cid: "clientId", sec: "clientSecret", tok: "tokenPath", send: "sendUrl", recv: "recvUrl" };
+    var field = function(label, key, type) {
+      return '<div class="fg"><label>' + label + '</label><input type="' + (type || "text") + '" class="fc" value="' + esc(o[f[key]]) + '" oninput="' + p + '.' + f[key] + '=this.value;saveCfg()" /></div>';
+    };
+    return '<div class="fg"><label>Сервер (Хост)</label><input type="text" class="fc" placeholder="https://1cmycloud.com" value="' + esc(o[f.host]) + '" oninput="' + p + '.' + f.host + '=this.value;saveCfg()" /></div>' +
+      '<div class="row2">' + field("ClientID", "cid") + field("ClientSecret", "sec", "password") + '</div>' +
+      field("Путь токена", "tok") +
+      '<div class="row2">' + field("URL отправка", "send") + field("URL приёмка", "recv") + '</div>';
   };
   area.innerHTML = '<div class="grid">' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>1С:Элемент</h3><span class="sync-tag task">Дела</span></div>' +
     '<p class="settings-note" id="elStatusNote">' + statusNote + '</p>' +
     '<label class="chk-row"><input type="checkbox" ' + (appSettings.elUse ? "checked" : "") + ' onchange="setElUse(this.checked)" /> Синхронизация дел</label>' +
     '<div id="elTaskSettings" class="sync-card-body" style="display:' + (appSettings.elUse ? "" : "none") + '">' +
-    '<details class="set-acc"><summary>Подключение к 1С:Элемент — дела</summary><div class="set-acc-body">' + elFields("appSettings", appSettings) + '</div></details></div></div>' +
+    '<details class="set-acc"><summary>Подключение к 1С:Элемент — дела</summary><div class="set-acc-body">' + elFields("appSettings", appSettings, true) + '</div></details></div></div>' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>1С:Элемент</h3><span class="sync-tag exp">Расходы</span></div>' +
     '<p class="settings-note" id="expStatusNote"></p>' +
     '<label class="chk-row"><input type="checkbox" ' + (e.use ? "checked" : "") + ' onchange="setExpUse(this.checked)" /> Синхронизация расходов</label>' +
     '<div id="elExpSettings" class="sync-card-body" style="display:' + (e.use ? "" : "none") + '">' +
     '<details class="set-acc"><summary>Подключение к 1С:Элемент — расходы</summary><div class="set-acc-body">' +
-    elFields("appSettings.exp", e) +
+    elFields("appSettings.exp", e, false) +
     '<button type="button" class="btn btn-sec btn-sm" onclick="copyTaskElToExp()">Скопировать из настроек дел</button></div></details></div></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     faceBtn +

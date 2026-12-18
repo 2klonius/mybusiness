@@ -24,16 +24,52 @@ var EMPTY = { All: [], Notes: [], Vacations: [], Expenses: [] };
 var appData = JSON.parse(localStorage.getItem("md_data") || "null") || JSON.parse(JSON.stringify(EMPTY));
 ["All", "Notes", "Vacations", "Expenses"].forEach(function(k) { if (!Array.isArray(appData[k])) appData[k] = []; });
 
+var OLD_TOKEN_DEFAULT = "/oauth2/token", OLD_API_DEFAULT = "/hs/api/";
+var TASK_DEFAULT = {
+  elUse: true, elHost: "lismak.1cmycloud.com", elClientId: "", elClientSecret: "",
+  elTokenPath: "/applications/mybusiness/sys/token",
+  elSendUrl: "applications/mybusiness/api/v1/put",
+  elRecvUrl: "applications/mybusiness/api/v1/get"
+};
+var EXP_DEFAULT = {
+  use: true, host: "lismakexpenses.1cmycloud.com", clientId: "", clientSecret: "",
+  tokenPath: "/applications/myexpenses/sys/token",
+  sendUrl: "applications/myexpenses/api/v1/put",
+  recvUrl: "applications/myexpenses/api/v1/get"
+};
+var storedCfg = {};
+try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } catch (e) { storedCfg = {}; }
+(function migrateStoredCfg() {
+  function isOldDef(v) { return !v || v === OLD_TOKEN_DEFAULT || v === OLD_API_DEFAULT; }
+  function migrateAlias(canon, legacy) {
+    var cv = storedCfg[canon], lv = storedCfg[legacy];
+    if (lv && isOldDef(cv)) storedCfg[canon] = lv;
+    delete storedCfg[legacy];
+  }
+  migrateAlias("elHost", "host");
+  migrateAlias("elClientId", "clientId");
+  migrateAlias("elClientSecret", "clientSecret");
+  migrateAlias("elTokenPath", "tokenPath");
+  migrateAlias("elSendUrl", "sendUrl");
+  migrateAlias("elRecvUrl", "recvUrl");
+  if (!storedCfg.elHost) storedCfg.elHost = TASK_DEFAULT.elHost;
+  if (!storedCfg.elTokenPath || storedCfg.elTokenPath === OLD_TOKEN_DEFAULT) storedCfg.elTokenPath = TASK_DEFAULT.elTokenPath;
+  if (!storedCfg.elSendUrl || storedCfg.elSendUrl === OLD_API_DEFAULT) storedCfg.elSendUrl = TASK_DEFAULT.elSendUrl;
+  if (!storedCfg.elRecvUrl || storedCfg.elRecvUrl === OLD_API_DEFAULT) storedCfg.elRecvUrl = TASK_DEFAULT.elRecvUrl;
+  var se = (storedCfg.exp && typeof storedCfg.exp === "object") ? storedCfg.exp : {};
+  var e = Object.assign({}, EXP_DEFAULT, se);
+  var wasOldDefault = !se.host && (!se.tokenPath || se.tokenPath === OLD_TOKEN_DEFAULT) && (!se.sendUrl || se.sendUrl === OLD_API_DEFAULT) && (!se.recvUrl || se.recvUrl === OLD_API_DEFAULT);
+  if (wasOldDefault && se.use === false) e.use = EXP_DEFAULT.use;
+  if (!e.host) e.host = EXP_DEFAULT.host;
+  if (!e.tokenPath || e.tokenPath === OLD_TOKEN_DEFAULT) e.tokenPath = EXP_DEFAULT.tokenPath;
+  if (!e.sendUrl || e.sendUrl === OLD_API_DEFAULT) e.sendUrl = EXP_DEFAULT.sendUrl;
+  if (!e.recvUrl || e.recvUrl === OLD_API_DEFAULT) e.recvUrl = EXP_DEFAULT.recvUrl;
+  storedCfg.exp = e;
+})();
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
-  pinHash: "", pinSalt: "", pinCredId: "",
-  elUse: true, elHost: "", elClientId: "", elClientSecret: "",
-  elTokenPath: "/oauth2/token", elSendUrl: "/hs/api/", elRecvUrl: "/hs/api/",
-  exp: { use: false, host: "", clientId: "", clientSecret: "", tokenPath: "/oauth2/token", sendUrl: "/hs/api/", recvUrl: "/hs/api/" }
-}, JSON.parse(localStorage.getItem("md_cfg") || "{}"));
-var EXP_DEFAULT = { use: false, host: "", clientId: "", clientSecret: "", tokenPath: "/oauth2/token", sendUrl: "/hs/api/", recvUrl: "/hs/api/" };
-if (!appSettings.exp || typeof appSettings.exp !== "object") appSettings.exp = Object.assign({}, EXP_DEFAULT);
-appSettings.exp = Object.assign({}, EXP_DEFAULT, appSettings.exp);
+  pinHash: "", pinSalt: "", pinCredId: ""
+}, TASK_DEFAULT, storedCfg);
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 
 var themeMode = localStorage.getItem("md_theme_mode") || "auto";
