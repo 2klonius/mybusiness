@@ -26,13 +26,13 @@ var appData = JSON.parse(localStorage.getItem("md_data") || "null") || JSON.pars
 
 var OLD_TOKEN_DEFAULT = "/oauth2/token", OLD_API_DEFAULT = "/hs/api/";
 var TASK_DEFAULT = {
-  elUse: true, elHost: "lismak.1cmycloud.com", elClientId: "", elClientSecret: "",
+  elUse: true, elHost: "lismak.1cmycloud.com", elClientId: "AZkh65OJtOTcP1-lhG51EqDRKGd8mo8WeIwVvQkrmcQ=", elClientSecret: "",
   elTokenPath: "/applications/mybusiness/sys/token",
   elSendUrl: "applications/mybusiness/api/v1/put",
   elRecvUrl: "applications/mybusiness/api/v1/get"
 };
 var EXP_DEFAULT = {
-  use: true, host: "lismakexpenses.1cmycloud.com", clientId: "", clientSecret: "",
+  use: true, host: "lismakexpenses.1cmycloud.com", clientId: "kCu2YQ2rz66uNw-V_XgMYkaH9m6hoBRDRDFTWMX91wQ=", clientSecret: "",
   tokenPath: "/applications/myexpenses/sys/token",
   sendUrl: "applications/myexpenses/api/v1/put",
   recvUrl: "applications/myexpenses/api/v1/get"
@@ -52,7 +52,8 @@ try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } ca
   migrateAlias("elTokenPath", "tokenPath");
   migrateAlias("elSendUrl", "sendUrl");
   migrateAlias("elRecvUrl", "recvUrl");
-  if (!storedCfg.elHost) storedCfg.elHost = TASK_DEFAULT.elHost;
+  if (!String(storedCfg.elHost || "").trim()) storedCfg.elHost = TASK_DEFAULT.elHost;
+  if (!String(storedCfg.elClientId || "").trim()) storedCfg.elClientId = TASK_DEFAULT.elClientId;
   if (!storedCfg.elTokenPath || storedCfg.elTokenPath === OLD_TOKEN_DEFAULT) storedCfg.elTokenPath = TASK_DEFAULT.elTokenPath;
   if (!storedCfg.elSendUrl || storedCfg.elSendUrl === OLD_API_DEFAULT) storedCfg.elSendUrl = TASK_DEFAULT.elSendUrl;
   if (!storedCfg.elRecvUrl || storedCfg.elRecvUrl === OLD_API_DEFAULT) storedCfg.elRecvUrl = TASK_DEFAULT.elRecvUrl;
@@ -60,7 +61,8 @@ try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } ca
   var e = Object.assign({}, EXP_DEFAULT, se);
   var wasOldDefault = !se.host && (!se.tokenPath || se.tokenPath === OLD_TOKEN_DEFAULT) && (!se.sendUrl || se.sendUrl === OLD_API_DEFAULT) && (!se.recvUrl || se.recvUrl === OLD_API_DEFAULT);
   if (wasOldDefault && se.use === false) e.use = EXP_DEFAULT.use;
-  if (!e.host) e.host = EXP_DEFAULT.host;
+  if (!String(e.host || "").trim()) e.host = EXP_DEFAULT.host;
+  if (!String(e.clientId || "").trim()) e.clientId = EXP_DEFAULT.clientId;
   if (!e.tokenPath || e.tokenPath === OLD_TOKEN_DEFAULT) e.tokenPath = EXP_DEFAULT.tokenPath;
   if (!e.sendUrl || e.sendUrl === OLD_API_DEFAULT) e.sendUrl = EXP_DEFAULT.sendUrl;
   if (!e.recvUrl || e.recvUrl === OLD_API_DEFAULT) e.recvUrl = EXP_DEFAULT.recvUrl;
