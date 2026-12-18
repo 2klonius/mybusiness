@@ -796,7 +796,7 @@ function saveExpenseDoc() {
     for (var i = 0; i < appData.Expenses.length; i++) if (appData.Expenses[i].Идентификатор === doc.Идентификатор) { gi = i; break; }
     if (gi >= 0) appData.Expenses[gi] = doc; else appData.Expenses.unshift(doc);
   }
-  saveSt(); pushItemToElement("Expenses", doc, false);
+  saveSt();
   expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; expCtx.isCopy = false; cardDirty = false; expDraftIsNew = false;
   closeModal(true);
   animateListChange(function() { if (currentTab === "Expenses") renderCurrentTab(); });
@@ -1626,7 +1626,6 @@ function commitPendingSwipe(rec) {
   clearTimeout(rec.timer); clearInterval(rec.tick);
   pendingSwipes = pendingSwipes.filter(function(r) { return r !== rec; });
   saveSt();
-  rec.changes.forEach(function(ch) { pushItemToElement(ch.kind, ch.item, ch.isDelete); });
   if (currentTab !== rec.tabAt) return;
   if (document.body.classList.contains("modal-open")) { pendingRenderDeferred = true; return; }
   var done = function() { if (currentTab === rec.tabAt) renderCurrentTab(); };
@@ -1917,39 +1916,18 @@ function openSortModal() {
   m.innerHTML = '<div class="m-head"><h2>Сортировка</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div class="modal-body">' + (rows || '<div style="text-align:center;color:var(--muted);padding:12px;font-size:14px">Сортировка не задана</div>') + '<button type="button" class="btn btn-sec btn-sm" onclick="sortRules[currentTab].push({field:FIELDS_MAP[currentTab][0],dir:\'asc\'});openSortModal()">+ Добавить колонку</button></div><div class="m-foot"><button type="button" class="btn btn-del" onclick="sortRules=JSON.parse(JSON.stringify(DEFAULT_SORTS));openSortModal()">Сбросить</button><button type="button" class="btn btn-pri" onclick="saveCfg();closeModal(true);animateListChange(function(){renderCurrentTab();})">Применить</button></div>';
   openModalSheet();
 }
-function updateTaskStatusNote() {
+function updateTaskStatusNote(forceText) {
   var el = document.getElementById("elStatusNote"); if (!el) return;
-  var q = readQueue().filter(function(x) { return x.kind !== "Expenses"; }).length;
-  var text = onlineMode ? "Онлайн — список обновляется из 1С:Элемент." : (navigator.onLine ? "Офлайн — изменения сохраняются в кэше и отправятся при связи." : "Нет сети — работаем с кэшем.");
-  if (q) text += " В очереди: " + q + ".";
+  var last = sheetLastTs();
+  var lastTxt = "";
+  if (last) {
+    var ld = new Date(last);
+    lastTxt = " Последнее обновление: " + pad2(ld.getDate()) + "." + pad2(ld.getMonth() + 1) + "." + ld.getFullYear() + " " + pad2(ld.getHours()) + ":" + pad2(ld.getMinutes()) + ".";
+  }
+  var text = forceText || (syncBusy ? "Загрузка из Google Таблицы…" : (onlineMode
+    ? "Онлайн — дела обновляются из Google Таблицы." + lastTxt
+    : (navigator.onLine ? "Данные из кэша. Потяните список вниз или нажмите «Обновить», чтобы загрузить из Google Таблицы." + lastTxt : "Нет сети — показаны сохранённые данные." + lastTxt)));
   el.textContent = text;
-}
-function updateExpStatusNote(forceText) {
-  var el = document.getElementById("expStatusNote"); if (!el) return;
-  var q = readQueue().filter(function(x) { return x.kind === "Expenses"; }).length;
-  var text = forceText || (expSyncBusy ? "Синхронизация…" : (expOnlineMode ? "Онлайн — расходы обновляются из 1С:Элемент." : (navigator.onLine ? "Офлайн — изменения сохраняются в кэше и отправятся при связи." : "Нет сети — работаем с кэшем.")));
-  if (q) text += " В очереди: " + q + ".";
-  el.textContent = text;
-}
-function setElUse(on) {
-  appSettings.elUse = !!on; saveCfg();
-  var box = document.getElementById("elTaskSettings"); if (box) box.style.display = appSettings.elUse ? "" : "none";
-  updateTaskStatusNote();
-  if (on) syncAllFromElement(false); else updateConnBadge(false, "Офлайн");
-}
-function setExpUse(on) {
-  appSettings.exp.use = !!on; saveCfg();
-  var box = document.getElementById("elExpSettings"); if (box) box.style.display = appSettings.exp.use ? "" : "none";
-  if (!appSettings.exp.use) expOnlineMode = false;
-  updateExpStatusNote();
-  refreshConnBadge();
-  if (on) syncExpensesFromElement(false);
-}
-function copyTaskElToExp() {
-  var e = appSettings.exp;
-  e.host = appSettings.elHost; e.clientId = appSettings.elClientId; e.clientSecret = appSettings.elClientSecret;
-  e.tokenPath = appSettings.elTokenPath; e.sendUrl = appSettings.elSendUrl; e.recvUrl = appSettings.elRecvUrl;
-  saveCfg(); showToast("Настройки скопированы"); renderCurrentTab();
 }
 function renderSettings(area) {
   var upd = localStorage.getItem("md_upd") || "не сохранялось";
@@ -1958,38 +1936,14 @@ function renderSettings(area) {
   var faceBtn = hasFace()
     ? '<button type="button" class="btn btn-del" onclick="disableFaceID()">Отключить Face ID</button>'
     : '<button type="button" class="btn btn-pri" onclick="setupFaceID()">Включить Face ID на iPhone</button>';
-  var qT = readQueue().filter(function(x) { return x.kind !== "Expenses"; }).length, e = appSettings.exp;
-  var statusNote = onlineMode ? "Онлайн — список обновляется из 1С:Элемент." : (navigator.onLine ? "Офлайн — изменения сохраняются в кэше и отправятся при связи." : "Нет сети — работаем с кэшем.");
-  if (qT) statusNote += " В очереди: " + qT + ".";
-  var elFields = function(p, o, task) {
-    var f = task
-      ? { host: "elHost", cid: "elClientId", sec: "elClientSecret", tok: "elTokenPath", send: "elSendUrl", recv: "elRecvUrl" }
-      : { host: "host", cid: "clientId", sec: "clientSecret", tok: "tokenPath", send: "sendUrl", recv: "recvUrl" };
-    var field = function(label, key, type) {
-      return '<div class="fg"><label>' + label + '</label><input type="' + (type || "text") + '" class="fc" value="' + esc(o[f[key]]) + '" oninput="' + p + '.' + f[key] + '=this.value;saveCfg()" /></div>';
-    };
-    return '<div class="fg"><label>Сервер (Хост)</label><input type="text" class="fc" placeholder="https://1cmycloud.com" value="' + esc(o[f.host]) + '" oninput="' + p + '.' + f.host + '=this.value;saveCfg()" /></div>' +
-      '<div class="row2">' + field("ClientID", "cid") + field("ClientSecret", "sec", "password") + '</div>' +
-      field("Путь токена", "tok") +
-      '<div class="row2">' + field("URL отправка", "send") + field("URL приёмка", "recv") + '</div>';
-  };
   area.innerHTML = '<div class="grid">' +
-    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>1С:Элемент</h3><span class="sync-tag task">Дела</span></div>' +
-    '<p class="settings-note" id="elStatusNote">' + statusNote + '</p>' +
-    '<label class="chk-row"><input type="checkbox" ' + (appSettings.elUse ? "checked" : "") + ' onchange="setElUse(this.checked)" /> Синхронизация дел</label>' +
-    '<div id="elTaskSettings" class="sync-card-body" style="display:' + (appSettings.elUse ? "" : "none") + '">' +
-    '<details class="set-acc"><summary>Подключение к 1С:Элемент — дела</summary><div class="set-acc-body">' + elFields("appSettings", appSettings, true) + '</div></details></div></div>' +
-    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>1С:Элемент</h3><span class="sync-tag exp">Расходы</span></div>' +
-    '<p class="settings-note" id="expStatusNote"></p>' +
-    '<label class="chk-row"><input type="checkbox" ' + (e.use ? "checked" : "") + ' onchange="setExpUse(this.checked)" /> Синхронизация расходов</label>' +
-    '<div id="elExpSettings" class="sync-card-body" style="display:' + (e.use ? "" : "none") + '">' +
-    '<details class="set-acc"><summary>Подключение к 1С:Элемент — расходы</summary><div class="set-acc-body">' +
-    elFields("appSettings.exp", e, false) +
-    '<button type="button" class="btn btn-sec btn-sm" onclick="copyTaskElToExp()">Скопировать из настроек дел</button></div></details></div></div>' +
-    '<div class="card settings-card"><h3>Прокси для 1С:Элемент</h3>' +
-    '<p class="settings-note">1С:Элемент блокирует прямые запросы из браузера (CORS). Если при обновлении возникает «Нет связи», разверните прокси из файла cloudflare-worker.js и укажите его адрес.</p>' +
-    '<div class="fg"><label>URL прокси-сервера</label><input type="text" class="fc" placeholder="https://ваш-прокси.workers.dev" value="' + esc(appSettings.proxyUrl || "") + '" oninput="appSettings.proxyUrl=this.value.trim();saveCfg()" /></div>' +
-    '<button type="button" class="btn btn-sec btn-sm" onclick="testProxyConnection()">Проверить прокси</button></div>' +
+    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Обновление из Google Таблицы</h3><span class="sync-tag task">Дела</span></div>' +
+    '<p class="settings-note" id="elStatusNote"></p>' +
+    '<div class="fg"><label>Ссылка на Google Таблицу (лист All)</label><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
+    '<button type="button" class="btn btn-sec btn-sm" onclick="syncTasksFromSheet(true)">Обновить из таблицы</button>' +
+    '<p class="settings-note">Таблица должна быть открыта для чтения по ссылке: «Настройки доступа» → «Все, у кого есть ссылка» → «Читатель». Лист: All. Колонки: ДатаВыполнения, Категория, Исполнитель, ТекстДела, Приоритет, СтатусДела, Идентификатор.</p></div>' +
+    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Расходы</h3><span class="sync-tag exp">Локально</span></div>' +
+    '<p class="settings-note">Расходы пока не обновляются из таблицы и хранятся только в кэше устройства.</p></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     faceBtn +
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
@@ -1997,7 +1951,7 @@ function renderSettings(area) {
     '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
     '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", d.employees, appSettings.defEmp, "appSettings.defEmp=value;saveCfg()") + '</div></div></div>' +
     '<div class="card settings-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="settings-note">Кэш: ' + esc(upd) + ' · версия ' + esc(APP_VER) + '</div><button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
-  updateExpStatusNote();
+  updateTaskStatusNote();
 }
 function refreshFormSummary() {
   var s = document.getElementById("formSummary"); if (!s) return;
@@ -2147,21 +2101,21 @@ function saveTask(i) {
   if (modalCtx.fromNotes) {
     modalCtx.fromNotes.forEach(function(ni) {
       var nt = appData.Notes[ni];
-      if (nt) { nt.Удалена = true; pushItemToElement("Notes", nt, true); }
+      if (nt) nt.Удалена = true;
     });
     modalCtx.fromNotes = null; modalCtx.createdTasks = null;
   }
-  saveSt(); pushItemToElement("All", it, false); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
+  saveSt(); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
 }
 function saveNote(i) {
   var it = appData.Notes[i], dtEl = document.getElementById("f_nd");
   Object.assign(it, { Период: dtEl && dtEl.value ? fromInDT(dtEl.value) : (it.Период || fmtRuDT(getTZNow())), ТекстЗаписи: document.getElementById("f_t").value.trim().slice(0, 1000), Идентификатор: it.Идентификатор || genUUID() });
-  saveSt(); pushItemToElement("Notes", it, false); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
+  saveSt(); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
 }
 function saveVac(i) {
   var it = appData.Vacations[i];
   Object.assign(it, { ДатаНачала: fromInD(document.getElementById("f_d1").value), ДатаОкончания: fromInD(document.getElementById("f_d2").value), Сотрудник: document.getElementById("f_e").value, КоличествоДней: Number(document.getElementById("f_n").value) || 0, Статус: document.getElementById("f_s").value, Комментарий: document.getElementById("f_c").value.trim().slice(0, 1000), Идентификатор: it.Идентификатор || genUUID() });
-  saveSt(); pushItemToElement("Vacations", it, false); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
+  saveSt(); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
 }
 function removePendingCreatedTasks() {
   if (modalCtx.createdTasks && modalCtx.createdTasks.length) {
@@ -2217,7 +2171,9 @@ function attemptCloseModal() {
 function clearAll() {
   if (confirm("Очистить локальный кэш?")) {
     appData = JSON.parse(JSON.stringify(EMPTY));
-    localStorage.removeItem("md_data"); localStorage.removeItem("md_queue");
+    localStorage.removeItem("md_data");
+    localStorage.removeItem("md_sheet_ts");
+    localStorage.removeItem("md_sync_ts");
     renderCurrentTab(); showToast("Кэш очищен");
   }
 }
@@ -2234,6 +2190,8 @@ function updatePull(d) {
 }
 function doPullRefresh() {
   if (pullState.busy || connState.hold) return;
+  if (currentTab === "Expenses") { showToast("Расходы пока не обновляются"); return; }
+  if (currentTab !== "All") { showToast("Обновление из Google Таблицы — на вкладке «Дела»"); return; }
   pullState.busy = true; pullState.active = false; pullState.dist = 0;
   connState.hold = true;
   clearTimeout(connState.holdTimer);
@@ -2249,7 +2207,7 @@ function doPullRefresh() {
     }, 3000);
   };
   var pr;
-  try { pr = currentTab === "Expenses" ? syncExpensesFromElement(true) : syncAllFromElement(true); }
+  try { pr = syncTasksFromSheet(true); }
   catch (e) { pr = false; }
   Promise.resolve(pr).then(function(ok) { finish(ok !== false); }, function() { finish(false); });
 }
@@ -2523,6 +2481,5 @@ function initViewport() {
       setTimeout(function() { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 1000);
     }
   }, 900);
-  syncAllFromElement(false);
-  syncExpensesFromElement(false);
+  syncTasksFromSheet(false);
 })();

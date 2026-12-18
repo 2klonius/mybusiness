@@ -24,75 +24,39 @@ var EMPTY = { All: [], Notes: [], Vacations: [], Expenses: [] };
 var appData = JSON.parse(localStorage.getItem("md_data") || "null") || JSON.parse(JSON.stringify(EMPTY));
 ["All", "Notes", "Vacations", "Expenses"].forEach(function(k) { if (!Array.isArray(appData[k])) appData[k] = []; });
 
-var OLD_TOKEN_DEFAULT = "/oauth2/token", OLD_API_DEFAULT = "/hs/api/";
-var TASK_DEFAULT = {
-  elUse: true, elHost: "lismak.1cmycloud.com", elClientId: "AZkh65OJtOTcP1-lhG51EqDRKGd8mo8WeIwVvQkrmcQ=", elClientSecret: "0KsqKL4b83VcX-ic2NzhatWDr4cYrUKH8Y87H08olFE=",
-  elTokenPath: "/applications/mybusiness/sys/token",
-  elSendUrl: "applications/mybusiness/api/v1/put",
-  elRecvUrl: "applications/mybusiness/api/v1/get"
-};
-var EXP_DEFAULT = {
-  use: true, host: "lismakexpenses.1cmycloud.com", clientId: "kCu2YQ2rz66uNw-V_XgMYkaH9m6hoBRDRDFTWMX91wQ=", clientSecret: "Hs2be-TEAbqy-NOrH4oqnRd8I-eYmjg9Uh35S1wi2z0=",
-  tokenPath: "/applications/myexpenses/sys/token",
-  sendUrl: "applications/myexpenses/api/v1/put",
-  recvUrl: "applications/myexpenses/api/v1/get"
-};
+var GSHEET_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1hXRZGjlVuXNvJiGWJBRxPyXjoZX4fsCU/edit?rtpof=true";
+var GSHEET_SHEET_NAME = "All";
 var storedCfg = {};
 try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } catch (e) { storedCfg = {}; }
-(function migrateStoredCfg() {
-  function isOldDef(v) { return !v || v === OLD_TOKEN_DEFAULT || v === OLD_API_DEFAULT; }
-  function migrateAlias(canon, legacy) {
-    var cv = storedCfg[canon], lv = storedCfg[legacy];
-    if (lv && isOldDef(cv)) storedCfg[canon] = lv;
-    delete storedCfg[legacy];
-  }
-  migrateAlias("elHost", "host");
-  migrateAlias("elClientId", "clientId");
-  migrateAlias("elClientSecret", "clientSecret");
-  migrateAlias("elTokenPath", "tokenPath");
-  migrateAlias("elSendUrl", "sendUrl");
-  migrateAlias("elRecvUrl", "recvUrl");
-  if (!String(storedCfg.elHost || "").trim()) storedCfg.elHost = TASK_DEFAULT.elHost;
-  if (!String(storedCfg.elClientId || "").trim()) storedCfg.elClientId = TASK_DEFAULT.elClientId;
-  if (!String(storedCfg.elClientSecret || "").trim()) storedCfg.elClientSecret = TASK_DEFAULT.elClientSecret;
-  if (!storedCfg.elTokenPath || storedCfg.elTokenPath === OLD_TOKEN_DEFAULT) storedCfg.elTokenPath = TASK_DEFAULT.elTokenPath;
-  if (!storedCfg.elSendUrl || storedCfg.elSendUrl === OLD_API_DEFAULT) storedCfg.elSendUrl = TASK_DEFAULT.elSendUrl;
-  if (!storedCfg.elRecvUrl || storedCfg.elRecvUrl === OLD_API_DEFAULT) storedCfg.elRecvUrl = TASK_DEFAULT.elRecvUrl;
-  var se = (storedCfg.exp && typeof storedCfg.exp === "object") ? storedCfg.exp : {};
-  var e = Object.assign({}, EXP_DEFAULT, se);
-  var wasOldDefault = !se.host && (!se.tokenPath || se.tokenPath === OLD_TOKEN_DEFAULT) && (!se.sendUrl || se.sendUrl === OLD_API_DEFAULT) && (!se.recvUrl || se.recvUrl === OLD_API_DEFAULT);
-  if (wasOldDefault && se.use === false) e.use = EXP_DEFAULT.use;
-  if (!String(e.host || "").trim()) e.host = EXP_DEFAULT.host;
-  if (!String(e.clientId || "").trim()) e.clientId = EXP_DEFAULT.clientId;
-  if (!String(e.clientSecret || "").trim()) e.clientSecret = EXP_DEFAULT.clientSecret;
-  if (!e.tokenPath || e.tokenPath === OLD_TOKEN_DEFAULT) e.tokenPath = EXP_DEFAULT.tokenPath;
-  if (!e.sendUrl || e.sendUrl === OLD_API_DEFAULT) e.sendUrl = EXP_DEFAULT.sendUrl;
-  if (!e.recvUrl || e.recvUrl === OLD_API_DEFAULT) e.recvUrl = EXP_DEFAULT.recvUrl;
-  storedCfg.exp = e;
-})();
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
-  pinHash: "", pinSalt: "", pinCredId: "", proxyUrl: ""
-}, TASK_DEFAULT, storedCfg);
+  pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL
+}, storedCfg);
 if (appSettings.dataMode) { delete appSettings.dataMode; }
+(function cleanupOldCfg() {
+  var dirty = false;
+  ["elUse", "elHost", "elClientId", "elClientSecret", "elTokenPath", "elSendUrl", "elRecvUrl", "proxyUrl", "exp", "host", "clientId", "clientSecret", "tokenPath", "sendUrl", "recvUrl"].forEach(function(k) {
+    if (k in appSettings) { delete appSettings[k]; dirty = true; }
+  });
+  if (!String(appSettings.gsheetUrl || "").trim()) { appSettings.gsheetUrl = GSHEET_DEFAULT_URL; dirty = true; }
+  ["md_queue", "md_sync_state_Expenses", "md_sync_state_All", "md_sync_state_Notes", "md_sync_state_Vacations", "md_sync_last_Expenses", "md_sync_last_All", "md_sync_last_Notes", "md_sync_last_Vacations"].forEach(function(k) {
+    try { localStorage.removeItem(k); } catch (e) {}
+  });
+  if (dirty) { try { localStorage.setItem("md_cfg", JSON.stringify(appSettings)); } catch (e) {} }
+})();
 
 var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261218y";
-var onlineMode = false, syncBusy = false, expOnlineMode = false, expSyncBusy = false;
+var APP_VER = "20261219a";
+var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
   ПриоритетыДела: ["Высокий", "Средний", "Низкий"],
   СтатусыДела: ["Не начато", "В работе", "Выполнено", "Отменено"],
   СтатусыОтпуска: ["Черновик", "На согласовании", "Утвержден", "Отменен"]
 };
-var PRIO_RU_TO_1C = { "Высокий": "Высокий", "Средний": "Средний", "Низкий": "Низкий" };
-var STAT_RU_TO_1C = { "Не начато": "НеНачато", "В работе": "ВРаботе", "Выполнено": "Выполнено", "Отменено": "Отменено" };
-var STAT_1C_TO_RU = { "НеНачато": "Не начато", "ВРаботе": "В работе", "Выполнено": "Выполнено", "Отменено": "Отменено" };
-var VAC_RU_TO_1C = { "Черновик": "Черновик", "На согласовании": "НаСогласовании", "Утвержден": "Утвержден", "Отменен": "Отменен" };
-var VAC_1C_TO_RU = { "Черновик": "Черновик", "НаСогласовании": "На согласовании", "Утвержден": "Утвержден", "Отменен": "Отменен" };
 
 var FIELDS_MAP = {
   All: ["ТекстДела", "ДатаВыполнения", "Категория", "Исполнитель", "Приоритет", "СтатусДела"],
@@ -213,10 +177,6 @@ function parseRuDate(s) {
 function fmtRuDT(d) {
   if (!d) return "";
   return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear() + " " + d.getHours() + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
-}
-function toIso1C(s) {
-  var d = parseRuDate(s); if (!d) return "0001-01-01T00:00:00";
-  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + "T" + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
 }
 function fmtDate(s, withTime) {
   var d = parseRuDate(s); if (!d) return String(s || "Без даты");
@@ -532,8 +492,6 @@ var CONN_ICO_REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 var CONN_ICO_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
 var CONN_ICO_ERR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
 var connState = { hold: false, holdTimer: null, mode: "" };
-function currentConnDomain() { return currentTab === "Expenses" ? "expenses" : "tasks"; }
-function isConnOnline(domain) { return domain === "expenses" ? expOnlineMode : onlineMode; }
 function connBadgeSet(mode, p) {
   connState.mode = mode;
   var b = document.getElementById("connBadge"); if (!b) return;
@@ -569,675 +527,188 @@ function connBadgeSet(mode, p) {
 }
 function refreshConnBadge(force) {
   if (connState.hold && !force) return;
-  var dom = currentConnDomain();
-  if (dom === "expenses" ? expSyncBusy : syncBusy) { connBadgeSet("loading"); return; }
-  if (isConnOnline(dom)) connBadgeSet("hidden"); else connBadgeSet("offline");
-}
-function updateConnBadge(isOn, text) {
-  onlineMode = !!isOn;
-  refreshConnBadge();
-}
-function buildElUrl(path, cfg) {
-  cfg = cfg || appSettings;
-  var h = String((cfg === appSettings ? cfg.elHost : cfg.host) || cfg.elHost || cfg.host || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-  return "https://" + h + "/" + String(path || "").replace(/^\/+/, "");
-}
-function elUseOn(kind) { return kind === "Expenses" ? !!appSettings.exp.use : !!appSettings.elUse; }
-function elCfgReady(kind) {
-  var cfg = kind === "Expenses" ? appSettings.exp : appSettings;
-  var host = cfg === appSettings ? (cfg.elHost || cfg.host) : (cfg.host || cfg.elHost);
-  var cid = cfg === appSettings ? (cfg.elClientId || cfg.clientId) : (cfg.clientId || cfg.elClientId);
-  return !!(elUseOn(kind) && host && cid);
-}
-function proxyBase() {
-  var p = String(appSettings.proxyUrl || "").trim();
-  if (!p) return "";
-  if (!/^https?:\/\//i.test(p)) p = "https://" + p;
-  return p;
-}
-function proxiedUrl(url) {
-  var p = proxyBase();
-  if (!p) return url;
-  return p + (p.indexOf("?") >= 0 ? "&" : "?") + "url=" + encodeURIComponent(url);
-}
-function proxyRequestArgs(url, opts) {
-  var p = proxyBase();
-  if (!p) return { url: url, opts: opts || {} };
-  var o = opts || {}, h = o.headers || {};
-  var wrap = {
-    __proxy: 1,
-    method: o.method || "GET",
-    auth: h.Authorization || h.authorization || "",
-    contentType: h["Content-Type"] || h["content-type"] || "",
-    body: (o.body !== undefined && o.body !== null) ? o.body : null
-  };
-  return {
-    url: proxiedUrl(url) + "&_t=" + Date.now() + Math.floor(Math.random() * 1e6),
-    opts: { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(wrap), cache: "no-store" }
-  };
-}
-function isRetryableNetErr(e) {
-  var m = String((e && e.message) || e || "");
-  return /^таймаут/.test(m) || /Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m) || /^HTTP 50[234]/.test(m);
-}
-function sleep(ms) { return new Promise(function(res) { setTimeout(res, ms); }); }
-async function httpError(resp, url) {
-  var body = "";
-  try { body = await resp.text(); } catch (e) {}
-  var detail = "";
-  try {
-    var j = JSON.parse(body);
-    if (j) {
-      if (j.error && typeof j.error === "object") detail = (j.error.message || j.error.status || "") + (j.error["error-id"] ? " [" + j.error["error-id"] + "]" : "");
-      else if (j.error_description) detail = j.error_description;
-      else if (j.error_code) detail = j.error_code + (j.error_description ? ": " + j.error_description : "");
-      else if (j.message) detail = String(j.message);
-    }
-  } catch (e) { detail = String(body || "").replace(/\s+/g, " ").trim().slice(0, 120); }
-  if (detail.length > 140) detail = detail.slice(0, 140) + "…";
-  var path = String(url || "").replace(/^https?:\/\/[^/]+/i, "");
-  return new Error("HTTP " + resp.status + (detail ? " (" + detail + ")" : "") + (path ? " @ " + path : ""));
-}
-function elErrText(e) {
-  var m = String((e && e.message) || e || "");
-  var hm = /^HTTP (\d+)(?:\s*\(([\s\S]*?)\))?(?:\s*@\s*(.*))?$/.exec(m);
-  if (hm) {
-    var code = hm[1], detail = hm[2] || "", path = hm[3] || "";
-    if (code === "401" || code === "403") return "ошибка доступа (HTTP " + code + ") — проверьте Client-Id и Secret" + (path ? " (" + path + ")" : "");
-    return "ошибка сервера 1С:Элемент (HTTP " + code + ")" + (path ? " " + path : "") + (detail ? " — " + detail : "");
-  }
-  if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return String(appSettings.proxyUrl || "").trim() ? "запрос не дошёл до прокси-сервера — проверьте его URL и доступность" : "запрос заблокирован браузером (CORS) — укажите прокси-сервер в настройках";
-  if (/^таймаут/.test(m) && !String(appSettings.proxyUrl || "").trim()) return m + " (прокси-сервер не указан)";
-  return m || "нет связи";
-}
-async function testProxyConnection() {
-  var p = String(appSettings.proxyUrl || "").trim();
-  if (!p) { showToast("Сначала укажите URL прокси-сервера"); return; }
-  if (!/^https?:\/\//i.test(p)) p = "https://" + p;
-  var ctrl = new AbortController(), id = setTimeout(function() { ctrl.abort(); }, 10000);
-  try {
-    var r = await fetch(p, { method: "GET", cache: "no-store", signal: ctrl.signal });
-    var t = await r.text();
-    if (t.indexOf("Missing url") >= 0) showToast("Прокси доступен");
-    else showToast("Прокси ответил HTTP " + r.status + " — проверьте URL");
-  } catch (e) {
-    showToast("Прокси недоступен: " + ((e && e.name === "AbortError") ? "таймаут" : ((e && e.message) || "ошибка сети")));
-  } finally { clearTimeout(id); }
-}
-async function fetchWithTimeout(url, opts, ms) {
-  ms = ms || 6000;
-  var ctrl = new AbortController(), timedOut = false, id = setTimeout(function() { timedOut = true; ctrl.abort(); }, ms);
-  var pa = proxyRequestArgs(url, opts);
-  try {
-    var resp = await fetch(pa.url, Object.assign({}, pa.opts, { signal: ctrl.signal }));
-    var txt = await resp.text();
-    if (/^\s*\{\s*"__gp"\s*:\s*1/.test(txt)) {
-      var wj = JSON.parse(txt);
-      var st = Number(wj.status) || 200;
-      if (st === 204) return new Response(null, { status: 200, headers: { "Content-Type": "application/json" } });
-      return new Response(wj.text == null ? "" : String(wj.text), { status: st, headers: { "Content-Type": wj.ct || "application/json" } });
-    }
-    return new Response(txt, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
-  }
-  catch (e) {
-    if (timedOut || (e && (e.name === "AbortError" || /aborted/i.test(String(e.message || ""))))) {
-      throw new Error("таймаут " + Math.round(ms / 1000) + " с: " + url.replace(/^https?:\/\//i, ""));
-    }
-    throw e;
-  } finally { clearTimeout(id); }
-}
-var elTokenCache = { tasks: null, expenses: null }, elTokenPending = { tasks: null, expenses: null };
-function tokenExpiry(json) {
-  var now = Date.now(), exp = now + 10 * 60 * 1000;
-  if (json && json.expires_in) { var s = Number(json.expires_in); if (isFinite(s) && s > 0) exp = now + Math.max(10, s - 30) * 1000; }
-  var jwt = json && json.id_token;
-  if (jwt && String(jwt).split(".").length >= 2) {
-    try {
-      var b = String(jwt).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-      while (b.length % 4) b += "=";
-      var p = JSON.parse(decodeURIComponent(escape(atob(b))));
-      if (p && p.exp) exp = Math.min(exp, Number(p.exp) * 1000 - 30000);
-    } catch (e) {}
-  }
-  return exp;
-}
-async function getElementToken(isExp) {
-  var dom = isExp ? "expenses" : "tasks";
-  var cfg = isExp ? appSettings.exp : appSettings;
-  if (!elCfgReady(isExp ? "Expenses" : "All")) return "";
-  var host = isExp ? (cfg.host || cfg.elHost) : (cfg.elHost || cfg.host);
-  var cid = isExp ? (cfg.clientId || cfg.elClientId) : (cfg.elClientId || cfg.clientId);
-  var secret = isExp ? (cfg.clientSecret || cfg.elClientSecret || "") : (cfg.elClientSecret || cfg.clientSecret || "");
-  var tokenPath = isExp ? (cfg.tokenPath || "/oauth2/token") : (cfg.elTokenPath || cfg.tokenPath || "/oauth2/token");
-  var url = buildElUrl(tokenPath, cfg);
-  var cache = elTokenCache[dom];
-  if (cache && cache.url === url && cache.cid === cid && cache.secret === secret && cache.exp > Date.now() + 5000) return cache.tok;
-  var pend = elTokenPending[dom];
-  if (pend && pend.url === url && pend.cid === cid && pend.secret === secret) return pend.p;
-  var auth = btoa(unescape(encodeURIComponent(cid + ":" + secret)));
-  var p = (async function() {
-    var resp = null;
-    for (var attempt = 0; attempt < 3; attempt++) {
-      try {
-        resp = await fetchWithTimeout(url, {
-          method: "POST",
-          headers: { "Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
-          body: "grant_type=client_credentials"
-        }, 12000);
-        break;
-      } catch (e) {
-        if (attempt === 2 || !isRetryableNetErr(e)) throw e;
-        await sleep(600);
-      }
-    }
-    if (!resp.ok) throw await httpError(resp, url);
-    var json = await resp.json();
-    var tok = json.id_token || json.access_token || "";
-    if (!tok) throw new Error("1С:Элемент не вернул токен");
-    elTokenCache[dom] = { url: url, cid: cid, secret: secret, tok: tok, exp: tokenExpiry(json) };
-    return tok;
-  })();
-  elTokenPending[dom] = { url: url, cid: cid, secret: secret, p: p };
-  try { return await p; } finally { if (elTokenPending[dom] && elTokenPending[dom].p === p) elTokenPending[dom] = null; }
-}
-async function postElement(endpoint, payload, isSend, isExp, timeoutMs) {
-  var cfg = isExp ? appSettings.exp : appSettings;
-  var tok = await getElementToken(!!isExp);
-  if (!tok) throw new Error("Нет токена");
-  var base = isSend ? (isExp ? (cfg.sendUrl || cfg.elSendUrl || "/hs/api/") : (cfg.elSendUrl || cfg.sendUrl || "/hs/api/")) : (isExp ? (cfg.recvUrl || cfg.elRecvUrl || "/hs/api/") : (cfg.elRecvUrl || cfg.recvUrl || "/hs/api/"));
-  var url = buildElUrl(String(base || "").replace(/\/+$/, "") + endpoint, cfg);
-  var opts = { method: "POST", headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" } };
-  if (payload !== undefined) opts.body = JSON.stringify(payload);
-  var resp = await fetchWithTimeout(url, opts, timeoutMs || 120000);
-  if (!resp.ok) throw await httpError(resp, url);
-  var txt = await resp.text();
-  if (!txt) return null;
-  try { return JSON.parse(txt); } catch (e) { return { text: txt }; }
-}
-function mapTaskFrom1C(r) {
-  return { Идентификатор: r.Ид || genUUID(), Дата: fmtRuDT(parseRuDate(r.Дата)), Номер: r.Номер || "", Категория: r.КатегорияНаименование || "Общее", КатегорияИд: r.Категория || "", Исполнитель: r.ИсполнительНаименование || "", ИсполнительИд: r.Исполнитель || "", ТекстДела: r.ТекстДела || "", ДатаВыполнения: fmtRuDT(parseRuDate(r.ДатаВыполнения)), Приоритет: r.Приоритет || "Средний", СтатусДела: STAT_1C_TO_RU[r.СтатусДела] || r.СтатусДела || "Не начато", ДляВсех: !!r.ДляВсех, Выполнено: !!r.Выполнено };
-}
-function mapNoteFrom1C(r) {
-  return { Идентификатор: r.Ид || genUUID(), Период: fmtRuDT(parseRuDate(r.Дата)), ПользовательИд: r.Пользователь || "", ПользовательНаименование: r.ПользовательНаименование || "", ТекстЗаписи: r.ТекстЗаписи || "", ПеренесеноВДело: !!r.ПеренесеноВДело, ДатаПереноса: r.ДатаПереноса ? fmtRuDT(parseRuDate(r.ДатаПереноса)) : "" };
-}
-function mapVacFrom1C(r) {
-  return { Идентификатор: r.Ид || genUUID(), Дата: fmtRuDT(parseRuDate(r.Дата)), Номер: r.Номер || "", Сотрудник: r.ПользовательНаименование || "", СотрудникИд: r.Сотрудник || "", ДатаНачала: fmtRuDT(parseRuDate(r.ДатаНачала)), ДатаОкончания: fmtRuDT(parseRuDate(r.ДатаОкончания)), КоличествоДней: Number(r.КоличествоДней) || 0, Статус: VAC_1C_TO_RU[r.Статус] || r.Статус || "Черновик", Комментарий: r.Комментарий || "" };
+  if (currentTab !== "All") { connBadgeSet("hidden"); return; }
+  if (syncBusy) { connBadgeSet("loading"); return; }
+  if (onlineMode) connBadgeSet("hidden"); else connBadgeSet("offline");
 }
 function expNum(v) { if (typeof v === "number") return isFinite(v) ? v : 0; var s = String(v == null ? "" : v).replace(/[\s\u00a0]/g, "").replace(",", "."); var n = parseFloat(s); return isFinite(n) ? n : 0; }
 function round2(n) { n = Number(n) || 0; return Math.round((n + Number.EPSILON) * 100) / 100; }
 function parseMoney(v) { return expNum(v); }
 function sumExpenseRows(rows) { var s = 0; (rows || []).forEach(function(r) { s += round2(expNum(r.СуммаРасхода)); }); return round2(s); }
-function mapExpenseRowFrom1C(x) {
-  x = x || {};
-  return {
-    ВидРасхода: x.ВидРасхода || "",
-    ВидРасходаНаименование: x.ВидРасходаНаименование || "",
-    СуммаРасхода: round2(expNum(x.СуммаРасхода !== undefined ? x.СуммаРасхода : x.Сумма)),
-    ДатаПлановаяОплаты: fmtRuDT(parseRuDate(x.ДатаПлановаяОплаты)),
-    ДатаФактическаяОплаты: fmtRuDT(parseRuDate(x.ДатаФактическаяОплаты)),
-    Идентификатор: x.Идентификатор || genUUID(),
-    Описание: x.Описание || ""
-  };
+
+var GSHEET_STALE_MS = 10 * 60 * 1000;
+function sheetLastTs() {
+  var n = Number(localStorage.getItem("md_sheet_ts") || 0);
+  return isFinite(n) ? n : 0;
 }
-function mapExpenseFrom1C(r) {
-  r = r || {};
-  var rows = (Array.isArray(r.Расходы) ? r.Расходы : []).map(mapExpenseRowFrom1C);
-  var d = fmtRuDT(parseRuDate(r.Дата));
-  rows.forEach(function(x) { if (!x.ДатаФактическаяОплаты) x.ДатаФактическаяОплаты = d; if (!x.ДатаПлановаяОплаты) x.ДатаПлановаяОплаты = d; });
-  var total = (r.Сумма !== undefined && r.Сумма !== null && r.Сумма !== "") ? round2(expNum(r.Сумма)) : (r.СуммаРасхода !== undefined ? round2(expNum(r.СуммаРасхода)) : sumExpenseRows(rows));
-  if (!total && rows.length) total = sumExpenseRows(rows);
-  return { Идентификатор: r.Ид || r.Идентификатор || genUUID(), Дата: d, Номер: String(r.Номер || ""), Сумма: total, Содержание: r.Содержание || "", Изменен: r.Изменен || "", Обновлен: r.Обновлен || "", Расходы: rows };
+function parseGSheetId(v) {
+  var s = String(v || "").trim();
+  var m = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  if (m) return m[1];
+  if (/^[a-zA-Z0-9_-]{20,}$/.test(s)) return s;
+  return "";
 }
-function expenseTo1C(item, timeIso) {
-  item = item || {};
-  var total = round2(expNum(item.Сумма) || sumExpenseRows(item.Расходы));
-  return {
-    Ид: item.Идентификатор || genUUID(), Дата: toIso1C(item.Дата), Номер: String(item.Номер || ""), Сумма: total, Содержание: item.Содержание || "",
-    ВремяИзменения: timeIso || toIso1C(getTZNow()),
-    Расходы: (item.Расходы || []).map(function(r) {
-      return { ВидРасхода: r.ВидРасхода || "", ВидРасходаНаименование: r.ВидРасходаНаименование || "", СуммаРасхода: round2(expNum(r.СуммаРасхода)), ДатаПлановаяОплаты: toIso1C(r.ДатаПлановаяОплаты || item.Дата), ДатаФактическаяОплаты: toIso1C(r.ДатаФактическаяОплаты || item.Дата), Идентификатор: r.Идентификатор || genUUID(), Описание: r.Описание || "" };
-    })
-  };
+function gsheetCellText(c) {
+  if (!c) return "";
+  if (c.f !== undefined && c.f !== null && String(c.f) !== "") return String(c.f);
+  var v = c.v;
+  if (v === undefined || v === null) return "";
+  var s = String(v);
+  var m = /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?/.exec(s);
+  if (m) return pad2(+m[3]) + "." + pad2(+m[2] + 1) + "." + m[1] + " " + (+(m[4] || 0)) + ":" + pad2(+(m[5] || 0)) + ":" + pad2(+(m[6] || 0));
+  return s;
 }
-function readQueue() { try { return JSON.parse(localStorage.getItem("md_queue") || "[]"); } catch (e) { return []; } }
-function writeQueue(q) { localStorage.setItem("md_queue", JSON.stringify(q)); }
-function queueElementPush(kind, item, isDelete) {
-  var q = readQueue(), id = item && item.Идентификатор;
-  if (id) q = q.filter(function(op) { return !(op.kind === kind && op.item && op.item.Идентификатор === id); });
-  q.push({ kind: kind, item: JSON.parse(JSON.stringify(item)), isDelete: !!isDelete, t: Date.now() });
-  writeQueue(q);
+function gsheetErrText(e) {
+  var m = String((e && e.message) || e || "");
+  if (/таймаут/i.test(m)) return "таймаут загрузки Google Таблицы";
+  if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return "нет связи с Google Таблицей";
+  return m || "ошибка сети";
 }
-function sendItemToElement(kind, item, isDelete) {
-  var nowIso = toIso1C(getTZNow());
-  if (kind === "All") return postElement("businessmob", [{ Ид: item.Идентификатор || genUUID(), Дата: toIso1C(item.Дата) || nowIso, Номер: item.Номер || "", Категория: item.КатегорияИд || "", КатегорияНаименование: item.Категория || "Общее", КатегорияОписание: "", Исполнитель: item.ИсполнительИд || "", ИсполнительНаименование: item.Исполнитель || "", ТекстДела: item.ТекстДела || "", ДатаВыполнения: toIso1C(item.ДатаВыполнения), Приоритет: PRIO_RU_TO_1C[item.Приоритет] || "Средний", ДляВсех: !!item.ДляВсех, Выполнено: item.СтатусДела === "Выполнено", СтатусДела: STAT_RU_TO_1C[item.СтатусДела] || "НеНачато", ВремяИзменения: nowIso }], true);
-  if (kind === "Notes") return postElement(isDelete ? "deletenotesmob" : "notesmob", [{ Ид: item.Идентификатор || genUUID(), Дата: toIso1C(item.Период) || nowIso, Пользователь: item.ПользовательИд || genUUID(), ПользовательНаименование: item.ПользовательНаименование || appSettings.defEmp || "", ТекстЗаписи: isDelete ? "" : (item.ТекстЗаписи || ""), ПеренесеноВДело: !!item.ПеренесеноВДело, ДатаПереноса: toIso1C(item.ДатаПереноса) || nowIso, Удален: !!isDelete, ВремяИзменения: nowIso }], true);
-  if (kind === "Vacations") return postElement("vacationmob", [{ Ид: item.Идентификатор || genUUID(), Дата: toIso1C(item.Дата) || nowIso, Номер: item.Номер || "", Сотрудник: item.СотрудникИд || "", ПользовательНаименование: item.Сотрудник || "", ДатаНачала: toIso1C(item.ДатаНачала), ДатаОкончания: toIso1C(item.ДатаОкончания), КоличествоДней: Number(item.КоличествоДней) || 0, Статус: VAC_RU_TO_1C[item.Статус] || "Черновик", Комментарий: item.Комментарий || "", ВремяИзменения: nowIso }], true);
-  if (kind === "Expenses") return postElement("expensesmob", [expenseTo1C(item, nowIso)], true, true);
-  return Promise.resolve();
-}
-async function flushElementQueue(domain) {
-  if (!navigator.onLine) return;
-  var q = readQueue(), i = 0;
-  while (i < q.length) {
-    var op = q[i], isExp = op.kind === "Expenses", dom = isExp ? "expenses" : "tasks";
-    if (domain && domain !== dom) { i++; continue; }
-    if (!elCfgReady(op.kind)) { i++; continue; }
-    if (domain) {
-      await sendItemToElement(op.kind, op.item, op.isDelete);
-    } else {
-      try { await sendItemToElement(op.kind, op.item, op.isDelete); } catch (e) { i++; continue; }
-    }
-    q.splice(i, 1); writeQueue(q);
-  }
-}
-function pushItemToElement(kind, item, isDelete) {
-  var isExp = kind === "Expenses";
-  if (!elUseOn(kind)) return;
-  var online = isExp ? expOnlineMode : onlineMode;
-  if (!online || !navigator.onLine) { queueElementPush(kind, item, isDelete); return; }
-  sendItemToElement(kind, item, isDelete)
-    .then(function() {
-      flushElementQueue(isExp ? "expenses" : "tasks").catch(function() {
-        if (isExp) { expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge(); }
-        else updateConnBadge(false, "Офлайн");
-      });
-    })
-    .catch(function() {
-      if (isExp) { expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge(); }
-      else updateConnBadge(false, "Офлайн");
-      queueElementPush(kind, item, isDelete);
-    });
-}
-var MOB_SYNC = {
-  Expenses: { isExp: true, dom: "expenses", meta: "expensesmeta", mob: "expensesmob", dataKey: "Expenses", map: function(r) { return mapExpenseFrom1C(r); }, stateKey: "md_sync_state_Expenses", lastKey: "md_sync_last_Expenses", pageSize: 6, groupTarget: 5 },
-  All: { isExp: false, dom: "tasks", meta: "businessmeta", mob: "businessmob", dataKey: "All", map: function(r) { return mapTaskFrom1C(r); }, stateKey: "md_sync_state_All", lastKey: "md_sync_last_All", pageSize: 8, groupTarget: 7 },
-  Notes: { isExp: false, dom: "tasks", meta: "notesmeta", mob: "notesmob", dataKey: "Notes", map: function(r) { return mapNoteFrom1C(r); }, stateKey: "md_sync_state_Notes", lastKey: "md_sync_last_Notes", notesDelete: true, pageSize: 12, groupTarget: 10 },
-  Vacations: { isExp: false, dom: "tasks", meta: "vacationmeta", mob: "vacationmob", dataKey: "Vacations", map: function(r) { return mapVacFrom1C(r); }, stateKey: "md_sync_state_Vacations", lastKey: "md_sync_last_Vacations", pageSize: 10, groupTarget: 8 }
-};
-var mobNetActive = 0, mobNetQueue = [], MOB_CONCURRENCY = 1;
-function mobLimit(task) {
+function fetchGSheetTable(id, timeoutMs) {
   return new Promise(function(resolve, reject) {
-    function next() {
-      while (mobNetActive < MOB_CONCURRENCY && mobNetQueue.length) {
-        var job = mobNetQueue.shift();
-        mobNetActive++;
-        Promise.resolve().then(job.task).then(function(v) {
-          mobNetActive--; job.resolve(v); next();
-        }, function(e) {
-          mobNetActive--; job.reject(e); next();
-        });
-      }
+    var cb = "__gsheetCb" + Date.now() + Math.floor(Math.random() * 1e6);
+    var script = document.createElement("script");
+    var done = false;
+    var timer = setTimeout(function() { finish(new Error("таймаут загрузки Google Таблицы")); }, timeoutMs || 30000);
+    function cleanup() {
+      clearTimeout(timer);
+      try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+      if (script.parentNode) script.parentNode.removeChild(script);
+      script.onload = null; script.onerror = null;
     }
-    mobNetQueue.push({ task: task, resolve: resolve, reject: reject });
-    next();
+    function finish(err, table) {
+      if (done) return;
+      done = true;
+      cleanup();
+      if (err) reject(err); else resolve(table);
+    }
+    window[cb] = function(resp) {
+      try {
+        if (!resp || resp.status === "error" || !resp.table) {
+          var msg = "ошибка ответа Google Таблицы";
+          try { if (resp && resp.errors && resp.errors[0]) msg = resp.errors[0].detailed_message || resp.errors[0].message || msg; } catch (e) {}
+          throw new Error(msg);
+        }
+        finish(null, resp.table);
+      } catch (e) { finish(e); }
+    };
+    script.onerror = function() { finish(new Error("не удалось загрузить Google Таблицу (проверьте доступ и интернет)")); };
+    var url = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(id) +
+      "/gviz/tq?sheet=" + encodeURIComponent(GSHEET_SHEET_NAME) +
+      "&tqx=out:json;responseHandler:" + cb + "&_=" + Date.now();
+    script.src = url;
+    document.head.appendChild(script);
   });
 }
-function mobMetaBody(thresholdIso, onlyChanged, startIso, endIso, maxDates) {
-  return {
-    ДатаИзмененияС: thresholdIso || "2000-01-01T00:00:00",
-    ТолькоИзмененные: !!onlyChanged,
-    ДатаС: startIso || "2000-01-01T00:00:00",
-    ДатаПо: endIso || "2100-12-31T23:59:59",
-    МаксДат: Number(maxDates) || 0
-  };
-}
-async function fetchMobMeta(kind, thresholdIso, onlyChanged, startIso, endIso, maxDates) {
-  var cfg = MOB_SYNC[kind], lastErr = null, delays = [700, 1500, 3000];
-  for (var attempt = 0; attempt < 4; attempt++) {
-    try { return await mobLimit(function() { return postElement(cfg.meta, mobMetaBody(thresholdIso, onlyChanged, startIso, endIso, maxDates), false, cfg.isExp, 12000); }); }
-    catch (e) {
-      lastErr = e;
-      if (attempt === 3 || !isRetryableNetErr(e)) throw e;
-      await sleep(delays[attempt] || 3000);
-    }
+function mapGSheetTasks(table) {
+  var rawRows = (table && table.rows) || [];
+  var rows = [];
+  for (var r = 0; r < rawRows.length; r++) {
+    var cells = (rawRows[r] && rawRows[r].c) || [], row = [];
+    for (var c = 0; c < cells.length; c++) row.push(String(gsheetCellText(cells[c]) || "").trim());
+    rows.push(row);
   }
-  throw lastErr;
-}
-function parseMetaDateMs(v) {
-  if (!v) return 0;
-  var d = parseRuDate(v);
-  return d ? d.getTime() : 0;
-}
-function metaDays(meta) {
-  var arr = Array.isArray(meta && meta.Даты) ? meta.Даты : [], set = {}, out = [];
-  arr.forEach(function(v) {
-    var d = parseRuDate(v); if (!d) return;
-    var k = d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
-    if (!set[k]) { set[k] = 1; out.push(k); }
-  });
-  out.sort();
-  out.reverse();
+  if (!rows.length) return [];
+  var head = rows[0].map(function(x) { return String(x || "").trim(); });
+  function col(name, def) { var i = head.indexOf(name); return i >= 0 ? i : def; }
+  var iDate = col("ДатаВыполнения", 0), iCat = col("Категория", 1), iEmp = col("Исполнитель", 2),
+      iTxt = col("ТекстДела", 3), iPrio = col("Приоритет", 4), iStat = col("СтатусДела", 5), iId = col("Идентификатор", 6);
+  var hasHeader = /ДатаВыполнения|ТекстДела|СтатусДела|Идентификатор/i.test(head.join(" "));
+  var start = hasHeader ? 1 : 0;
+  var out = [], seen = {};
+  for (var i = start; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || !row.length) continue;
+    var hasAny = false;
+    for (var j = 0; j < row.length; j++) if (row[j]) { hasAny = true; break; }
+    if (!hasAny) continue;
+    var id = row[iId] || genUUID();
+    if (seen[id]) continue;
+    seen[id] = 1;
+    var dRaw = row[iDate] || "";
+    var d = parseRuDate(dRaw);
+    var dateStr = d ? fmtRuDT(d) : dRaw;
+    var status = row[iStat] || "Не начато";
+    var prio = row[iPrio] || "Средний";
+    if (ENUMS.СтатусыДела.indexOf(status) === -1) status = "Не начато";
+    if (ENUMS.ПриоритетыДела.indexOf(prio) === -1) prio = "Средний";
+    out.push({
+      Идентификатор: id,
+      Дата: dateStr,
+      Номер: "",
+      Категория: row[iCat] || "Общее",
+      КатегорияИд: "",
+      Исполнитель: row[iEmp] || "",
+      ИсполнительИд: "",
+      ТекстДела: row[iTxt] || "",
+      ДатаВыполнения: dateStr,
+      Приоритет: prio,
+      СтатусДела: status,
+      ДляВсех: false,
+      Выполнено: status === "Выполнено"
+    });
+  }
   return out;
 }
-function dayKeyOf(v) {
-  var d = parseRuDate(v); if (!d) return "";
-  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
-}
-async function collectMobDays(kind, startMs, endMs, thresholdIso, onlyChanged, dayCounts) {
-  var meta = await fetchMobMeta(kind, thresholdIso, onlyChanged, toIso1C(fmtRuDT(new Date(startMs))), toIso1C(fmtRuDT(new Date(endMs))), 200);
-  var cnt = Number(meta && meta.Количество) || 0;
-  if (!cnt) return;
-  var a = new Date(startMs), b = new Date(endMs);
-  var sameDay = a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  if (meta.Обрезано && !sameDay) {
-    var mid = startMs + Math.floor((endMs - startMs) / 2000) * 1000;
-    if (mid >= startMs && mid < endMs) {
-      await Promise.all([
-        collectMobDays(kind, startMs, mid, thresholdIso, onlyChanged, dayCounts),
-        collectMobDays(kind, mid + 1000, endMs, thresholdIso, onlyChanged, dayCounts)
-      ]);
-      return;
-    }
-  }
-  var arr = Array.isArray(meta && meta.Даты) ? meta.Даты : [];
-  if (meta.Обрезано && sameDay) {
-    var dk = dayKeyOf(startMs);
-    if (dk) dayCounts[dk] = (dayCounts[dk] || 0) + cnt;
-    return;
-  }
-  arr.forEach(function(v) {
-    var k = dayKeyOf(v);
-    if (k) dayCounts[k] = (dayCounts[k] || 0) + 1;
-  });
-}
-function countsFromMetaDates(meta) {
-  var counts = {}, arr = Array.isArray(meta && meta.Даты) ? meta.Даты : [];
-  arr.forEach(function(v) {
-    var k = dayKeyOf(v);
-    if (k) counts[k] = (counts[k] || 0) + 1;
-  });
-  return counts;
-}
-async function discoverMobDays(kind, thresholdIso, onlyChanged) {
-  var wide = await fetchMobMeta(kind, thresholdIso, onlyChanged, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 200);
-  var total = Number(wide && wide.Количество) || 0;
-  if (!total) return { total: 0, counts: {} };
-  var counts = countsFromMetaDates(wide);
-  if (!wide.Обрезано && Object.keys(counts).length) return { total: total, counts: counts };
-  var minMs = parseMetaDateMs(wide && wide.ДатаМин), maxMs = parseMetaDateMs(wide && wide.ДатаМакс), all = {};
-  if (minMs && maxMs && maxMs >= minMs) await collectMobDays(kind, minMs, maxMs, thresholdIso, onlyChanged, all);
-  if (!Object.keys(all).length) {
-    var info = await fetchMobMeta(kind, thresholdIso, onlyChanged, "2000-01-01T00:00:00", "2100-12-31T23:59:59", 0);
-    total = Number(info && info.Количество) || total;
-    var mn = parseMetaDateMs(info && info.ДатаМин), mx = parseMetaDateMs(info && info.ДатаМакс);
-    if (mn && mx && mx >= mn) await collectMobDays(kind, mn, mx, thresholdIso, onlyChanged, all);
-  }
-  return { total: total, counts: all };
-}
-function buildMobBatches(dayCounts, targetDocs) {
-  var days = Object.keys(dayCounts).sort();
-  var batches = [], cur = null;
-  days.forEach(function(day) {
-    var c = Math.max(1, Number(dayCounts[day]) || 1);
-    if (!cur) { cur = { s: day, e: day, c: c }; return; }
-    if (cur.c + c <= targetDocs) { cur.e = day; cur.c += c; }
-    else { batches.push({ s: cur.s, e: cur.e }); cur = { s: day, e: day, c: c }; }
-  });
-  if (cur) batches.push({ s: cur.s, e: cur.e });
-  batches.reverse();
-  return batches;
-}
-function rerenderForKind(kind) {
-  if (kind === "Expenses" && currentTab === "Expenses") renderCurrentTab();
-  else if (kind === "All" && currentTab === "All") renderCurrentTab();
-  else if (kind === "Notes" && currentTab === "Notes") renderCurrentTab();
-  else if (kind === "Vacations" && currentTab === "Vacations") renderCurrentTab();
-}
-function mergeMobItems(kind, rawArr) {
-  if (!Array.isArray(rawArr)) return;
-  var cfg = MOB_SYNC[kind], key = cfg.dataKey;
-  if (!Array.isArray(appData[key])) appData[key] = [];
-  var idx = {};
-  for (var i = 0; i < appData[key].length; i++) {
-    var id0 = appData[key][i] && appData[key][i].Идентификатор;
-    if (id0) idx[id0] = i;
-  }
-  rawArr.forEach(function(raw) {
-    if (!raw) return;
-    var rawId = raw.Ид || raw.Идентификатор;
-    if (cfg.notesDelete && raw.Удален) {
-      if (rawId && idx[rawId] !== undefined) appData[key][idx[rawId]].Удалена = true;
-      return;
-    }
-    var item = cfg.map(raw);
-    if (idx[item.Идентификатор] !== undefined) appData[key][idx[item.Идентификатор]] = item;
-    else { idx[item.Идентификатор] = appData[key].length; appData[key].push(item); }
-  });
-  if (cfg.notesDelete) appData[key] = appData[key].filter(function(x) { return !x.Удалена; });
-  saveSt();
-  rerenderForKind(kind);
-}
-async function fetchMobDay(kind, startDay, endDay, onlyChanged, thresholdIso) {
-  var cfg = MOB_SYNC[kind], offset = 0, limit = cfg.pageSize || 8;
-  if (!endDay) endDay = startDay;
-  while (offset < 5000) {
-    var res = null, lastErr = null, dayDelays = [700, 1500];
-    for (var attempt = 0; attempt < 3; attempt++) {
-      try {
-        res = await mobLimit(function() { return postElement(cfg.mob, {
-          ДатаС: startDay + "T00:00:00",
-          ДатаПо: endDay + "T23:59:59",
-          ТолькоИзмененные: !!onlyChanged,
-          СброситьОбновлен: true,
-          ДатаИзмененияС: thresholdIso || "2000-01-01T00:00:00",
-          Смещение: offset,
-          Лимит: limit
-        }, false, cfg.isExp, 12000); });
-        break;
-      } catch (e) {
-        lastErr = e;
-        if (attempt === 2 || !isRetryableNetErr(e)) throw e;
-        await sleep(dayDelays[attempt] || 1500);
-      }
-    }
-    var arr = Array.isArray(res) ? res : [];
-    mergeMobItems(kind, arr);
-    if (arr.length < limit) break;
-    offset += limit;
-  }
-}
-async function runMobPool(items, limit, worker) {
-  var i = 0, errs = [];
-  async function next() {
-    while (i < items.length) {
-      var idx = i++;
-      try { await worker(items[idx]); }
-      catch (e) { errs.push(e); }
-      if (i < items.length) await sleep(120);
-    }
-  }
-  var jobs = [];
-  for (var w = 0; w < Math.min(limit, items.length); w++) jobs.push(next());
-  await Promise.all(jobs);
-  return errs;
-}
-function getLastSyncIso(kind) { return localStorage.getItem(MOB_SYNC[kind].lastKey) || ""; }
-function setLastSyncIso(kind, iso) { localStorage.setItem(MOB_SYNC[kind].lastKey, iso || toIso1C(fmtRuDT(getTZNow()))); }
-function deltaThresholdIso(kind) {
-  var last = getLastSyncIso(kind);
-  if (!last) return "2000-01-01T00:00:00";
-  var d = parseRuDate(last);
-  if (!d) return "2000-01-01T00:00:00";
-  return toIso1C(fmtRuDT(new Date(d.getTime() - 5 * 60 * 1000)));
-}
-function loadMobState(kind) {
-  try { return JSON.parse(localStorage.getItem(MOB_SYNC[kind].stateKey) || "null") || {}; } catch (e) { return {}; }
-}
-function saveMobState(kind, st) {
-  st = st || {}; st.v = 9;
-  localStorage.setItem(MOB_SYNC[kind].stateKey, JSON.stringify(st));
-}
-async function syncMobKind(kind, progressFn) {
-  var cfg = MOB_SYNC[kind];
-  var startedIso = toIso1C(fmtRuDT(getTZNow()));
-  var st = loadMobState(kind);
-  if (st.v !== 9) st = {};
-  if (!st.fullDone) {
-    var fullThreshold = "2000-01-01T00:00:00";
-    if (!Array.isArray(st.batches) || !st.batches.length) {
-      var disc = await discoverMobDays(kind, fullThreshold, false);
-      var total = disc.total;
-      if (!total) {
-        saveMobState(kind, { fullDone: true });
-        setLastSyncIso(kind, startedIso);
-        return { ok: true, empty: true };
-      }
-      var batches = buildMobBatches(disc.counts, cfg.groupTarget || 6);
-      if (!batches.length) {
-        saveMobState(kind, { fullDone: true });
-        setLastSyncIso(kind, startedIso);
-        return { ok: true, empty: true };
-      }
-      st = { fullDone: false, batches: batches, total: total };
-      saveMobState(kind, st);
-    }
-    var batchTotal = st.batches.length, doneBatches = 0;
-    var loadedBefore = (appData[cfg.dataKey] || []).length;
-    var errs = await runMobPool(st.batches.slice(), 1, async function(b) {
-      await fetchMobDay(kind, b.s, b.e, false, fullThreshold);
-      st.batches = st.batches.filter(function(x) { return !(x.s === b.s && x.e === b.e); });
-      doneBatches++;
-      saveMobState(kind, st);
-      if (progressFn) progressFn(doneBatches, batchTotal, loadedBefore);
-    });
-    if (errs.length || st.batches.length) {
-      saveMobState(kind, st);
-      return { ok: false, partial: true, left: st.batches.length, err: errs[0] };
-    }
-    saveMobState(kind, { fullDone: true });
-    setLastSyncIso(kind, startedIso);
-    return { ok: true };
-  }
-  var threshold = deltaThresholdIso(kind);
-  var dd = await discoverMobDays(kind, threshold, true);
-  if (!dd.total) {
-    setLastSyncIso(kind, startedIso);
-    return { ok: true, empty: true };
-  }
-  var batches2 = buildMobBatches(dd.counts, cfg.groupTarget || 6);
-  if (!batches2.length) {
-    setLastSyncIso(kind, startedIso);
-    return { ok: true, empty: true };
-  }
-  var deltaTotal = batches2.length, deltaDone = 0;
-  var errs2 = await runMobPool(batches2, 1, async function(b) {
-    await fetchMobDay(kind, b.s, b.e, true, threshold);
-    deltaDone++;
-    if (progressFn) progressFn(deltaDone, deltaTotal, (appData[cfg.dataKey] || []).length);
-  });
-  if (errs2.length) return { ok: false, partial: true, left: deltaTotal - deltaDone, err: errs2[0] };
-  setLastSyncIso(kind, startedIso);
-  return { ok: true };
-}
-var syncRetryTimers = { expenses: null, tasks: null }, syncRetryCounts = { expenses: 0, tasks: 0 };
-function clearSyncRetry(kind) {
-  if (syncRetryTimers[kind]) { clearTimeout(syncRetryTimers[kind]); syncRetryTimers[kind] = null; }
-}
-function scheduleSyncRetry(kind) {
-  if (syncRetryTimers[kind]) return;
-  var n = syncRetryCounts[kind] || 0;
-  var delay = Math.min(30000, 2500 * Math.pow(2, n));
-  syncRetryCounts[kind] = Math.min(5, n + 1);
-  syncRetryTimers[kind] = setTimeout(function() {
-    syncRetryTimers[kind] = null;
-    if (document.hidden || !navigator.onLine) { scheduleSyncRetry(kind); return; }
-    if (kind === "expenses") {
-      var c = appSettings.exp;
-      if (!c.use || !c.host || !c.clientId || expSyncBusy) { scheduleSyncRetry(kind); return; }
-      syncExpensesFromElement(false);
-    } else {
-      if (!appSettings.elUse || !appSettings.elHost || !appSettings.elClientId || syncBusy) { scheduleSyncRetry(kind); return; }
-      syncAllFromElement(false);
-    }
-  }, delay);
-}
-async function syncAllFromElement(manual) {
-  if (typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
-  if (syncBusy) return false;
-  if (!appSettings.elUse || !appSettings.elHost || !appSettings.elClientId || !navigator.onLine) {
-    updateConnBadge(false, navigator.onLine ? "Офлайн" : "Нет сети");
-    if (manual) showToast(!appSettings.elUse || !appSettings.elHost ? "Настройте обмен с 1С:Элемент" : "Нет сети — работаем с кэшем");
+async function syncTasksFromSheet(manual) {
+  if (syncBusy) {
+    if (manual) showToast("Обновление уже идёт…");
     return false;
   }
-  if (manual) { clearSyncRetry("tasks"); syncRetryCounts.tasks = 0; }
-  syncBusy = true; onlineMode = false; refreshConnBadge();
-  try {
-    await flushElementQueue("tasks");
-    var results = [await syncMobKind("All"), await syncMobKind("Notes"), await syncMobKind("Vacations")];
-    var failed = results.filter(function(r) { return !r || !r.ok; });
-    saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0;
-    onlineMode = failed.length === 0;
+  if (!manual && document.body.classList.contains("modal-open")) return false;
+  if (!navigator.onLine) {
+    onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-    if (currentTab !== "Settings") renderCurrentTab();
-    if (failed.length) {
-      var fe = failed[0];
-      if (manual) showToast("Синхронизировано частично" + (fe.partial ? " — осталось дней: " + fe.left : "") + (fe.err ? " (" + elErrText(fe.err) + ")" : ""));
-      scheduleSyncRetry("tasks");
-      return false;
-    }
-    clearSyncRetry("tasks"); syncRetryCounts.tasks = 0;
-    if (manual) showToast("Синхронизировано с 1С:Элемент");
+    refreshConnBadge(true);
+    if (manual) showToast("Нет сети — показаны сохранённые данные [v " + APP_VER + "]");
+    return false;
+  }
+  var id = parseGSheetId(appSettings.gsheetUrl || GSHEET_DEFAULT_URL);
+  if (!id) {
+    if (manual) showToast("Укажите ссылку на Google Таблицу в настройках");
+    return false;
+  }
+  syncBusy = true; onlineMode = false;
+  if (typeof updateTaskStatusNote === "function") updateTaskStatusNote("Загрузка из Google Таблицы…");
+  refreshConnBadge(true);
+  try {
+    var table = await fetchGSheetTable(id, 30000);
+    var tasks = mapGSheetTasks(table);
+    if (!tasks.length) throw new Error("в листе " + GSHEET_SHEET_NAME + " нет данных");
+    appData.All = tasks;
+    saveSt();
+    var now = Date.now();
+    localStorage.setItem("md_sheet_ts", String(now));
+    localStorage.setItem("md_sync_ts", String(now));
+    lastStaleLockAt = 0;
+    onlineMode = true;
+    if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    if (currentTab === "All") renderCurrentTab();
+    if (manual) showToast("Дела обновлены из Google Таблицы: " + tasks.length + " [v " + APP_VER + "]");
     return true;
   } catch (e) {
     onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-    if (manual) showToast("Нет связи с 1С:Элемент — " + elErrText(e) + ". Данные сохранены в кэше");
-    scheduleSyncRetry("tasks");
+    if (manual) showToast("Не удалось обновить дела [v " + APP_VER + "] — " + gsheetErrText(e));
     return false;
-  } finally { syncBusy = false; refreshConnBadge(true); }
-}
-async function syncExpensesFromElement(manual) {
-  if (typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
-  if (expSyncBusy) return false;
-  var cfg = appSettings.exp;
-  if (!cfg.use || !cfg.host || !cfg.clientId || !navigator.onLine) {
-    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
-    if (manual) showToast(!cfg.use || !cfg.host ? "Настройте обмен расходами с 1С:Элемент" : "Нет сети — работаем с кэшем");
-    return false;
+  } finally {
+    syncBusy = false;
+    refreshConnBadge(true);
   }
-  if (manual) { clearSyncRetry("expenses"); syncRetryCounts.expenses = 0; }
-  expSyncBusy = true; expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote("Синхронизация…"); refreshConnBadge();
-  try {
-    await flushElementQueue("expenses");
-    var res = await syncMobKind("Expenses", function(done, total) {
-      if (typeof updateExpStatusNote === "function") updateExpStatusNote("Загрузка расходов… " + done + " / " + total + " порций");
-    });
-    saveSt(); localStorage.setItem("md_sync_ts", String(Date.now())); lastStaleLockAt = 0;
-    expOnlineMode = !!(res && res.ok);
-    if (typeof updateExpStatusNote === "function") updateExpStatusNote();
-    if (currentTab === "Expenses") renderCurrentTab();
-    if (!res || !res.ok) {
-      if (manual) showToast("Расходы загружены частично — осталось порций: " + (res && res.left || 0) + (res && res.err ? " (" + elErrText(res.err) + ")" : "") + " [v " + APP_VER + "]");
-      scheduleSyncRetry("expenses");
-      return false;
-    }
-    clearSyncRetry("expenses"); syncRetryCounts.expenses = 0;
-    if (manual) showToast("Расходы синхронизированы с 1С:Элемент [v " + APP_VER + "]");
-    return true;
-  } catch (e) {
-    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote();
-    if (manual) showToast("Нет связи с 1С:Элемент (расходы) [v " + APP_VER + "] — " + elErrText(e) + ". Данные сохранены в кэше");
-    scheduleSyncRetry("expenses");
-    return false;
-  } finally { expSyncBusy = false; refreshConnBadge(true); }
 }
-
 var syncTimer = null;
 function startSyncLoop() {
-  window.addEventListener("online", function() {
-    if (appSettings.elUse) syncAllFromElement(false); else updateConnBadge(false, "Офлайн");
-    if (appSettings.exp.use) syncExpensesFromElement(false);
-  });
+  window.addEventListener("online", function() { syncTasksFromSheet(false); });
   window.addEventListener("offline", function() {
-    updateConnBadge(false, "Нет сети");
-    expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
+    onlineMode = false;
+    if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    refreshConnBadge(true);
   });
   document.addEventListener("visibilitychange", function() {
     document.body.classList.toggle("app-hidden", !!document.hidden);
     if (!document.hidden) {
       enforceStaleLock();
-      if (appSettings.elUse && navigator.onLine && !syncBusy) syncAllFromElement(false);
-      if (appSettings.exp.use && appSettings.exp.host && appSettings.exp.clientId && navigator.onLine && !expSyncBusy) syncExpensesFromElement(false);
+      if (navigator.onLine && !syncBusy && Date.now() - sheetLastTs() > GSHEET_STALE_MS) syncTasksFromSheet(false);
     }
   });
   document.body.classList.toggle("app-hidden", !!document.hidden);
@@ -1245,7 +716,6 @@ function startSyncLoop() {
   syncTimer = setInterval(function() {
     if (document.hidden) return;
     enforceStaleLock();
-    if (appSettings.elUse && appSettings.elHost && appSettings.elClientId && navigator.onLine && !syncBusy) syncAllFromElement(false);
-    if (appSettings.exp.use && appSettings.exp.host && appSettings.exp.clientId && navigator.onLine && !expSyncBusy) syncExpensesFromElement(false);
+    if (navigator.onLine && !syncBusy && Date.now() - sheetLastTs() > GSHEET_STALE_MS) syncTasksFromSheet(false);
   }, 60000);
 }
