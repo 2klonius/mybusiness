@@ -716,7 +716,7 @@ async function postElement(endpoint, payload, isSend, isExp) {
   var tok = await getElementToken(!!isExp);
   if (!tok) throw new Error("Нет токена");
   var base = isSend ? (isExp ? (cfg.sendUrl || cfg.elSendUrl || "/hs/api/") : (cfg.elSendUrl || cfg.sendUrl || "/hs/api/")) : (isExp ? (cfg.recvUrl || cfg.elRecvUrl || "/hs/api/") : (cfg.elRecvUrl || cfg.recvUrl || "/hs/api/"));
-  var url = buildElUrl(base.replace(/\/?$/, "/") + endpoint, cfg);
+  var url = buildElUrl(String(base || "").replace(/\/+$/, "") + endpoint, cfg);
   var opts = { method: "POST", headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" } };
   if (payload !== undefined) opts.body = JSON.stringify(payload);
   var resp = await fetchWithTimeout(url, opts, 120000);
