@@ -80,7 +80,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261218w";
+var APP_VER = "20261218x";
 var onlineMode = false, syncBusy = false, expOnlineMode = false, expSyncBusy = false;
 
 var ENUMS = {
@@ -839,7 +839,7 @@ function pushItemToElement(kind, item, isDelete) {
     });
 }
 var MOB_SYNC = {
-  Expenses: { isExp: true, dom: "expenses", meta: "expensesmeta", mob: "expensesmob", dataKey: "Expenses", map: function(r) { return mapExpenseFrom1C(r); }, stateKey: "md_sync_state_Expenses", lastKey: "md_sync_last_Expenses", pageSize: 6, groupTarget: 5, todayOnly: true },
+  Expenses: { isExp: true, dom: "expenses", meta: "expensesmeta", mob: "expensesmob", dataKey: "Expenses", map: function(r) { return mapExpenseFrom1C(r); }, stateKey: "md_sync_state_Expenses", lastKey: "md_sync_last_Expenses", pageSize: 6, groupTarget: 5 },
   All: { isExp: false, dom: "tasks", meta: "businessmeta", mob: "businessmob", dataKey: "All", map: function(r) { return mapTaskFrom1C(r); }, stateKey: "md_sync_state_All", lastKey: "md_sync_last_All", pageSize: 8, groupTarget: 7 },
   Notes: { isExp: false, dom: "tasks", meta: "notesmeta", mob: "notesmob", dataKey: "Notes", map: function(r) { return mapNoteFrom1C(r); }, stateKey: "md_sync_state_Notes", lastKey: "md_sync_last_Notes", notesDelete: true, pageSize: 12, groupTarget: 10 },
   Vacations: { isExp: false, dom: "tasks", meta: "vacationmeta", mob: "vacationmob", dataKey: "Vacations", map: function(r) { return mapVacFrom1C(r); }, stateKey: "md_sync_state_Vacations", lastKey: "md_sync_last_Vacations", pageSize: 10, groupTarget: 8 }
@@ -1033,6 +1033,7 @@ async function runMobPool(items, limit, worker) {
       var idx = i++;
       try { await worker(items[idx]); }
       catch (e) { errs.push(e); }
+      if (i < items.length) await sleep(120);
     }
   }
   var jobs = [];
@@ -1053,23 +1054,17 @@ function loadMobState(kind) {
   try { return JSON.parse(localStorage.getItem(MOB_SYNC[kind].stateKey) || "null") || {}; } catch (e) { return {}; }
 }
 function saveMobState(kind, st) {
-  st = st || {}; st.v = 8;
+  st = st || {}; st.v = 9;
   localStorage.setItem(MOB_SYNC[kind].stateKey, JSON.stringify(st));
 }
 async function syncMobKind(kind, progressFn) {
   var cfg = MOB_SYNC[kind];
   var startedIso = toIso1C(fmtRuDT(getTZNow()));
   var st = loadMobState(kind);
-  if (st.v !== 8) st = {};
+  if (st.v !== 9) st = {};
   if (!st.fullDone) {
     var fullThreshold = "2000-01-01T00:00:00";
     if (!Array.isArray(st.batches) || !st.batches.length) {
-      if (cfg.todayOnly) {
-        var td = getTZNow();
-        var tk = td.getFullYear() + "-" + pad2(td.getMonth() + 1) + "-" + pad2(td.getDate());
-        st = { fullDone: false, batches: [{ s: tk, e: tk }], total: 0, todayOnly: true };
-        saveMobState(kind, st);
-      } else {
       var disc = await discoverMobDays(kind, fullThreshold, false);
       var total = disc.total;
       if (!total) {
@@ -1085,7 +1080,6 @@ async function syncMobKind(kind, progressFn) {
       }
       st = { fullDone: false, batches: batches, total: total };
       saveMobState(kind, st);
-      }
     }
     var batchTotal = st.batches.length, doneBatches = 0;
     var loadedBefore = (appData[cfg.dataKey] || []).length;
@@ -1105,13 +1099,6 @@ async function syncMobKind(kind, progressFn) {
     return { ok: true };
   }
   var threshold = deltaThresholdIso(kind);
-  if (cfg.todayOnly) {
-    var td2 = getTZNow();
-    var tk2 = td2.getFullYear() + "-" + pad2(td2.getMonth() + 1) + "-" + pad2(td2.getDate());
-    await fetchMobDay(kind, tk2, tk2, true, threshold);
-    setLastSyncIso(kind, startedIso);
-    return { ok: true };
-  }
   var dd = await discoverMobDays(kind, threshold, true);
   if (!dd.total) {
     setLastSyncIso(kind, startedIso);
