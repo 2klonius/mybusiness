@@ -584,11 +584,32 @@ function elCfgReady(kind) {
   var cid = cfg === appSettings ? (cfg.elClientId || cfg.clientId) : (cfg.clientId || cfg.elClientId);
   return !!(elUseOn(kind) && host && cid);
 }
-function proxiedUrl(url) {
+function proxyBase() {
   var p = String(appSettings.proxyUrl || "").trim();
-  if (!p) return url;
+  if (!p) return "";
   if (!/^https?:\/\//i.test(p)) p = "https://" + p;
+  return p;
+}
+function proxiedUrl(url) {
+  var p = proxyBase();
+  if (!p) return url;
   return p + (p.indexOf("?") >= 0 ? "&" : "?") + "url=" + encodeURIComponent(url);
+}
+function proxyRequestArgs(url, opts) {
+  var p = proxyBase();
+  if (!p) return { url: url, opts: opts || {} };
+  var o = opts || {}, h = o.headers || {};
+  var wrap = {
+    __proxy: 1,
+    method: o.method || "GET",
+    auth: h.Authorization || h.authorization || "",
+    contentType: h["Content-Type"] || h["content-type"] || "",
+    body: (o.body !== undefined && o.body !== null) ? o.body : null
+  };
+  return {
+    url: proxiedUrl(url),
+    opts: { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(wrap) }
+  };
 }
 function elErrText(e) {
   var m = String((e && e.message) || e || "");
@@ -620,7 +641,8 @@ async function testProxyConnection() {
 async function fetchWithTimeout(url, opts, ms) {
   ms = ms || 6000;
   var ctrl = new AbortController(), timedOut = false, id = setTimeout(function() { timedOut = true; ctrl.abort(); }, ms);
-  try { return await fetch(proxiedUrl(url), Object.assign({}, opts, { signal: ctrl.signal })); }
+  var pa = proxyRequestArgs(url, opts);
+  try { return await fetch(pa.url, Object.assign({}, pa.opts, { signal: ctrl.signal })); }
   catch (e) {
     if (timedOut || (e && (e.name === "AbortError" || /aborted/i.test(String(e.message || ""))))) {
       throw new Error("таймаут " + Math.round(ms / 1000) + " с: " + url.replace(/^https?:\/\//i, ""));

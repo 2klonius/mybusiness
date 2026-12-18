@@ -23,16 +23,42 @@ export default {
     if (t.protocol !== "https:" || !/(^|\.)1cmycloud\.com$/i.test(t.hostname)) {
       return new Response("Host not allowed", { status: 403, headers: CORS });
     }
+
+    let method = request.method;
+    let auth = request.headers.get("Authorization") || "";
+    let contentType = request.headers.get("Content-Type") || "";
+    let bodyText = null;
+    if (method !== "GET" && method !== "HEAD") {
+      const raw = await request.text();
+      if (/^text\/plain/i.test(contentType) && raw) {
+        try {
+          const w = JSON.parse(raw);
+          if (w && w.__proxy) {
+            method = String(w.method || "POST").toUpperCase();
+            auth = w.auth || "";
+            contentType = w.contentType || "";
+            bodyText = (w.body === null || w.body === undefined) ? null : String(w.body);
+          } else {
+            bodyText = raw;
+          }
+        } catch (e) {
+          bodyText = raw;
+        }
+      } else {
+        bodyText = raw;
+      }
+    }
+
     const headers = new Headers();
-    const auth = request.headers.get("Authorization");
     if (auth) headers.set("Authorization", auth);
-    const ct = request.headers.get("Content-Type");
-    if (ct) headers.set("Content-Type", ct);
-    const init = { method: request.method, headers, redirect: "follow" };
-    if (request.method !== "GET" && request.method !== "HEAD") init.body = await request.arrayBuffer();
+    if (contentType) headers.set("Content-Type", contentType);
+    const init = { method: method, headers: headers, redirect: "follow" };
+    if (bodyText !== null && method !== "GET" && method !== "HEAD") init.body = bodyText;
+
     const resp = await fetch(t.toString(), init);
-    const out = new Headers(resp.headers);
-    ["content-length", "content-encoding", "transfer-encoding", "connection"].forEach(function(k) { out.delete(k); });
+    const out = new Headers();
+    const rct = resp.headers.get("Content-Type");
+    if (rct) out.set("Content-Type", rct);
     for (const k in CORS) out.set(k, CORS[k]);
     out.set("Cache-Control", "no-store");
     return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: out });
