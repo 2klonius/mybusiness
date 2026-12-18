@@ -611,6 +611,11 @@ function proxyRequestArgs(url, opts) {
     opts: { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(wrap) }
   };
 }
+function isRetryableNetErr(e) {
+  var m = String((e && e.message) || e || "");
+  return /^таймаут/.test(m) || /Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m) || /^HTTP 50[234]/.test(m);
+}
+function sleep(ms) { return new Promise(function(res) { setTimeout(res, ms); }); }
 async function httpError(resp, url) {
   var body = "";
   try { body = await resp.text(); } catch (e) {}
@@ -696,11 +701,20 @@ async function getElementToken(isExp) {
   if (pend && pend.url === url && pend.cid === cid && pend.secret === secret) return pend.p;
   var auth = btoa(unescape(encodeURIComponent(cid + ":" + secret)));
   var p = (async function() {
-    var resp = await fetchWithTimeout(url, {
-      method: "POST",
-      headers: { "Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
-      body: "grant_type=client_credentials"
-    }, 20000);
+    var resp = null;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        resp = await fetchWithTimeout(url, {
+          method: "POST",
+          headers: { "Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
+          body: "grant_type=client_credentials"
+        }, 12000);
+        break;
+      } catch (e) {
+        if (attempt === 2 || !isRetryableNetErr(e)) throw e;
+        await sleep(600);
+      }
+    }
     if (!resp.ok) throw await httpError(resp, url);
     var json = await resp.json();
     var tok = json.id_token || json.access_token || "";
@@ -873,6 +887,18 @@ function expChunkDays(minMs, maxMs, total) {
   if (d > spanDays) d = spanDays;
   return d;
 }
+async function fetchExpensesMeta() {
+  var lastErr = null;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    try { return await postElement("expensesmeta", undefined, false, true, 12000); }
+    catch (e) {
+      lastErr = e;
+      if (attempt === 2 || !isRetryableNetErr(e)) throw e;
+      await sleep(600);
+    }
+  }
+  throw lastErr;
+}
 async function fetchExpensesRange(startMs, endMs, onlyChanged, timeoutMs) {
   try {
     var res = await postElement("expensesmob", {
@@ -880,13 +906,12 @@ async function fetchExpensesRange(startMs, endMs, onlyChanged, timeoutMs) {
       ДатаПо: toIso1C(fmtRuDT(new Date(endMs))),
       ТолькоИзмененные: !!onlyChanged,
       СброситьОбновлен: true
-    }, false, true, timeoutMs || 25000);
+    }, false, true, timeoutMs || 12000);
     if (Array.isArray(res)) mergeExpensesFrom1C(res);
     saveSt();
     if (currentTab === "Expenses") renderCurrentTab();
   } catch (e) {
-    var msg = String((e && e.message) || e || "");
-    var retryable = /^таймаут/.test(msg) || /Failed to fetch|NetworkError|Load failed|fetch failed/i.test(msg) || /^HTTP 50[234]/.test(msg);
+    var retryable = isRetryableNetErr(e);
     if (retryable && endMs - startMs >= 1000) {
       var mid = startMs + Math.floor((endMs - startMs) / 2000) * 1000;
       if (mid >= startMs && mid < endMs) {
@@ -915,7 +940,7 @@ async function syncExpensesFromElement(manual) {
     if (st.v !== 2) st = {};
     if (!st.fullDone) {
       if (!st.meta || !st.meta.maxMs) {
-        var meta = await postElement("expensesmeta", undefined, false, true, 30000);
+        var meta = await fetchExpensesMeta();
         var minMs = parseMetaDateMs(meta && meta.ДатаМин), maxMs = parseMetaDateMs(meta && meta.ДатаМакс);
         var total = Number(meta && meta.Количество) || 0;
         if (!total || !minMs || !maxMs || maxMs < minMs) {
@@ -930,7 +955,7 @@ async function syncExpensesFromElement(manual) {
         while (st.cursorMs <= st.meta.maxMs) {
           var endMs = Math.min(st.meta.maxMs, st.cursorMs + st.chunkDays * 86400000 - 1000);
           if (typeof updateExpStatusNote === "function") updateExpStatusNote("Загрузка расходов… " + appData.Expenses.length + " из ~" + st.meta.total);
-          await fetchExpensesRange(st.cursorMs, endMs, false, 25000);
+          await fetchExpensesRange(st.cursorMs, endMs, false, 12000);
           st.cursorMs = endMs + 1000;
           saveExpSyncState(st);
         }
@@ -938,7 +963,7 @@ async function syncExpensesFromElement(manual) {
         saveExpSyncState(st);
       }
     } else {
-      var meta2 = await postElement("expensesmeta", undefined, false, true, 30000);
+      var meta2 = await fetchExpensesMeta();
       var dmin = parseMetaDateMs(meta2 && meta2.ДатаМин), dmax = parseMetaDateMs(meta2 && meta2.ДатаМакс);
       var dtot = Number(meta2 && meta2.Количество) || 0;
       var changed = (meta2 && meta2.Измененные !== undefined) ? (Number(meta2.Измененные) || 0) : dtot;
@@ -947,7 +972,7 @@ async function syncExpensesFromElement(manual) {
         var cur = dmin;
         while (cur <= dmax) {
           var eEnd = Math.min(dmax, cur + deltaChunkDays * 86400000 - 1000);
-          await fetchExpensesRange(cur, eEnd, true, 25000);
+          await fetchExpensesRange(cur, eEnd, true, 12000);
           cur = eEnd + 1000;
         }
       }
