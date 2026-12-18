@@ -68,7 +68,7 @@ try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } ca
 })();
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
-  pinHash: "", pinSalt: "", pinCredId: ""
+  pinHash: "", pinSalt: "", pinCredId: "", proxyUrl: ""
 }, TASK_DEFAULT, storedCfg);
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 
@@ -584,9 +584,26 @@ function elCfgReady(kind) {
   var cid = cfg === appSettings ? (cfg.elClientId || cfg.clientId) : (cfg.clientId || cfg.elClientId);
   return !!(elUseOn(kind) && host && cid);
 }
+function proxiedUrl(url) {
+  var p = String(appSettings.proxyUrl || "").trim();
+  if (!p) return url;
+  return p + (p.indexOf("?") >= 0 ? "&" : "?") + "url=" + encodeURIComponent(url);
+}
+function elErrText(e) {
+  var m = String((e && e.message) || e || "");
+  var hm = /^HTTP (\d+)/.exec(m);
+  if (hm) {
+    var code = hm[1];
+    if (code === "401" || code === "403") return "ошибка доступа (HTTP " + code + ") — проверьте Client-Id и Secret";
+    if (code === "404") return "адрес не найден (HTTP 404) — проверьте настройки подключения";
+    return "ошибка сервера 1С:Элемент (HTTP " + code + ")";
+  }
+  if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return "запрос заблокирован браузером (CORS) или нет сети — укажите прокси-сервер";
+  return m || "нет связи";
+}
 async function fetchWithTimeout(url, opts, ms) {
   var ctrl = new AbortController(), id = setTimeout(function() { ctrl.abort(); }, ms || 6000);
-  try { return await fetch(url, Object.assign({}, opts, { signal: ctrl.signal })); }
+  try { return await fetch(proxiedUrl(url), Object.assign({}, opts, { signal: ctrl.signal })); }
   finally { clearTimeout(id); }
 }
 async function getElementToken(isExp) {
@@ -732,7 +749,7 @@ async function syncAllFromElement(manual) {
     return true;
   } catch (e) {
     syncBusy = false; updateConnBadge(false, "Офлайн"); if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-    if (manual) showToast("Нет связи с 1С:Элемент — данные сохранены в кэше");
+    if (manual) showToast("Нет связи с 1С:Элемент — " + elErrText(e) + ". Данные сохранены в кэше");
     return false;
   } finally { syncBusy = false; }
 }
@@ -758,7 +775,7 @@ async function syncExpensesFromElement(manual) {
     return true;
   } catch (e) {
     expSyncBusy = false; expOnlineMode = false; if (typeof updateExpStatusNote === "function") updateExpStatusNote(); refreshConnBadge();
-    if (manual) showToast("Нет связи с 1С:Элемент — расходы сохранены в кэше");
+    if (manual) showToast("Нет связи с 1С:Элемент (расходы) — " + elErrText(e) + ". Данные сохранены в кэше");
     return false;
   } finally { expSyncBusy = false; }
 }
