@@ -838,10 +838,10 @@ function pushItemToElement(kind, item, isDelete) {
     });
 }
 var MOB_SYNC = {
-  Expenses: { isExp: true, dom: "expenses", meta: "expensesmeta", mob: "expensesmob", dataKey: "Expenses", map: function(r) { return mapExpenseFrom1C(r); }, stateKey: "md_sync_state_Expenses", lastKey: "md_sync_last_Expenses", pageSize: 8, groupTarget: 6 },
-  All: { isExp: false, dom: "tasks", meta: "businessmeta", mob: "businessmob", dataKey: "All", map: function(r) { return mapTaskFrom1C(r); }, stateKey: "md_sync_state_All", lastKey: "md_sync_last_All", pageSize: 10, groupTarget: 8 },
-  Notes: { isExp: false, dom: "tasks", meta: "notesmeta", mob: "notesmob", dataKey: "Notes", map: function(r) { return mapNoteFrom1C(r); }, stateKey: "md_sync_state_Notes", lastKey: "md_sync_last_Notes", notesDelete: true, pageSize: 20, groupTarget: 16 },
-  Vacations: { isExp: false, dom: "tasks", meta: "vacationmeta", mob: "vacationmob", dataKey: "Vacations", map: function(r) { return mapVacFrom1C(r); }, stateKey: "md_sync_state_Vacations", lastKey: "md_sync_last_Vacations", pageSize: 12, groupTarget: 10 }
+  Expenses: { isExp: true, dom: "expenses", meta: "expensesmeta", mob: "expensesmob", dataKey: "Expenses", map: function(r) { return mapExpenseFrom1C(r); }, stateKey: "md_sync_state_Expenses", lastKey: "md_sync_last_Expenses", pageSize: 6, groupTarget: 5 },
+  All: { isExp: false, dom: "tasks", meta: "businessmeta", mob: "businessmob", dataKey: "All", map: function(r) { return mapTaskFrom1C(r); }, stateKey: "md_sync_state_All", lastKey: "md_sync_last_All", pageSize: 8, groupTarget: 7 },
+  Notes: { isExp: false, dom: "tasks", meta: "notesmeta", mob: "notesmob", dataKey: "Notes", map: function(r) { return mapNoteFrom1C(r); }, stateKey: "md_sync_state_Notes", lastKey: "md_sync_last_Notes", notesDelete: true, pageSize: 12, groupTarget: 10 },
+  Vacations: { isExp: false, dom: "tasks", meta: "vacationmeta", mob: "vacationmob", dataKey: "Vacations", map: function(r) { return mapVacFrom1C(r); }, stateKey: "md_sync_state_Vacations", lastKey: "md_sync_last_Vacations", pageSize: 10, groupTarget: 8 }
 };
 var mobNetActive = 0, mobNetQueue = [];
 function mobLimit(task) {
@@ -1028,14 +1028,14 @@ function loadMobState(kind) {
   try { return JSON.parse(localStorage.getItem(MOB_SYNC[kind].stateKey) || "null") || {}; } catch (e) { return {}; }
 }
 function saveMobState(kind, st) {
-  st = st || {}; st.v = 5;
+  st = st || {}; st.v = 6;
   localStorage.setItem(MOB_SYNC[kind].stateKey, JSON.stringify(st));
 }
 async function syncMobKind(kind, progressFn) {
   var cfg = MOB_SYNC[kind];
   var startedIso = toIso1C(fmtRuDT(getTZNow()));
   var st = loadMobState(kind);
-  if (st.v !== 5) st = {};
+  if (st.v !== 6) st = {};
   if (!st.fullDone) {
     var fullThreshold = "2000-01-01T00:00:00";
     if (!Array.isArray(st.batches) || !st.batches.length) {
