@@ -909,3 +909,93 @@ body.app-hidden .lock-ico, body.app-hidden .lock-face.scanning, body.app-hidden 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+/* ---------- 2026-12-20: компактнее, оптимизация, новый год, статистика ---------- */
+:root { --date-h: 32px; --emp-h: 34px; }
+.hdr { padding: calc(14px + env(safe-area-inset-top)) 13px 7px; }
+.hdr h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+.hdr-acts { gap: 5px; }
+.icon-btn { width: 40px; height: 40px; }
+.icon-btn svg { width: 21px; height: 21px; }
+.q-btn.overdue svg { width: 25px; height: 25px; }
+.conn-btn.state-loading svg { animation: connSpin 1.9s linear infinite; }
+.grp-date { height: var(--date-h); font-size: 17px; font-weight: 780; }
+.grp-emp { height: var(--emp-h); font-size: 14px; font-weight: 680; }
+.card { padding: 10px 13px; border-radius: 18px; gap: 5px; }
+.sw-wrap { border-radius: 18px; }
+.card-title { font-size: 14.2px; font-weight: 600; line-height: 1.34; padding-right: 8px; }
+.note-txt { font-size: 13.6px; line-height: 1.41; font-weight: 500; }
+.pill { font-size: 10.8px; font-weight: 650; padding: 3px 8px; border-radius: 9px; }
+.grid { gap: 8px; }
+.sw-result-txt { font-size: 14px; font-weight: 750; }
+.exp-card-title { font-size: 14.8px; font-weight: 650; line-height: 1.34; }
+.exp-card-amount { font-weight: 780; }
+.exp-item { padding: 11px 13px; }
+.exp-card-main { gap: 9px; }
+.exp-card-info { gap: 6px; }
+.exp-today { background: rgba(255, 138, 26, 0.13); }
+html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
+.dock { height: 48px; min-height: 48px; max-height: 48px; gap: 7px; width: calc(100% - 20px); bottom: calc(9px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); }
+.dock-btn { width: 48px; height: 48px; min-height: 48px; max-height: 48px; flex: 0 0 48px; }
+.dock-btn svg { width: 23px; height: 23px; }
+.dock-search { height: 48px; min-height: 48px; max-height: 48px; border-radius: 24px; padding: 0 5px; }
+.dock-search input { height: 48px; font-size: 15.5px; padding: 0 42px 0 41px; }
+.dock-search > svg { width: 18px; height: 18px; left: 14px; }
+.search-clr { width: 36px; height: 36px; right: 6px; }
+.search-clr svg { width: 16px; height: 16px; }
+.app-wrap { padding-bottom: calc(86px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); }
+.bottom-fade { height: calc(98px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); }
+.page-picker { bottom: calc(68px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); box-shadow: none; }
+.modal-ov { background: transparent !important; }
+.pin-pad { grid-template-columns: repeat(3, 86px); gap: 12px; }
+.pin-key { width: 86px; height: 86px; font-size: 34px; }
+.pin-fn { font-size: 24px; }
+/* Уголки отпусков */
+.card.vac-urg-red::before { background: radial-gradient(circle at 100% 0%, rgba(255, 69, 58, 0.58) 0%, rgba(255, 69, 58, 0) 68%); opacity: 1; }
+.card.vac-urg-yellow::before { background: radial-gradient(circle at 100% 0%, rgba(255, 176, 32, 0.55) 0%, rgba(255, 176, 32, 0) 68%); opacity: 1; }
+.card.vac-urg-green::before { background: radial-gradient(circle at 100% 0%, rgba(48, 209, 88, 0.50) 0%, rgba(48, 209, 88, 0) 68%); opacity: 1; }
+/* Вкладки отбора/сортировки */
+.fs-tabs { display: flex; gap: 5px; padding: 4px; background: var(--panel); border-radius: 999px; flex-shrink: 0; }
+.fs-tab { flex: 1; border: none; background: transparent; color: var(--muted); font-weight: 750; font-size: 13.5px; padding: 8px 8px; border-radius: 999px; font-family: inherit; cursor: pointer; transition: background 0.18s, color 0.18s; }
+.fs-tab.active { background: var(--acc); color: #fff; }
+/* Сводная статистика расходов */
+.stats-filters { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.stats-body { flex: 1 1 auto; overflow: auto; }
+.stats-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.stats-table th { text-align: left; color: var(--muted); font-weight: 700; font-size: 11.5px; padding: 6px; border-bottom: 1px solid var(--pill-bg); }
+.stats-table td { padding: 7px 6px; border-bottom: 1px solid var(--pill-bg); vertical-align: top; word-break: break-word; }
+.stats-table th:nth-child(2), .stats-table td:nth-child(2) { text-align: right; width: 52px; white-space: nowrap; }
+.stats-table th:nth-child(3), .stats-table td:nth-child(3) { text-align: right; width: 102px; white-space: nowrap; font-weight: 700; }
+.stats-table .stats-sub td { color: var(--muted); font-size: 12px; padding-left: 14px; }
+.stats-table tfoot td { font-weight: 800; border-top: 1.5px solid var(--card-brd); border-bottom: none; padding-top: 9px; }
+.stats-table .stats-sum { color: var(--acc); font-variant-numeric: tabular-nums; }
+.stats-table .stats-empty { text-align: center; color: var(--muted); padding: 20px !important; }
+.rem-chk { margin-top: 2px; }
+/* Плавное выделение */
+.card.sel-pressing { scale: 0.955; transition: scale 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, background-color 0.22s ease; }
+.card.selected { animation: selPop 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes selPop { 0% { scale: 0.955; } 100% { scale: 1; } }
+/* Новогоднее оформление */
+#snowCanvas { position: fixed; inset: 0; z-index: 18; pointer-events: none; display: none; }
+html.xmas body { background-image: radial-gradient(circle at 15% 0%, rgba(140, 190, 255, 0.09), transparent 42%), radial-gradient(circle at 85% 100%, rgba(255, 180, 120, 0.07), transparent 42%); }
+html.xmas .btn, html.xmas .dock-btn { position: relative; }
+html.xmas .sw-wrap .card::after, html.xmas .icon-btn::after, html.xmas .btn::after, html.xmas .dock-btn::after {
+  content: ""; position: absolute; top: 0; left: 8px; right: 8px; height: 5px; pointer-events: none; z-index: 6; opacity: 0.92;
+  background:
+    radial-gradient(circle at 3px 4px, rgba(255,255,255,0.95) 2.1px, transparent 2.6px) 0 0/11px 6px repeat-x,
+    radial-gradient(circle at 7px 3px, rgba(255,255,255,0.72) 1.5px, transparent 2px) 0 1px/13px 6px repeat-x;
+  border-radius: 18px 18px 0 0;
+}
+html.xmas .icon-btn::after, html.xmas .btn::after, html.xmas .dock-btn::after { left: 22%; right: 22%; height: 4px; opacity: 0.78; }
+html.xmas .fc {
+  background-image:
+    radial-gradient(circle at 5px 2px, rgba(255,255,255,0.82) 1.4px, transparent 1.8px),
+    radial-gradient(circle at 17px 3px, rgba(255,255,255,0.58) 1.1px, transparent 1.5px);
+  background-repeat: repeat-x;
+  background-size: 26px 5px;
+  background-position: 0 0;
+}
+html[data-theme="light"].xmas .fc { background-image: radial-gradient(circle at 5px 2px, rgba(150,185,230,0.55) 1.4px, transparent 1.8px), radial-gradient(circle at 17px 3px, rgba(150,185,230,0.4) 1.1px, transparent 1.5px); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  #snowCanvas { display: none !important; }
+}

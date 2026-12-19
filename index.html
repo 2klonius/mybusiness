@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png?v=2" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2" />
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=2" />
-  <link rel="stylesheet" href="styles.css?v=20261219d" />
+  <link rel="stylesheet" href="styles.css?v=20261220b" />
 </head>
 <body>
   <div class="toast" id="toast">Готово</div>
@@ -66,10 +66,9 @@
           </div>
           <div class="hdr-acts">
             <button type="button" class="icon-btn sel-clear" id="selClearBtn" onclick="clearSelection()" title="Снять выделение" aria-label="Снять выделение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span class="q-cnt-badge" id="selCnt"></span></button>
-            <button type="button" class="icon-btn conn-btn offline" id="connBadge" onclick="doPullRefresh()" title="Синхронизация" aria-label="Синхронизация"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="3" y1="3" x2="21" y2="21"/></svg></button>
+            <button type="button" class="icon-btn conn-btn offline" id="connBadge" onclick="doPullRefresh()" title="Синхронизация" aria-label="Синхронизация"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="3" y1="3" x2="21" y2="21"/></svg><span class="q-cnt-badge" id="connQueueCnt"></span></button>
             <div class="quick-bar" id="quickBar"></div>
-            <button type="button" class="icon-btn" id="btnFilt" onclick="openFilterModal()" title="Фильтр" aria-label="Фильтр"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span class="q-cnt-badge" id="filtCnt"></span></button>
-            <button type="button" class="icon-btn" id="btnSort" onclick="openSortModal()" title="Сортировка" aria-label="Сортировка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M21 16l-4 4-4-4"/></svg><span class="q-cnt-badge" id="sortCnt"></span></button>
+            <button type="button" class="icon-btn" id="btnFilt" onclick="openFilterSortModal('filter')" title="Отбор и сортировка" aria-label="Отбор и сортировка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span class="q-cnt-badge" id="filtCnt"></span></button>
             <button type="button" class="icon-btn settings-close" id="settingsCloseBtn" onclick="closeSettings()" title="Закрыть настройки" aria-label="Закрыть настройки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
           </div>
         </div>
@@ -102,7 +101,7 @@
   </div>
   <div class="modal-ov" id="mOv" onclick="if(event.target.id==='mOv')attemptCloseModal()"><div class="modal" id="mSheet"></div></div>
   <div class="modal-ov ask-ov" id="askOv" onclick="if(event.target.id==='askOv')closeAsk()"><div class="modal ask-modal" id="askSheet"></div></div>
-  <script src="core.js?v=20261219d"></script>
-  <script src="ui.js?v=20261219d"></script>
+  <script src="core.js?v=20261220b"></script>
+  <script src="ui.js?v=20261220b"></script>
 </body>
 </html>

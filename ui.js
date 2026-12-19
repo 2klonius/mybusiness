@@ -127,8 +127,8 @@ function countFilterRules(node) {
 function updateFilterSortBadges() {
   var fc = document.getElementById("filtCnt"), sc = document.getElementById("sortCnt");
   var hide = currentTab === "Settings";
-  if (fc) { var fn = hide ? 0 : countFilterRules(filterTree[currentTab]); fc.textContent = fn > 0 ? String(fn) : ""; }
-  if (sc) { var sn = hide ? 0 : (sortRules[currentTab] || []).length; sc.textContent = sn > 0 ? String(sn) : ""; }
+  if (fc) { var fn = hide ? 0 : countFilterRules(filterTree[currentTab]) + (sortRules[currentTab] || []).length; fc.textContent = fn > 0 ? String(fn) : ""; }
+  if (sc) { sc.textContent = ""; }
 }
 function fmtDateCompact(s, withTime) {
   var d = parseRuDate(s); if (!d) return String(s || "Без даты");
@@ -153,7 +153,7 @@ function renderQuickBar() {
   if (!qb) return;
   if (currentTab === "Expenses") {
     if (quickFilter.length) quickFilter = quickFilter.filter(function(x) { return x !== "expFuture" && x !== "expPast"; });
-    qb.innerHTML = "";
+    qb.innerHTML = '<button type="button" class="icon-btn q-btn exp-stats-btn" onclick="openExpenseStats()" title="Сводная статистика" aria-label="Сводная статистика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>';
     updateHeaderHeight();
     return;
   }
@@ -165,9 +165,11 @@ function renderQuickBar() {
     if (st === "overdue") ovCnt++;
     else if (st === "today") tdCnt++;
   });
-  if (quickFilter.indexOf("overdue") !== -1 && ovCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "overdue"; });
+    if (quickFilter.indexOf("overdue") !== -1 && ovCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "overdue"; });
   if (quickFilter.indexOf("today") !== -1 && tdCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "today"; });
-  var html = "";
+  var notifyCnt = (appData.All || []).filter(function(it) { return isTaskActive(it) && it.Напоминание; }).length;
+  var html = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notify") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notify\')" title="С напоминанием: ' + notifyCnt + '" aria-label="Только с уведомлениями"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>' + (notifyCnt > 0 ? '<span class="q-cnt-badge">' + notifyCnt + '</span>' : '') + '</button>';
+  if (ovCnt > 0) html += '<button type="button" class="icon-btn q-btn overdue ' + (quickFilter.indexOf("overdue") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'overdue\')" title="Просрочено: ' + ovCnt + '" aria-label="Просрочено">' + FLAME_SVG + '<span class="q-cnt-badge">' + ovCnt + '</span></button>';
   if (ovCnt > 0) html += '<button type="button" class="icon-btn q-btn overdue ' + (quickFilter.indexOf("overdue") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'overdue\')" title="Просрочено: ' + ovCnt + '" aria-label="Просрочено">' + FLAME_SVG + '<span class="q-cnt-badge">' + ovCnt + '</span></button>';
   if (tdCnt > 0) html += '<button type="button" class="icon-btn q-btn today ' + (quickFilter.indexOf("today") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'today\')" title="Сегодня: ' + tdCnt + '" aria-label="Сегодня">' + CAL_SVG + '<span class="q-cnt-badge">' + tdCnt + '</span></button>';
   qb.innerHTML = html;
@@ -300,7 +302,7 @@ function syncTabUI(tab) {
   var isSet = tab === "Settings";
   var dock = document.getElementById("dock"); if (dock) dock.classList.toggle("settings-mode", isSet);
   var sb = document.getElementById("searchBox"); if (sb) sb.style.display = isSet ? "none" : "flex";
-  var sortBtn = document.getElementById("btnSort"); if (sortBtn) sortBtn.style.display = isSet ? "none" : "inline-flex";
+  var sortBtn = document.getElementById("btnSort"); if (sortBtn) sortBtn.style.display = "none";
   var filtBtn = document.getElementById("btnFilt"); if (filtBtn) filtBtn.style.display = isSet ? "none" : "inline-flex";
   var scb = document.getElementById("settingsCloseBtn"); if (scb) scb.style.display = isSet ? "inline-flex" : "none";
   document.body.classList.toggle("tab-all", tab === "All");
@@ -356,7 +358,12 @@ function renderCurrentTab() {
     var pActive = typeof pendingSwipes !== "undefined" && pendingSwipes.some(function(r) { return r.tabAt === currentTab && r.targets.indexOf(i) !== -1; });
     if (it.Удалена && !pActive) continue;
     if (!pActive) {
-      if (currentTab === "All" && quickFilter.length && (!isTaskActive(it) || quickFilter.indexOf(getTaskDayState(it)) === -1)) continue;
+      if (currentTab === "All" && quickFilter.length) {
+        if (!isTaskActive(it)) continue;
+        if (quickFilter.indexOf("notify") !== -1 && !it.Напоминание) continue;
+        var dayF = quickFilter.filter(function(x) { return x === "overdue" || x === "today"; });
+        if (dayF.length && dayF.indexOf(getTaskDayState(it)) === -1) continue;
+      }
       if (currentTab === "Expenses" && quickFilter.length) {
         var expSt = getExpenseDayState(it);
         if (expSt === "future" && quickFilter.indexOf("expFuture") === -1) continue;
@@ -466,6 +473,7 @@ function cardTask(it) {
   var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
   var p = '<span class="pill c-red">' + fmtDate(it.ДатаВыполнения, true) + '</span>';
   if (it.Категория) p += '<span class="pill c-amb">' + esc(it.Категория) + '</span>';
+  if (it.Напоминание) p += '<span class="pill c-blu">🔔 ' + fmtDate(it.Напоминание, true) + '</span>';
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
   return wrapSwipe(dot + '<div class="card-top"><div class="card-title">' + linkify(it.ТекстДела || "Без названия") + '</div></div><div class="pills">' + p + '</div>', "All", it._i, done, selectedSet.has(it._i), pCls);
 }
@@ -473,9 +481,21 @@ function cardNote(it) {
   var dtPill = '<div class="pills"><span class="pill c-gry">' + fmtDate(it.Период, true) + '</span></div>';
   return wrapSwipe('<div class="note-txt">' + linkify(it.ТекстЗаписи || "") + '</div>' + dtPill, "Notes", it._i, false, selectedSet.has(it._i), "");
 }
+function vacUrgencyClass(it) {
+  if (!it || it.Статус === "Отменен") return "";
+  var d = parseRuDate(it.ДатаНачала); if (!d) return "";
+  var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  var days = Math.round((d0 - t0) / 86400000);
+  if (days <= 14) return "vac-urg-red";
+  if (days <= 28) return "vac-urg-yellow";
+  if (days <= 56) return "vac-urg-green";
+  return "";
+}
 function cardVac(it) {
-  var cm = it.Комментарий ? '<div style="font-size:14.5px;color:var(--muted)">' + linkify(it.Комментарий) + '</div>' : '';
-  return wrapSwipe('<div class="card-top"><div class="card-title">' + esc(it.Сотрудник || "Без сотрудника") + '</div></div>' + cm + '<div class="pills"><span class="pill c-red">' + fmtDate(it.ДатаНачала) + '</span><span class="pill c-red">' + fmtDate(it.ДатаОкончания) + '</span><span class="pill c-blu">' + (it.КоличествоДней || 0) + ' дн.</span></div>', "Vacations", it._i, it.Статус === "Отменен", selectedSet.has(it._i), "");
+  var cm = it.Комментарий ? '<div style="font-size:13.5px;color:var(--muted)">' + linkify(it.Комментарий) + '</div>' : '';
+  var urg = vacUrgencyClass(it);
+  return wrapSwipe('<div class="card-top"><div class="card-title">' + esc(it.Сотрудник || "Без сотрудника") + '</div></div>' + cm + '<div class="pills"><span class="pill c-red">' + fmtDate(it.ДатаНачала) + '</span><span class="pill c-red">' + fmtDate(it.ДатаОкончания) + '</span><span class="pill c-blu">' + (it.КоличествоДней || 0) + ' дн.</span></div>', "Vacations", it._i, it.Статус === "Отменен", selectedSet.has(it._i), urg);
 }
 /* ---------- Расходы ---------- */
 var PLUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
@@ -1707,7 +1727,8 @@ function execSwipe(act, idx, ev) {
     var created = [];
     targets.forEach(function(i) {
       var nt = appData.Notes[i]; if (!nt) return;
-      var task = { Дата: fmtRuDT(now), ДатаВыполнения: fmtRuDT(now), Категория: "Общее", Исполнитель: appSettings.defEmp || "", ТекстДела: String(nt.ТекстЗаписи || "").slice(0, 1000), Приоритет: "Средний", СтатусДела: "Не начато", Идентификатор: genUUID() };
+      var tz0 = getTZNow(), day0 = fmtRuDT(new Date(tz0.getFullYear(), tz0.getMonth(), tz0.getDate(), 0, 0, 0));
+      var task = { Дата: fmtRuDT(tz0), ДатаВыполнения: day0, Категория: "Общее", Исполнитель: appSettings.defEmp || "", ТекстДела: String(nt.ТекстЗаписи || "").slice(0, 1000), Приоритет: "Средний", СтатусДела: "Не начато", Идентификатор: genUUID() };
       appData.All.unshift(task); created.push(task);
     });
     if (!created.length) return;
@@ -1875,18 +1896,19 @@ function xBtn(js) { return '<button type="button" class="x-btn" onclick="' + js 
 function moveBtns(jsUp, jsDown, canUp, canDown) {
   return '<button type="button" class="move-btn" ' + (canUp ? 'onclick="' + jsUp + '"' : 'disabled') + ' title="Выше" aria-label="Выше">' + UP_SVG + '</button><button type="button" class="move-btn" ' + (canDown ? 'onclick="' + jsDown + '"' : 'disabled') + ' title="Ниже" aria-label="Ниже">' + DOWN_SVG + '</button>';
 }
+var filterSortTab = "filter";
 function moveFilterNode(path, dir) {
   var parent = getNodeByPath(filterTree[currentTab], path.slice(0, -1)); if (!parent || !parent.children) return;
   var i = path[path.length - 1], j = i + dir;
   if (j < 0 || j >= parent.children.length) return;
   var t = parent.children[i]; parent.children[i] = parent.children[j]; parent.children[j] = t;
-  openFilterModal();
+  openFilterSortModal("filter");
 }
 function moveSortRule(idx, dir) {
   var sr = sortRules[currentTab], j = idx + dir;
   if (j < 0 || j >= sr.length) return;
   var t = sr[idx]; sr[idx] = sr[j]; sr[j] = t;
-  openSortModal();
+  openFilterSortModal("sort");
 }
 function renderFilterNode(node, path, flds, opItems) {
   var pStr = JSON.stringify(path);
@@ -1894,34 +1916,39 @@ function renderFilterNode(node, path, flds, opItems) {
   var i = path.length ? path[path.length - 1] : -1;
   var total = parent && parent.children ? parent.children.length : 0;
   var mv = path.length ? moveBtns("moveFilterNode(" + pStr + ",-1)", "moveFilterNode(" + pStr + ",1)", i > 0, i < total - 1) : "";
-  var delJs = "getNodeByPath(filterTree[currentTab]," + JSON.stringify(path.slice(0, -1)) + ").children.splice(" + i + ",1);openFilterModal()";
+  var delJs = "getNodeByPath(filterTree[currentTab]," + JSON.stringify(path.slice(0, -1)) + ").children.splice(" + i + ",1);openFilterSortModal('filter')";
   if (node.type === "group") {
     var gSel = buildSelect("", [{ v: "AND", l: "Группа «И» (все)" }, { v: "OR", l: "Группа «ИЛИ» (любое)" }], node.op, "getNodeByPath(filterTree[currentTab]," + pStr + ").op=value");
     var delB = path.length === 0 ? "" : xBtn(delJs);
     var chHtml = (node.children || []).map(function(c, idx) { return renderFilterNode(c, path.concat(idx), flds, opItems); }).join("");
-    return '<div class="f-tree-grp"><div class="rule-top">' + gSel + mv + delB + '</div>' + chHtml + '<div class="row2"><button type="button" class="btn btn-sec btn-sm" onclick="getNodeByPath(filterTree[currentTab],' + pStr + ').children.push({type:\'rule\',field:FIELDS_MAP[currentTab][0],op:\'eq\',val:\'\'});openFilterModal()">+ Условие</button><button type="button" class="btn btn-sec btn-sm" onclick="getNodeByPath(filterTree[currentTab],' + pStr + ').children.push({type:\'group\',op:\'AND\',children:[]});openFilterModal()">+ Группа</button></div></div>';
+    return '<div class="f-tree-grp"><div class="rule-top">' + gSel + mv + delB + '</div>' + chHtml + '<div class="row2"><button type="button" class="btn btn-sec btn-sm" onclick="getNodeByPath(filterTree[currentTab],' + pStr + ').children.push({type:\'rule\',field:FIELDS_MAP[currentTab][0],op:\'eq\',val:\'\'});openFilterSortModal(\'filter\')">+ Условие</button><button type="button" class="btn btn-sec btn-sm" onclick="getNodeByPath(filterTree[currentTab],' + pStr + ').children.push({type:\'group\',op:\'AND\',children:[]});openFilterSortModal(\'filter\')">+ Группа</button></div></div>';
   }
   return '<div class="rule-box"><div class="rule-top">' + buildSelect("", flds, node.field, "getNodeByPath(filterTree[currentTab]," + pStr + ").field=value") + mv + xBtn(delJs) + '</div><div class="row2">' + buildSelect("", opItems, node.op, "getNodeByPath(filterTree[currentTab]," + pStr + ").op=value") + '<input type="text" class="fc" placeholder="Значение..." value="' + esc(node.val) + '" oninput=\'getNodeByPath(filterTree[currentTab],' + pStr + ').val=this.value\' /></div></div>';
 }
-function openFilterModal() {
-  var flds = FIELDS_MAP[currentTab], opItems = OPS.map(function(o) { return { v: o.id, l: o.name }; });
-  var m = document.getElementById("mSheet");
-  document.body.classList.remove("form-open");
-  m.classList.remove("form-modal"); m.classList.add("list-modal");
-  m.innerHTML = '<div class="m-head"><h2>Фильтры списка</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div class="modal-body">' + renderFilterNode(filterTree[currentTab], [], flds, opItems) + '</div><div class="m-foot"><button type="button" class="btn btn-del" onclick="filterTree=JSON.parse(JSON.stringify(DEFAULT_FILTERS));openFilterModal()">Сбросить</button><button type="button" class="btn btn-pri" onclick="saveCfg();closeModal(true);animateListChange(function(){renderCurrentTab();})">Применить</button></div>';
-  openModalSheet();
-}
-function openSortModal() {
+function renderSortBody() {
   var sr = sortRules[currentTab], flds = FIELDS_MAP[currentTab], dirItems = [{ v: "asc", l: "По возр. ↑" }, { v: "desc", l: "По убыв. ↓" }];
   var rows = sr.map(function(r, idx) {
-    return '<div class="sort-item"><div class="sort-row"><span class="badge">' + (idx + 1) + '</span>' + buildSelect("", flds, r.field, "sortRules[currentTab][" + idx + "].field=value") + xBtn("sortRules[currentTab].splice(" + idx + ",1);openSortModal()") + '</div><div class="sort-row">' + buildSelect("", dirItems, r.dir, "sortRules[currentTab][" + idx + "].dir=value") + moveBtns("moveSortRule(" + idx + ",-1)", "moveSortRule(" + idx + ",1)", idx > 0, idx < sr.length - 1) + '</div></div>';
+    return '<div class="sort-item"><div class="sort-row"><span class="badge">' + (idx + 1) + '</span>' + buildSelect("", flds, r.field, "sortRules[currentTab][" + idx + "].field=value") + xBtn("sortRules[currentTab].splice(" + idx + ",1);openFilterSortModal('sort')") + '</div><div class="sort-row">' + buildSelect("", dirItems, r.dir, "sortRules[currentTab][" + idx + "].dir=value") + moveBtns("moveSortRule(" + idx + ",-1)", "moveSortRule(" + idx + ",1)", idx > 0, idx < sr.length - 1) + '</div></div>';
   }).join("");
+  return (rows || '<div style="text-align:center;color:var(--muted);padding:12px;font-size:14px">Сортировка не задана</div>') + '<button type="button" class="btn btn-sec btn-sm" onclick="sortRules[currentTab].push({field:FIELDS_MAP[currentTab][0],dir:\'asc\'});openFilterSortModal(\'sort\')">+ Добавить колонку</button>';
+}
+function openFilterSortModal(tab) {
+  if (tab) filterSortTab = tab;
+  var flds = FIELDS_MAP[currentTab], opItems = OPS.map(function(o) { return { v: o.id, l: o.name }; });
+  var active = filterSortTab === "sort" ? "sort" : "filter";
+  var bodyHtml = active === "sort" ? renderSortBody() : renderFilterNode(filterTree[currentTab], [], flds, opItems);
+  var resetJs = active === "sort" ? "sortRules=JSON.parse(JSON.stringify(DEFAULT_SORTS));openFilterSortModal('sort')" : "filterTree=JSON.parse(JSON.stringify(DEFAULT_FILTERS));openFilterSortModal('filter')";
   var m = document.getElementById("mSheet");
   document.body.classList.remove("form-open");
   m.classList.remove("form-modal"); m.classList.add("list-modal");
-  m.innerHTML = '<div class="m-head"><h2>Сортировка</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div class="modal-body">' + (rows || '<div style="text-align:center;color:var(--muted);padding:12px;font-size:14px">Сортировка не задана</div>') + '<button type="button" class="btn btn-sec btn-sm" onclick="sortRules[currentTab].push({field:FIELDS_MAP[currentTab][0],dir:\'asc\'});openSortModal()">+ Добавить колонку</button></div><div class="m-foot"><button type="button" class="btn btn-del" onclick="sortRules=JSON.parse(JSON.stringify(DEFAULT_SORTS));openSortModal()">Сбросить</button><button type="button" class="btn btn-pri" onclick="saveCfg();closeModal(true);animateListChange(function(){renderCurrentTab();})">Применить</button></div>';
+  m.innerHTML = '<div class="m-head"><h2>Отбор и сортировка</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div>' +
+    '<div class="fs-tabs"><button type="button" class="fs-tab ' + (active === "filter" ? "active" : "") + '" onclick="openFilterSortModal(\'filter\')">Отбор</button><button type="button" class="fs-tab ' + (active === "sort" ? "active" : "") + '" onclick="openFilterSortModal(\'sort\')">Сортировка</button></div>' +
+    '<div class="modal-body">' + bodyHtml + '</div>' +
+    '<div class="m-foot"><button type="button" class="btn btn-del" onclick="' + resetJs + '">Сбросить</button><button type="button" class="btn btn-pri" onclick="saveCfg();closeModal(true);animateListChange(function(){renderCurrentTab();})">Применить</button></div>';
   openModalSheet();
 }
+function openFilterModal() { openFilterSortModal("filter"); }
+function openSortModal() { openFilterSortModal("sort"); }
 function updateTaskStatusNote(forceText) {
   var el = document.getElementById("elStatusNote"); if (!el) return;
   var text = forceText || (syncBusy ? "Синхронизация…" : (onlineMode
@@ -1946,15 +1973,15 @@ function renderSettings(area) {
   area.innerHTML = '<div class="grid">' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3><span class="sync-tag task">Дела · Блокнот · Отпуска</span></div>' +
     '<p class="settings-note" id="elStatusNote"></p>' +
-    '<div class="fg"><label>Ссылка на таблицу</label><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-sec btn-sm" onclick="syncSheetData(true)">Обновить</button><button type="button" class="btn btn-sec btn-sm" onclick="testSheetWriteUrl()">Проверить запись</button></div></div>' +
-    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Расходы</h3><span class="sync-tag exp">Локально</span></div></div>' +
+    '<div class="fg"><label>Ссылка на таблицу дел</label><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
+    '<div class="fg"><label>Ссылка на таблицу расходов</label><input type="text" class="fc" placeholder="https://docs.google.com/spreadsheets/..." value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     faceBtn +
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
     '<div class="card settings-card"><h3>Оформление и регион</h3>' +
     '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
-    '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", d.employees, appSettings.defEmp, "appSettings.defEmp=value;saveCfg()") + '</div></div></div>' +
+    '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", d.employees, appSettings.defEmp, "appSettings.defEmp=value;saveCfg()") + '</div></div>' +
+    '<label class="chk-row"><input type="checkbox" ' + (appSettings.xmas ? "checked" : "") + ' onchange="setXmasMode(this.checked)" /> 🎄 Новогоднее оформление</label></div>' +
     '<div class="card settings-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="settings-note">Кэш: ' + esc(upd) + ' · версия ' + esc(APP_VER) + '</div><button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
   updateTaskStatusNote();
 }
@@ -1966,6 +1993,9 @@ function refreshFormSummary() {
     var st = val("f_s"), pr = val("f_p"), cat = val("f_c"), emp = val("f_e"), dt = val("f_d");
     if (dt) parts.push(fmtDateCompact(fromInDT(dt), true));
     if (cat) parts.push(cat); if (emp) parts.push(emp); if (pr) parts.push(pr); if (st) parts.push(st);
+    var remOn = val("f_rem_on");
+    var remCb = document.getElementById("f_rem_on");
+    if (remCb && remCb.checked) { var rv = val("f_rem"); if (rv) parts.push("🔔 " + fmtDateCompact(fromInDT(rv), true)); }
   } else if (modalCtx.sh === "Notes") {
     var nd = val("f_nd"); if (nd) parts.push(fmtDateCompact(fromInDT(nd), true));
   } else if (modalCtx.sh === "Vacations") {
@@ -2064,6 +2094,8 @@ function openEdit(sh, idx, isNewFlag) {
       '<div class="fg"><label>Категория</label>' + buildSelect("f_c", d.categories, it.Категория || "Общее", "cardDirty=true;refreshFormSummary()") + '</div>' +
       '<div class="fg"><label>Исполнитель</label>' + buildSelect("f_e", d.employees, it.Исполнитель, "cardDirty=true;refreshFormSummary()") + '</div>' +
       '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" oninput="cardDirty=true;refreshFormSummary()" /></div>' +
+      '<div class="fg"><label class="chk-row rem-chk"><input type="checkbox" id="f_rem_on" ' + (it.Напоминание ? 'checked' : '') + ' onchange="toggleRemField(this.checked);cardDirty=true;refreshFormSummary()" /> 🔔 Уведомление</label>' +
+      '<div id="f_rem_wrap" style="display:' + (it.Напоминание ? '' : 'none') + '"><input type="datetime-local" class="fc" id="f_rem" value="' + toInDT(it.Напоминание || fmtRuDT(getTZNow())) + '" oninput="cardDirty=true;refreshFormSummary()" /></div></div>' +
       panelCloseTag + '</div>' +
       '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveTask(' + idx + ')">Сохранить</button></div>';
   } else if (sh === "Notes") {
@@ -2090,18 +2122,35 @@ function openEdit(sh, idx, isNewFlag) {
   refreshFormSummary();
   openModalSheet();
 }
+function toggleRemField(on) {
+  var w = document.getElementById("f_rem_wrap");
+  if (w) w.style.display = on ? "" : "none";
+  if (on) notifyPermissionRequest();
+}
 function openCreateModal() {
   if (currentTab === "Settings") return;
   if (currentTab === "Expenses") { openCreateExpense(true); return; }
   closeAllSwipes();
-  var d = getDicts(), now = fmtRuDT(getTZNow()), newId = genUUID();
-  if (currentTab === "All") appData.All.unshift({ Дата: now, ДатаВыполнения: now, Категория: "Общее", Исполнитель: appSettings.defEmp || d.employees[0] || "", ТекстДела: "", Приоритет: "Средний", СтатусДела: "Не начато", Идентификатор: newId });
+  var d = getDicts(), tzNow = getTZNow(), now = fmtRuDT(tzNow), newId = genUUID();
+  var dayStart = fmtRuDT(new Date(tzNow.getFullYear(), tzNow.getMonth(), tzNow.getDate(), 0, 0, 0));
+  if (currentTab === "All") appData.All.unshift({ Дата: now, ДатаВыполнения: dayStart, Категория: "Общее", Исполнитель: appSettings.defEmp || d.employees[0] || "", ТекстДела: "", Приоритет: "Средний", СтатусДела: "Не начато", Идентификатор: newId });
   else if (currentTab === "Notes") appData.Notes.unshift({ Период: now, ТекстЗаписи: "", Идентификатор: newId });
-  else if (currentTab === "Vacations") { var t = toInD(getTZNow()); appData.Vacations.unshift({ Дата: now, ДатаНачала: fromInD(t), ДатаОкончания: fromInD(t), Сотрудник: appSettings.defEmp || d.employees[0] || "", КоличествоДней: 1, Статус: "Черновик", Комментарий: "", Идентификатор: newId }); }
+  else if (currentTab === "Vacations") { var t = toInD(tzNow); appData.Vacations.unshift({ Дата: now, ДатаНачала: fromInD(t), ДатаОкончания: fromInD(t), Сотрудник: appSettings.defEmp || d.employees[0] || "", КоличествоДней: 1, Статус: "Черновик", Комментарий: "", Идентификатор: newId }); }
   openEdit(currentTab, 0, true);
 }
 function saveTask(i) {
   var it = appData.All[i];
+  var remCb = document.getElementById("f_rem_on");
+  var remOn = !!(remCb && remCb.checked);
+  var remEl = document.getElementById("f_rem");
+  var remVal = remOn && remEl && remEl.value ? fromInDT(remEl.value) : "";
+  if (remOn) notifyPermissionRequest();
+  if (remVal !== (it.Напоминание || "")) {
+    it.Напоминание = remVal;
+    it.НапоминаниеОтправлено = false;
+  } else if (!remVal) {
+    it.Напоминание = ""; it.НапоминаниеОтправлено = false;
+  }
   Object.assign(it, { ДатаВыполнения: fromInDT(document.getElementById("f_d").value), Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim().slice(0, 1000), Приоритет: document.getElementById("f_p").value, СтатусДела: document.getElementById("f_s").value, Идентификатор: it.Идентификатор || genUUID() });
   var deletedNotes = [];
   if (modalCtx.fromNotes) {
@@ -2114,6 +2163,8 @@ function saveTask(i) {
   saveSt();
   queueSheetUpsert("All", it);
   deletedNotes.forEach(function(id) { if (id) queueSheetDelete("Notes", id); });
+  if (typeof updateReminderBadge === "function") updateReminderBadge();
+  if (typeof checkDueReminders === "function") checkDueReminders();
   cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
 }
 function saveNote(i) {
@@ -2186,6 +2237,161 @@ function clearAll() {
     renderCurrentTab(); showToast("Кэш очищен");
   }
 }
+/* ---------- Сводная статистика расходов ---------- */
+var expStatsCfg = { from: "", to: "", type: "", q: "", byDesc: false, sort: "sum_desc" };
+try {
+  var __es = JSON.parse(localStorage.getItem("md_exp_stats") || "{}") || {};
+  Object.keys(__es).forEach(function(k) { expStatsCfg[k] = __es[k]; });
+} catch (e) {}
+function expStatsSave() { try { localStorage.setItem("md_exp_stats", JSON.stringify(expStatsCfg)); } catch (e) {} }
+function expStatsSet(k, v) { expStatsCfg[k] = v; expStatsSave(); renderExpenseStatsModal(); }
+function expStatsReset() { expStatsCfg = { from: "", to: "", type: "", q: "", byDesc: false, sort: "sum_desc" }; expStatsSave(); renderExpenseStatsModal(); }
+function expStatsData() {
+  var rows = [], q = String(expStatsCfg.q || "").trim().toLowerCase();
+  var fromD = expStatsCfg.from ? new Date(expStatsCfg.from + "T00:00:00").getTime() : 0;
+  var toD = expStatsCfg.to ? new Date(expStatsCfg.to + "T23:59:59").getTime() : 0;
+  (appData.Expenses || []).forEach(function(doc) {
+    if (!doc || doc.Удалена) return;
+    var dd = parseRuDate(doc.Дата), ts = dd ? dd.getTime() : 0;
+    if (fromD && (!ts || ts < fromD)) return;
+    if (toD && (!ts || ts > toD)) return;
+    var list = (doc.Расходы || []);
+    if (!list.length) list = [{ ВидРасходаНаименование: doc.Содержание || "Без вида", Описание: "", СуммаРасхода: doc.Сумма || 0 }];
+    list.forEach(function(r) {
+      var type = String(r.ВидРасходаНаименование || "").trim() || "Без вида";
+      var desc = String(r.Описание || "").trim() || "Без описания";
+      var sum = round2(expNum(r.СуммаРасхода));
+      if (expStatsCfg.type && type !== expStatsCfg.type) return;
+      if (q && (type + " " + desc).toLowerCase().indexOf(q) === -1) return;
+      rows.push({ type: type, desc: desc, sum: sum });
+    });
+  });
+  var map = {}, groups = [];
+  rows.forEach(function(r) {
+    if (!map[r.type]) { map[r.type] = { type: r.type, count: 0, sum: 0, descs: {}, dOrder: [] }; groups.push(map[r.type]); }
+    var g = map[r.type]; g.count++; g.sum = round2(g.sum + r.sum);
+    if (!g.descs[r.desc]) { g.descs[r.desc] = { desc: r.desc, count: 0, sum: 0 }; g.dOrder.push(r.desc); }
+    g.descs[r.desc].count++; g.descs[r.desc].sum = round2(g.descs[r.desc].sum + r.sum);
+  });
+  groups.forEach(function(g) {
+    g.dList = g.dOrder.map(function(d) { return g.descs[d]; });
+    g.dList.sort(function(a, b) {
+      if (expStatsCfg.sort === "name_asc") return a.desc.localeCompare(b.desc, "ru");
+      if (expStatsCfg.sort === "sum_asc") return a.sum - b.sum;
+      return b.sum - a.sum;
+    });
+  });
+  groups.sort(function(a, b) {
+    if (expStatsCfg.sort === "name_asc") return a.type.localeCompare(b.type, "ru");
+    if (expStatsCfg.sort === "sum_asc") return a.sum - b.sum;
+    return b.sum - a.sum;
+  });
+  var total = { count: 0, sum: 0 };
+  groups.forEach(function(g) { total.count += g.count; total.sum = round2(total.sum + g.sum); });
+  var types = {};
+  (appData.Expenses || []).forEach(function(doc) {
+    (doc.Расходы || []).forEach(function(r) { types[String(r.ВидРасходаНаименование || "").trim() || "Без вида"] = 1; });
+  });
+  return { groups: groups, total: total, types: Object.keys(types).sort(function(a, b) { return a.localeCompare(b, "ru"); }) };
+}
+function renderExpenseStatsModal() {
+  var m = document.getElementById("mSheet"); if (!m) return;
+  var data = expStatsData();
+  var opts = '<option value="">Все виды</option>' + data.types.map(function(t) { return '<option value="' + esc(t) + '"' + (expStatsCfg.type === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join("");
+  var sortOpts = [["sum_desc", "Сумма ↓"], ["sum_asc", "Сумма ↑"], ["name_asc", "По алфавиту"]].map(function(o) { return '<option value="' + o[0] + '"' + (expStatsCfg.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join("");
+  var rowsHtml = data.groups.map(function(g) {
+    var html = '<tr class="stats-main"><td>' + esc(g.type) + '</td><td>' + g.count + '</td><td class="stats-sum">' + esc(fmtMoney(g.sum)) + '</td></tr>';
+    if (expStatsCfg.byDesc) g.dList.forEach(function(d) { html += '<tr class="stats-sub"><td>↳ ' + esc(d.desc) + '</td><td>' + d.count + '</td><td class="stats-sum">' + esc(fmtMoney(d.sum)) + '</td></tr>'; });
+    return html;
+  }).join("");
+  if (!rowsHtml) rowsHtml = '<tr><td colspan="3" class="stats-empty">Нет данных</td></tr>';
+  document.body.classList.remove("form-open");
+  m.classList.remove("form-modal"); m.classList.add("list-modal");
+  m.innerHTML = '<div class="m-head"><h2>Сводная статистика</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div>' +
+    '<div class="stats-filters">' +
+      '<div class="row2"><div class="fg"><label>С даты</label><input type="date" class="fc" value="' + esc(expStatsCfg.from || "") + '" onchange="expStatsSet(\'from\',this.value)" /></div><div class="fg"><label>По дату</label><input type="date" class="fc" value="' + esc(expStatsCfg.to || "") + '" onchange="expStatsSet(\'to\',this.value)" /></div></div>' +
+      '<div class="row2"><div class="fg"><label>Вид расхода</label><select class="fc" onchange="expStatsSet(\'type\',this.value)">' + opts + '</select></div><div class="fg"><label>Сортировка</label><select class="fc" onchange="expStatsSet(\'sort\',this.value)">' + sortOpts + '</select></div></div>' +
+      '<div class="fg"><label>Поиск по описанию</label><input type="text" class="fc" value="' + esc(expStatsCfg.q || "") + '" placeholder="Описание..." onchange="expStatsSet(\'q\',this.value.trim())" /></div>' +
+      '<label class="chk-row"><input type="checkbox" ' + (expStatsCfg.byDesc ? 'checked' : '') + ' onchange="expStatsSet(\'byDesc\',this.checked)" /> Разрез по описанию</label>' +
+    '</div>' +
+    '<div class="modal-body stats-body"><table class="stats-table"><thead><tr><th>Вид расхода</th><th>Кол-во</th><th>Сумма</th></tr></thead><tbody>' + rowsHtml + '</tbody><tfoot><tr><td>Итого</td><td>' + data.total.count + '</td><td class="stats-sum">' + esc(fmtMoney(data.total.sum)) + '</td></tr></tfoot></table></div>' +
+    '<div class="m-foot"><button type="button" class="btn btn-sec" onclick="expStatsReset()">Сбросить отбор</button></div>';
+  openModalSheet();
+}
+function openExpenseStats() { renderExpenseStatsModal(); }
+
+/* ---------- Новогоднее оформление и снег ---------- */
+var snowRaf = 0, snowCanvas = null, snowCtx = null, snowFlakes = [], snowLastTs = 0;
+function setXmasMode(on) {
+  appSettings.xmas = !!on; saveCfg();
+  applyXmas(!!on);
+}
+function applyXmas(on) {
+  document.documentElement.classList.toggle("xmas", !!on);
+  if (on) startSnow(); else stopSnow();
+}
+function startSnow() {
+  if (!document.body) return;
+  try {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  } catch (e) {}
+  if (!snowCanvas) {
+    snowCanvas = document.createElement("canvas");
+    snowCanvas.id = "snowCanvas";
+    snowCanvas.setAttribute("aria-hidden", "true");
+    document.body.appendChild(snowCanvas);
+  }
+  snowCanvas.style.display = "block";
+  snowCtx = snowCanvas.getContext("2d");
+  resizeSnowCanvas();
+  if (!snowFlakes.length) {
+    var n = Math.min(34, Math.max(16, Math.round((window.innerWidth || 390) / 14)));
+    for (var i = 0; i < n; i++) {
+      snowFlakes.push({ x: Math.random() * (window.innerWidth || 390), y: Math.random() * (window.innerHeight || 800), r: 1 + Math.random() * 2.1, s: 12 + Math.random() * 24, d: (Math.random() - 0.5) * 10, p: Math.random() * 6.28 });
+    }
+  }
+  if (!snowRaf) {
+    snowLastTs = 0;
+    snowRaf = requestAnimationFrame(snowLoop);
+  }
+}
+function resizeSnowCanvas() {
+  if (!snowCanvas || !snowCtx) return;
+  var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  var w = window.innerWidth || document.documentElement.clientWidth || 390;
+  var h = window.innerHeight || document.documentElement.clientHeight || 800;
+  snowCanvas.width = Math.round(w * dpr); snowCanvas.height = Math.round(h * dpr);
+  snowCanvas.style.width = w + "px"; snowCanvas.style.height = h + "px";
+  snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function stopSnow() {
+  if (snowRaf) cancelAnimationFrame(snowRaf);
+  snowRaf = 0; snowLastTs = 0;
+  if (snowCanvas) { snowCanvas.style.display = "none"; }
+  snowFlakes = [];
+}
+function snowLoop(ts) {
+  if (!document.documentElement.classList.contains("xmas")) { snowRaf = 0; return; }
+  snowRaf = requestAnimationFrame(snowLoop);
+  if (document.hidden) return;
+  var dt = snowLastTs ? Math.min(0.05, (ts - snowLastTs) / 1000) : 0.016;
+  snowLastTs = ts;
+  var w = window.innerWidth || 390, h = window.innerHeight || 800;
+  snowCtx.clearRect(0, 0, w, h);
+  snowCtx.fillStyle = "rgba(255,255,255,0.78)";
+  for (var i = 0; i < snowFlakes.length; i++) {
+    var f = snowFlakes[i];
+    f.y += f.s * dt;
+    f.x += Math.sin(ts / 1600 + f.p) * f.d * dt;
+    if (f.y > h + 6) { f.y = -8; f.x = Math.random() * w; }
+    if (f.x < -8) f.x = w + 6; else if (f.x > w + 8) f.x = -6;
+    snowCtx.beginPath();
+    snowCtx.arc(f.x, f.y, f.r, 0, 6.2832);
+    snowCtx.fill();
+  }
+}
+window.addEventListener("resize", function() { if (snowCanvas && document.documentElement.classList.contains("xmas")) { resizeSnowCanvas(); } });
+
 var pullState = { active: false, startY: 0, dist: 0, busy: false };
 function updatePull(d) {
   var dist = Math.round(Math.min(d, 110));
@@ -2199,7 +2405,6 @@ function updatePull(d) {
 }
 function doPullRefresh() {
   if (pullState.busy || connState.hold) return;
-  if (currentTab === "Expenses") { showToast("Расходы пока не обновляются"); return; }
   if (currentTab === "Settings") return;
   pullState.busy = true; pullState.active = false; pullState.dist = 0;
   connState.hold = true;
@@ -2263,10 +2468,7 @@ function initModalSwipe() {
   m.addEventListener("pointerdown", function(e) {
     if (edgeBackPid !== null && e.pointerId === edgeBackPid) return;
     if (!m.classList.contains("form-modal")) return;
-    if (m.classList.contains("exp-doc-modal") || m.classList.contains("exp-row-modal")) {
-      if (!(e.target.closest && e.target.closest(".m-head")) || e.target.closest("button")) return;
-    }
-    if (e.target.closest("button,input,textarea,select,.csel,.adv-panel,.m-foot,.adv-bar")) return;
+    if (e.target.closest("button,input,textarea,select,label.chk-row,.csel,.adv-panel,.m-foot,.adv-bar,.exp-rows-scroll,.exp-doc-scroll,.exp-row-scroll,.modal-body,.ta-wrap")) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     baseBlur = parseFloat(ov ? getComputedStyle(ov).getPropertyValue("--modal-blur") : "") || 12;
     startY = e.clientY; dy = 0; active = true; pid = e.pointerId;
@@ -2473,11 +2675,14 @@ function initViewport() {
   window.addEventListener("load", function() { try { window.scrollTo(0, 0); } catch (e) {} });
   window.addEventListener("pageshow", function() { try { window.scrollTo(0, 0); } catch (e) {} });
   applyThemeDynamic(false);
+  if (typeof applyXmas === "function") applyXmas(!!appSettings.xmas);
+  if (typeof updateReminderBadge === "function") updateReminderBadge();
   var sp = document.getElementById("splash");
   renderCurrentTab();
   syncTabUI(currentTab);
   initLockScreen();
   startSyncLoop();
+  if (typeof checkDueReminders === "function") checkDueReminders();
   initViewport();
   initPullRefresh();
   initStickyFade();
