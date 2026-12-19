@@ -30,10 +30,11 @@ var GSHEET_SHEET_NAME = "All";
 var storedCfg = {};
 try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } catch (e) { storedCfg = {}; }
 var GSHEET_EXPENSES_SHEET = "Expenses";
+var GSHEET_EXPENSES_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/15vWzQ2HtsjbAQ5imgv2Hyaz82PB6IvSo/edit?gid=874651627#gid=874651627";
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
-  gsheetExpensesUrl: "", xmas: false
+  gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, xmas: false
 }, storedCfg);
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 (function cleanupOldCfg() {
@@ -42,6 +43,7 @@ if (appSettings.dataMode) { delete appSettings.dataMode; }
     if (k in appSettings) { delete appSettings[k]; dirty = true; }
   });
   if (!String(appSettings.gsheetUrl || "").trim()) { appSettings.gsheetUrl = GSHEET_DEFAULT_URL; dirty = true; }
+  if (!String(appSettings.gsheetExpensesUrl || "").trim()) { appSettings.gsheetExpensesUrl = GSHEET_EXPENSES_DEFAULT_URL; dirty = true; }
   if (!String(appSettings.gsheetWriteUrl || "").trim() || !/^https:\/\/script\.google\.com\//i.test(String(appSettings.gsheetWriteUrl || "").trim())) {
     appSettings.gsheetWriteUrl = GSHEET_WRITE_URL; dirty = true;
   }
@@ -55,7 +57,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220b";
+var APP_VER = "20261220c";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -562,15 +564,22 @@ function parseGSheetId(v) {
   if (/^[a-zA-Z0-9_-]{20,}$/.test(s)) return s;
   return "";
 }
+function parseGSheetGid(v) {
+  var s = String(v || "");
+  var m = s.match(/[?#&]gid=(\d+)/i) || s.match(/\/gid\/(\d+)/i);
+  return m ? m[1] : "";
+}
 function gsheetCellText(c) {
   if (!c) return "";
-  if (c.f !== undefined && c.f !== null && String(c.f) !== "") return String(c.f);
   var v = c.v;
+  if (typeof v === "number" && isFinite(v)) return String(v);
+  if (typeof v === "string") {
+    var dm = /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)/.exec(v);
+    if (dm) return pad2(+dm[3]) + "." + pad2(+dm[2] + 1) + "." + dm[1] + " " + pad2(+(dm[4] || 0)) + ":" + pad2(+(dm[5] || 0)) + ":" + pad2(+(dm[6] || 0));
+  }
+  if (c.f !== undefined && c.f !== null && String(c.f) !== "") return String(c.f);
   if (v === undefined || v === null) return "";
-  var s = String(v);
-  var m = /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?/.exec(s);
-  if (m) return pad2(+m[3]) + "." + pad2(+m[2] + 1) + "." + m[1] + " " + (+(m[4] || 0)) + ":" + pad2(+(m[5] || 0)) + ":" + pad2(+(m[6] || 0));
-  return s;
+  return String(v);
 }
 function gsheetErrText(e) {
   var m = String((e && e.message) || e || "");
@@ -593,6 +602,27 @@ function readGsQueue() { try { return JSON.parse(localStorage.getItem("md_gs_que
 function writeGsQueue(q) { localStorage.setItem("md_gs_queue", JSON.stringify(q || [])); }
 function sheetItemFor(kind, it) {
   it = it || {};
+  if (kind === "Expenses") {
+    return {
+      Идентификатор: it.Идентификатор || genUUID(),
+      Дата: it.Дата || fmtRuDT(getTZNow()),
+      Номер: it.Номер || "",
+      Сумма: round2(expNum(it.Сумма)),
+      Содержание: it.Содержание || "",
+      Расходы: (it.Расходы || []).map(function(r) {
+        r = r || {};
+        return {
+          Идентификатор: r.Идентификатор || genUUID(),
+          ВидРасхода: r.ВидРасхода || "",
+          ВидРасходаНаименование: r.ВидРасходаНаименование || "",
+          СуммаРасхода: round2(expNum(r.СуммаРасхода)),
+          ДатаПлановаяОплаты: r.ДатаПлановаяОплаты || it.Дата || "",
+          ДатаФактическаяОплаты: r.ДатаФактическаяОплаты || it.Дата || "",
+          Описание: r.Описание || ""
+        };
+      })
+    };
+  }
   if (kind === "Notes") {
     return {
       Идентификатор: it.Идентификатор || genUUID(),
@@ -729,7 +759,7 @@ async function testSheetWriteUrl() {
     showToast("Сервер записи недоступен: " + gsheetErrText(e));
   }
 }
-function fetchGSheetTable(id, sheetName, timeoutMs) {
+function fetchGSheetTable(id, sheetName, timeoutMs, gid) {
   return new Promise(function(resolve, reject) {
     var cb = "__gsheetCb" + Date.now() + Math.floor(Math.random() * 1e6);
     var script = document.createElement("script");
@@ -759,7 +789,7 @@ function fetchGSheetTable(id, sheetName, timeoutMs) {
     };
     script.onerror = function() { finish(new Error("не удалось загрузить лист " + sheetName + " (проверьте доступ и интернет)")); };
     var url = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(id) +
-      "/gviz/tq?sheet=" + encodeURIComponent(sheetName) +
+      "/gviz/tq?" + (gid ? "gid=" + encodeURIComponent(gid) : "sheet=" + encodeURIComponent(sheetName)) +
       "&tqx=out:json;responseHandler:" + cb + "&_=" + Date.now();
     script.src = url;
     document.head.appendChild(script);
@@ -959,13 +989,14 @@ async function syncSheetData(manual) {
   }
   var id = parseGSheetId(appSettings.gsheetUrl || GSHEET_DEFAULT_URL);
   if (!id) return false;
-  var expId = parseGSheetId(appSettings.gsheetExpensesUrl || "");
+  var expId = parseGSheetId(appSettings.gsheetExpensesUrl || GSHEET_EXPENSES_DEFAULT_URL);
+  var expGid = parseGSheetGid(appSettings.gsheetExpensesUrl || GSHEET_EXPENSES_DEFAULT_URL);
   syncBusy = true; onlineMode = false;
   if (typeof updateTaskStatusNote === "function") updateTaskStatusNote(readGsQueue().length ? "Отправка изменений…" : "Загрузка из Google Таблицы…");
   refreshConnBadge(true);
   try {
     if (readGsQueue().length) await flushGsQueue();
-    var expPromise = expId ? fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000).then(function(t) { return { ok: true, list: mapGSheetExpenses(t) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
+    var expPromise = expId ? fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid).then(function(t) { return { ok: true, list: mapGSheetExpenses(t) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
     var tables = await Promise.all([
       fetchGSheetTable(id, "All", 30000),
       fetchGSheetTable(id, "Notes", 20000),

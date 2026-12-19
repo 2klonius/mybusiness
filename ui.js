@@ -816,7 +816,7 @@ function saveExpenseDoc() {
     for (var i = 0; i < appData.Expenses.length; i++) if (appData.Expenses[i].Идентификатор === doc.Идентификатор) { gi = i; break; }
     if (gi >= 0) appData.Expenses[gi] = doc; else appData.Expenses.unshift(doc);
   }
-  saveSt();
+  saveSt(); queueSheetUpsert("Expenses", doc);
   expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; expCtx.isCopy = false; cardDirty = false; expDraftIsNew = false;
   closeModal(true);
   animateListChange(function() { if (currentTab === "Expenses") renderCurrentTab(); });
@@ -1651,6 +1651,7 @@ function commitPendingSwipe(rec) {
     if (ch.kind === "All") queueSheetUpsert("All", ch.item);
     else if (ch.kind === "Notes" && ch.isDelete) queueSheetDelete("Notes", ch.item.Идентификатор);
     else if (ch.kind === "Vacations") queueSheetUpsert("Vacations", ch.item);
+    else if (ch.kind === "Expenses") queueSheetUpsert("Expenses", ch.item);
   });
   if (currentTab !== rec.tabAt) return;
   if (document.body.classList.contains("modal-open")) { pendingRenderDeferred = true; return; }
@@ -1970,8 +1971,11 @@ function renderSettings(area) {
   var faceBtn = hasFace()
     ? '<button type="button" class="btn btn-del" onclick="disableFaceID()">Отключить Face ID</button>'
     : '<button type="button" class="btn btn-pri" onclick="setupFaceID()">Включить Face ID на iPhone</button>';
+  var lastTs = (typeof sheetLastTs === "function") ? sheetLastTs() : 0;
+  if (!lastTs) { var ud = parseRuDate(upd); if (ud) lastTs = ud.getTime(); }
+  var lastUpdTxt = lastTs ? (function() { var d = new Date(lastTs); return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear() + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); })() : "не обновлялось";
   area.innerHTML = '<div class="grid">' +
-    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3><span class="sync-tag task">Дела · Блокнот · Отпуска</span></div>' +
+    '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3><span class="sync-tag task">Дела · Блокнот · Отпуска · Расходы</span></div>' +
     '<p class="settings-note" id="elStatusNote"></p>' +
     '<div class="fg"><label>Ссылка на таблицу дел</label><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
     '<div class="fg"><label>Ссылка на таблицу расходов</label><input type="text" class="fc" placeholder="https://docs.google.com/spreadsheets/..." value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div></div>' +
@@ -1982,7 +1986,7 @@ function renderSettings(area) {
     '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
     '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", d.employees, appSettings.defEmp, "appSettings.defEmp=value;saveCfg()") + '</div></div>' +
     '<label class="chk-row"><input type="checkbox" ' + (appSettings.xmas ? "checked" : "") + ' onchange="setXmasMode(this.checked)" /> 🎄 Новогоднее оформление</label></div>' +
-    '<div class="card settings-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="settings-note">Кэш: ' + esc(upd) + ' · версия ' + esc(APP_VER) + '</div><button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
+    '<div class="card settings-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="settings-note">Обновлено: ' + esc(lastUpdTxt) + ' · версия ' + esc(APP_VER) + '</div><button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
   updateTaskStatusNote();
 }
 function refreshFormSummary() {

@@ -36,6 +36,13 @@ var CONFIG = {
     idCol: 7,
     fields: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"],
     header: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий", "Идентификатор"]
+  },
+  Expenses: {
+    name: "Expenses",
+    spreadsheetId: "15vWzQ2HtsjbAQ5imgv2Hyaz82PB6IvSo",
+    sheetGid: 874651627,
+    idCol: 6,
+    expenses: true
   }
 };
 
@@ -84,13 +91,94 @@ function handlePayload(payload) {
   var kind = String(payload.sheet || "All");
   var cfg = CONFIG[kind];
   if (!cfg) return jsonOut({ ok: false, error: "unknown sheet " + kind });
-  var ss = SpreadsheetApp.openById(SHEET_ID);
-  var sh = ss.getSheetByName(cfg.name);
+  var ss = SpreadsheetApp.openById(cfg.spreadsheetId || SHEET_ID);
+  var sh = null;
+  if (cfg.sheetGid) {
+    var allSh = ss.getSheets();
+    for (var si = 0; si < allSh.length; si++) {
+      if (allSh[si].getSheetId() === cfg.sheetGid) { sh = allSh[si]; break; }
+    }
+    if (!sh && allSh.length) sh = allSh[0];
+  }
+  if (!sh) sh = ss.getSheetByName(cfg.name);
   if (!sh) return jsonOut({ ok: false, error: "no sheet " + cfg.name });
   var action = String(payload.action || "");
+  if (cfg.expenses) {
+    if (action === "upsert") return upsertExpenses(sh, payload.items || [payload.item]);
+    if (action === "delete") return deleteExpenses(sh, payload.ids || [payload.id]);
+    return jsonOut({ ok: false, error: "unknown action" });
+  }
   if (action === "upsert") return upsert(sh, cfg, payload.items || [payload.item]);
   if (action === "delete") return removeRows(sh, cfg, payload.ids || [payload.id]);
   return jsonOut({ ok: false, error: "unknown action" });
+}
+function appDateVal(s) {
+  if (!s) return "";
+  var m = String(s).match(/^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return s;
+  return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+}
+function expensesRowsMap(sh) {
+  var lastRow = sh.getLastRow();
+  var header = lastRow && /Дата/i.test(String(sh.getRange(1, 1).getValue() || ""));
+  var start = header ? 2 : 1;
+  var map = {};
+  if (lastRow >= start) {
+    var vals = sh.getRange(start, 6, lastRow - start + 1, 1).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var id = String(vals[i][0] || "").trim();
+      if (id) { if (!map[id]) map[id] = []; map[id].push(start + i); }
+    }
+  }
+  return { start: start, map: map };
+}
+function upsertExpenses(sh, items) {
+  var info = expensesRowsMap(sh);
+  var deleteSet = {};
+  var appended = [];
+  var updated = 0;
+  for (var n = 0; n < items.length; n++) {
+    var doc = items[n];
+    if (!doc) continue;
+    var docId = String(doc.Идентификатор || "").trim();
+    if (!docId) continue;
+    var existing = (info.map[docId] || []).slice();
+    var rows = doc.Расходы || [];
+    var dateVal = appDateVal(doc.Дата || "");
+    var num = doc.Номер || "";
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r] || {};
+      var rowId = String(row.Идентификатор || (docId + "-r" + r)).trim();
+      var vals = [dateVal, num, row.ВидРасходаНаименование || "", Number(row.СуммаРасхода) || 0, row.Описание || "", docId, rowId];
+      if (existing.length) {
+        var targetRow = existing.shift();
+        sh.getRange(targetRow, 1, 1, 7).setValues([vals]);
+        updated++;
+      } else {
+        appended.push(vals);
+      }
+    }
+    existing.forEach(function(rr) { deleteSet[rr] = 1; });
+  }
+  var dels = Object.keys(deleteSet).map(Number).sort(function(a, b) { return b - a; });
+  dels.forEach(function(rr) { sh.deleteRow(rr); });
+  if (appended.length) {
+    sh.getRange(sh.getLastRow() + 1, 1, appended.length, 7).setValues(appended);
+  }
+  SpreadsheetApp.flush();
+  return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: dels.length });
+}
+function deleteExpenses(sh, ids) {
+  var info = expensesRowsMap(sh);
+  var del = {};
+  (ids || []).forEach(function(id) {
+    var s = String(id || "").trim();
+    (info.map[s] || []).forEach(function(rr) { del[rr] = 1; });
+  });
+  var rows = Object.keys(del).map(Number).sort(function(a, b) { return b - a; });
+  rows.forEach(function(rr) { sh.deleteRow(rr); });
+  SpreadsheetApp.flush();
+  return jsonOut({ ok: true, deleted: rows.length });
 }
 
 function sheetHasHeader(sh, cfg) {
