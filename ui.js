@@ -297,7 +297,7 @@ function clearSearch() {
 }
 var lastPageTab = "All";
 function syncTabUI(tab) {
-  var titles = { All: "Дела", Notes: "Блокнот", Vacations: "Отпуска", Expenses: "Расходы", Buy: "Купить", Settings: "Настройки" };
+  var titles = { All: "Дела", Notes: "Блокнот", Vacations: "Отпуска", Expenses: "Расходы", Buy: "Покупки", Settings: "Настройки" };
   document.getElementById("pageTitle").textContent = titles[tab] || "Дела";
   var isSet = tab === "Settings";
   var dock = document.getElementById("dock"); if (dock) dock.classList.toggle("settings-mode", isSet);
@@ -396,7 +396,7 @@ function renderCurrentTab() {
   if (currentTab === "Expenses") {
     area.innerHTML = renderExpensesList(list);
   } else if (currentTab === "Buy") {
-    area.innerHTML = '<div class="grid">' + list.map(cardBuy).join("") + '</div>';
+    area.innerHTML = renderBuyLists(list);
   } else if (currentTab === "All") {
     var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     var groups = {}, gOrder = [];
@@ -2148,15 +2148,7 @@ function toggleRemField(on) {
 function openCreateModal() {
   if (currentTab === "Settings") return;
   if (currentTab === "Expenses") { openCreateExpense(true); return; }
-  if (currentTab === "Buy") {
-    closeAllSwipes();
-    var newBuy = { Идентификатор: genUUID(), Название: "Новый список", Дата: "", Статус: "Черновик", Товары: [] };
-    if (!Array.isArray(appData.Buy)) appData.Buy = [];
-    appData.Buy.unshift(newBuy);
-    saveSt();
-    openBuyList(0, true);
-    return;
-  }
+  if (currentTab === "Buy") { createBuyList(false); return; }
   closeAllSwipes();
   var d = getDicts(), tzNow = getTZNow(), now = fmtRuDT(tzNow), newId = genUUID();
   var dayStart = fmtRuDT(new Date(tzNow.getFullYear(), tzNow.getMonth(), tzNow.getDate(), 0, 0, 0));
@@ -2304,9 +2296,39 @@ function cardBuy(it) {
   var items = it.Товары || [], total = items.length, bought = items.filter(function(x) { return x && x.Куплено; }).length;
   var p = it.Дата ? '<span class="pill c-amb">' + fmtDate(it.Дата) + '</span>' : '<span class="pill c-gry">На будущее</span>';
   p += '<span class="pill ' + buyStatusClass(it.Статус) + '">' + esc(it.Статус || "Черновик") + '</span>';
-  if (total) p += '<span class="pill c-blu">' + (bought ? bought + ' / ' + total : total + ' шт') + '</span>';
   var done = it.Статус === "Завершен" || it.Статус === "Отменен";
-  return wrapSwipe('<div class="card-top"><div class="card-title">' + esc(it.Название || "Список покупок") + '</div></div><div class="pills">' + p + '</div>', "Buy", it._i, done, selectedSet.has(it._i), "");
+  var cntHtml = '<div class="buy-card-count' + (bought ? "" : " zero") + '" title="Куплено из списка">' + BUY_CHECK_SVG + '<span>' + bought + ' из ' + total + '</span></div>';
+  return wrapSwipe('<div class="buy-card-top"><div class="card-title">' + esc(it.Название || "Список покупок") + '</div>' + cntHtml + '</div><div class="pills">' + p + '</div>', "Buy", it._i, done, selectedSet.has(it._i), "");
+}
+function buySectionHtml(cls, title, items, collapsed, toggleFn) {
+  return '<section class="exp-group ' + cls + (collapsed ? " collapsed" : "") + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (collapsed ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span></div><div class="grp-body ' + (collapsed ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + items.map(cardBuy).join("") + '</div></div></div></div></section>';
+}
+function renderBuyLists(list) {
+  var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var today = [], future = [], past = [];
+  list.forEach(function(it) {
+    var d = it.Дата ? parseRuDate(it.Дата) : null;
+    if (!d) { future.push(it); return; }
+    var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    if (d0 === t0) today.push(it); else if (d0 > t0) future.push(it); else past.push(it);
+  });
+  var todayDateTxt = fmtDateWithWeekday(fmtRuDT(now)).replace(/^Сегодня,\s*/i, "");
+  var html = '<section class="exp-today buy-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">На сегодня</div></div><div class="exp-today-head-r"><div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div><button type="button" class="exp-today-add" onclick="createBuyList(true)" title="Добавить список на сегодня" aria-label="Добавить список на сегодня">' + PLUS_SVG + '</button></div></div>';
+  if (today.length) html += '<div class="grid exp-today-grid">' + today.map(cardBuy).join("") + '</div>';
+  html += '</section>';
+  if (future.length) html += buySectionHtml("exp-future", "Будущие покупки", future, expFutureCollapsed, "toggleExpFuture");
+  if (past.length) html += buySectionHtml("exp-past", "Прошлые покупки", past, expPastCollapsed, "toggleExpPast");
+  return html;
+}
+function createBuyList(todayOnly) {
+  closeAllSwipes();
+  var now = getTZNow();
+  var dateStr = todayOnly ? fmtRuDT(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0)) : "";
+  var newBuy = { Идентификатор: genUUID(), Название: "Новый список", Дата: dateStr, Статус: "Черновик", Товары: [] };
+  if (!Array.isArray(appData.Buy)) appData.Buy = [];
+  appData.Buy.unshift(newBuy);
+  saveSt();
+  openBuyList(0, true);
 }
 function copyBuyList(idx) {
   var src = appData.Buy && appData.Buy[idx]; if (!src) return;

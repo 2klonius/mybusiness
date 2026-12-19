@@ -1033,3 +1033,8 @@ html[data-theme="light"].xmas .fc { background-image: radial-gradient(circle at 
 .buy-row.bought .buy-row-qty { color: var(--muted); }
 .buy-empty { text-align: center; color: var(--muted); font-size: 13.5px; padding: 22px 8px; }
 .buy-item-form { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+.buy-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.buy-card-count { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 780; color: var(--ok); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.buy-card-count svg { width: 15px; height: 15px; flex-shrink: 0; }
+.buy-card-count.zero { color: var(--muted); }
+.buy-today .exp-today-grid .card { background: var(--card-solid); }

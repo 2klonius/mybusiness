@@ -60,7 +60,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220d";
+var APP_VER = "20261220e";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -97,7 +97,7 @@ var DEFAULT_SORTS = {
   Notes: [{ field: "Период", dir: "desc" }],
   Vacations: [{ field: "ДатаНачала", dir: "asc" }],
   Expenses: [{ field: "Дата", dir: "desc" }],
-  Buy: [{ field: "Дата", dir: "asc" }]
+  Buy: [{ field: "Дата", dir: "desc" }]
 };
 var filterTree = JSON.parse(localStorage.getItem("md_flt") || "null") || JSON.parse(JSON.stringify(DEFAULT_FILTERS));
 var sortRules = JSON.parse(localStorage.getItem("md_srt") || "null") || JSON.parse(JSON.stringify(DEFAULT_SORTS));
@@ -105,6 +105,7 @@ var sortRules = JSON.parse(localStorage.getItem("md_srt") || "null") || JSON.par
   if (!filterTree[k]) filterTree[k] = JSON.parse(JSON.stringify(DEFAULT_FILTERS[k]));
   if (!sortRules[k]) sortRules[k] = JSON.parse(JSON.stringify(DEFAULT_SORTS[k]));
 });
+if (sortRules.Buy && sortRules.Buy.length === 1 && sortRules.Buy[0].field === "Дата") sortRules.Buy[0].dir = "desc";
 var MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 var DAYS_RU = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
 
