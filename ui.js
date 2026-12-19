@@ -297,7 +297,7 @@ function clearSearch() {
 }
 var lastPageTab = "All";
 function syncTabUI(tab) {
-  var titles = { All: "Дела", Notes: "Блокнот", Vacations: "Отпуска", Expenses: "Расходы", Settings: "Настройки" };
+  var titles = { All: "Дела", Notes: "Блокнот", Vacations: "Отпуска", Expenses: "Расходы", Buy: "Купить", Settings: "Настройки" };
   document.getElementById("pageTitle").textContent = titles[tab] || "Дела";
   var isSet = tab === "Settings";
   var dock = document.getElementById("dock"); if (dock) dock.classList.toggle("settings-mode", isSet);
@@ -395,6 +395,8 @@ function renderCurrentTab() {
   document.body.classList.remove("empty-list");
   if (currentTab === "Expenses") {
     area.innerHTML = renderExpensesList(list);
+  } else if (currentTab === "Buy") {
+    area.innerHTML = '<div class="grid">' + list.map(cardBuy).join("") + '</div>';
   } else if (currentTab === "All") {
     var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     var groups = {}, gOrder = [];
@@ -463,6 +465,9 @@ function wrapSwipe(innerHtml, tab, idx, isDone, isSel, extraCls) {
   } else if (tab === "Expenses") {
     lAct = swBtn("reschedExp", idx, "sw-amb", "left", "resched");
     rAct = swBtn("copyExp", idx, "sw-blu", "right", "copyExp");
+  } else if (tab === "Buy") {
+    lAct = swBtn("reschedBuy", idx, "sw-amb", "left", "resched");
+    rAct = swBtn("copyBuy", idx, "sw-blu", "right", "copyExp");
   }
   var cls = "card " + (extraCls || "") + (isDone ? " done" : "") + (isSel ? " selected" : "");
   var uid = (appData[tab] && appData[tab][idx] && appData[tab][idx].Идентификатор) || (tab + "_" + idx);
@@ -1526,7 +1531,7 @@ function bindCards() {
           if (e) { if (e.cancelable) e.preventDefault(); }
         } else {
           if (e) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
-          if (tab === "Expenses") openExpenseDoc(idx, false); else openEdit(tab, idx);
+          if (tab === "Expenses") openExpenseDoc(idx, false); else if (tab === "Buy") openBuyList(idx, false); else openEdit(tab, idx);
         }
       }
       sx = 0; sy = 0; dragging = false; moved = false;
@@ -1652,6 +1657,7 @@ function commitPendingSwipe(rec) {
     else if (ch.kind === "Notes" && ch.isDelete) queueSheetDelete("Notes", ch.item.Идентификатор);
     else if (ch.kind === "Vacations") queueSheetUpsert("Vacations", ch.item);
     else if (ch.kind === "Expenses") queueSheetUpsert("Expenses", ch.item);
+    else if (ch.kind === "Buy") queueSheetUpsert("Buy", ch.item);
   });
   if (currentTab !== rec.tabAt) return;
   if (document.body.classList.contains("modal-open")) { pendingRenderDeferred = true; return; }
@@ -1723,6 +1729,8 @@ function execSwipe(act, idx, ev) {
   if (act === "resched") { openReschedModal(targets, "All"); return; }
   if (act === "copyExp") { copyExpenseDoc(idx); return; }
   if (act === "reschedExp") { openReschedModal([idx], "Expenses"); return; }
+  if (act === "copyBuy") { copyBuyList(idx); return; }
+  if (act === "reschedBuy") { openReschedModal(targets, "Buy"); return; }
   var now = getTZNow();
   if (act === "toTask") {
     var created = [];
@@ -1833,11 +1841,12 @@ function closeModal(force) {
     ov.classList.remove("show");
     setTimeout(function() {
       if (m && !ov.classList.contains("show")) {
-        m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "modal-dragging");
+        m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "buy-modal", "buy-item-modal", "modal-dragging");
         if (m.style) { m.style.transform = ""; m.style.transformOrigin = ""; }
         unlockBodyScroll();
         document.body.classList.remove("form-open");
         if (modalCtx.sh === "Expenses") { expCtx.mode = null; expDraft = null; expRowSel.clear(); }
+        if (modalCtx.sh === "Buy") { buyCtx.mode = null; buyCtx.draft = null; buyCtx.itemDraft = null; }
         if (pendingRenderDeferred) { pendingRenderDeferred = false; renderCurrentTab(); }
       }
     }, 260);
@@ -1864,7 +1873,7 @@ function openReschedModal(targets, tab) {
   }
   var m = document.getElementById("mSheet"); m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal");
   document.body.classList.remove("form-open");
-  m.innerHTML = '<div class="m-head"><h2>' + (tab === "Expenses" ? "Перенести расход" : "Перенести дело") + '</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div style="display:flex;flex-direction:column;gap:7px">' + btns + '</div><div class="fg"><label>Или выберите дату</label><input type="date" class="fc" id="rs_date" value="' + toInD(today0) + '" /></div><div class="m-foot"><button class="btn btn-pri" onclick="applyResched(' + tStr + ',null,\'' + tab + '\')">Сохранить</button></div>';
+  m.innerHTML = '<div class="m-head"><h2>' + (tab === "Expenses" ? "Перенести расход" : tab === "Buy" ? "Перенести покупки" : "Перенести дело") + '</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div style="display:flex;flex-direction:column;gap:7px">' + btns + '</div><div class="fg"><label>Или выберите дату</label><input type="date" class="fc" id="rs_date" value="' + toInD(today0) + '" /></div><div class="m-foot"><button class="btn btn-pri" onclick="applyResched(' + tStr + ',null,\'' + tab + '\')">Сохранить</button></div>';
   openModalSheet();
 }
 function applyResched(targets, directVal, tab) {
@@ -1881,6 +1890,10 @@ function applyResched(targets, directVal, tab) {
       item.Дата = newStr;
       (item.Расходы || []).forEach(function(r) { r.ДатаФактическаяОплаты = newStr; r.ДатаПлановаяОплаты = newStr; });
       changes.push({ kind: "Expenses", item: item, isDelete: false, prev: { "Дата": oldDate }, rowDates: rowDates });
+    } else if (tab === "Buy") {
+      var oldBuyDate = item.Дата || "";
+      item.Дата = newStr;
+      changes.push({ kind: "Buy", item: item, isDelete: false, prev: { "Дата": oldBuyDate } });
     } else {
       var ch = applySwipeProps("All", item, false, { "ДатаВыполнения": newStr });
       if (ch) changes.push(ch);
@@ -1978,7 +1991,8 @@ function renderSettings(area) {
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3><span class="sync-tag task">Дела · Блокнот · Отпуска · Расходы</span></div>' +
     '<p class="settings-note" id="elStatusNote"></p>' +
     '<div class="fg"><label>Ссылка на таблицу дел</label><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
-    '<div class="fg"><label>Ссылка на таблицу расходов</label><input type="text" class="fc" placeholder="https://docs.google.com/spreadsheets/..." value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div></div>' +
+    '<div class="fg"><label>Ссылка на таблицу расходов</label><input type="text" class="fc" placeholder="https://docs.google.com/spreadsheets/..." value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div>' +
+    '<div class="fg"><label>Ссылка на таблицу покупок</label><input type="text" class="fc" placeholder="https://docs.google.com/spreadsheets/..." value="' + esc(appSettings.gsheetBuyUrl || "") + '" oninput="appSettings.gsheetBuyUrl=this.value.trim();saveCfg()" /></div></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     faceBtn +
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
@@ -2134,6 +2148,15 @@ function toggleRemField(on) {
 function openCreateModal() {
   if (currentTab === "Settings") return;
   if (currentTab === "Expenses") { openCreateExpense(true); return; }
+  if (currentTab === "Buy") {
+    closeAllSwipes();
+    var newBuy = { Идентификатор: genUUID(), Название: "Новый список", Дата: "", Статус: "Черновик", Товары: [] };
+    if (!Array.isArray(appData.Buy)) appData.Buy = [];
+    appData.Buy.unshift(newBuy);
+    saveSt();
+    openBuyList(0, true);
+    return;
+  }
   closeAllSwipes();
   var d = getDicts(), tzNow = getTZNow(), now = fmtRuDT(tzNow), newId = genUUID();
   var dayStart = fmtRuDT(new Date(tzNow.getFullYear(), tzNow.getMonth(), tzNow.getDate(), 0, 0, 0));
@@ -2212,9 +2235,11 @@ function resolveAsk(choice) {
     if (modalCtx.sh === "Expenses") saveExpenseDoc();
     else if (modalCtx.sh === "All") saveTask(modalCtx.idx);
     else if (modalCtx.sh === "Notes") saveNote(modalCtx.idx);
+    else if (modalCtx.sh === "Buy") saveBuyList();
     else saveVac(modalCtx.idx);
   } else if (choice === "discard") {
     if (modalCtx.sh === "Expenses") { discardExpenseDoc(); return; }
+    if (modalCtx.sh === "Buy") { discardBuyList(); return; }
     discardModalChanges(); closeModal(true); renderCurrentTab();
   }
 }
@@ -2226,6 +2251,7 @@ function attemptCloseModal() {
     if (cardDirty) { askSaveChanges(); return; }
     discardExpenseDoc(); return;
   }
+  if (modalCtx.sh === "Buy") { attemptCloseBuy(); return; }
   if (cardDirty && modalCtx.sh) { askSaveChanges(); return; }
   if (modalCtx.isNew && modalCtx.sh) {
     discardModalChanges(); closeModal(true); renderCurrentTab(); return;
@@ -2241,6 +2267,318 @@ function clearAll() {
     renderCurrentTab(); showToast("Кэш очищен");
   }
 }
+/* ---------- Покупки ---------- */
+var buyCtx = { draft: null, idx: -1, isNew: false, mode: null, itemIdx: -1, itemNew: false, itemDraft: null };
+var BUY_CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+function buyStatusClass(st) {
+  return st === "В работе" ? "c-blu" : st === "Завершен" ? "c-grn" : st === "Отменен" ? "c-red" : "c-gry";
+}
+function buyQtyText(x) {
+  x = x || {};
+  var q = Number(x.Количество) || 0;
+  var qs = Math.abs(q - Math.round(q)) < 0.001 ? String(Math.round(q)) : String(round2(q)).replace(".", ",");
+  return qs + " " + (x.Единица || "шт");
+}
+function buySortedGroups(list) {
+  var items = (list && list.Товары) || [], unb = [], boughtList = [];
+  items.forEach(function(x, i) {
+    var rec = { x: x, i: i };
+    if (x && x.Куплено) boughtList.push(rec); else unb.push(rec);
+  });
+  unb.sort(function(a, b) { return String(a.x.Товар || "").localeCompare(String(b.x.Товар || ""), "ru"); });
+  boughtList.sort(function(a, b) { return String(a.x.Товар || "").localeCompare(String(b.x.Товар || ""), "ru"); });
+  var map = {}, names = [];
+  unb.forEach(function(rec) {
+    var place = String(rec.x.Место || "").trim() || "Без места";
+    if (!map[place]) { map[place] = []; names.push(place); }
+    map[place].push(rec);
+  });
+  names.sort(function(a, b) {
+    if (a === "Без места") return 1;
+    if (b === "Без места") return -1;
+    return a.localeCompare(b, "ru");
+  });
+  return { groups: names.map(function(n) { return { place: n, items: map[n] }; }), bought: boughtList, total: items.length };
+}
+function cardBuy(it) {
+  var items = it.Товары || [], total = items.length, bought = items.filter(function(x) { return x && x.Куплено; }).length;
+  var p = it.Дата ? '<span class="pill c-amb">' + fmtDate(it.Дата) + '</span>' : '<span class="pill c-gry">На будущее</span>';
+  p += '<span class="pill ' + buyStatusClass(it.Статус) + '">' + esc(it.Статус || "Черновик") + '</span>';
+  if (total) p += '<span class="pill c-blu">' + (bought ? bought + ' / ' + total : total + ' шт') + '</span>';
+  var done = it.Статус === "Завершен" || it.Статус === "Отменен";
+  return wrapSwipe('<div class="card-top"><div class="card-title">' + esc(it.Название || "Список покупок") + '</div></div><div class="pills">' + p + '</div>', "Buy", it._i, done, selectedSet.has(it._i), "");
+}
+function copyBuyList(idx) {
+  var src = appData.Buy && appData.Buy[idx]; if (!src) return;
+  var cp = JSON.parse(JSON.stringify(src));
+  cp.Идентификатор = genUUID();
+  cp.Название = (cp.Название || "Список покупок") + " (копия)";
+  (cp.Товары || []).forEach(function(x) { x.Идентификатор = genUUID(); });
+  appData.Buy.unshift(cp);
+  saveSt(); queueSheetUpsert("Buy", cp);
+  animateListChange(function() { renderCurrentTab(); });
+  showToast("Скопировано");
+}
+function openBuyList(idx, isNewFlag) {
+  closeAllSwipes();
+  var src = appData.Buy && appData.Buy[idx]; if (!src) return;
+  buyCtx.draft = JSON.parse(JSON.stringify(src));
+  if (!Array.isArray(buyCtx.draft.Товары)) buyCtx.draft.Товары = [];
+  buyCtx.idx = idx; buyCtx.isNew = !!isNewFlag; buyCtx.mode = "list";
+  buyCtx.itemDraft = null; buyCtx.itemIdx = -1; buyCtx.itemNew = false;
+  modalCtx = { sh: "Buy", idx: idx, isNew: !!isNewFlag };
+  cardDirty = false;
+  renderBuyListModal();
+  openModalSheet();
+}
+function buyRowHtml(x, idx) {
+  var bought = !!x.Куплено;
+  return '<div class="buy-row-wrap" data-brow="' + idx + '">' +
+    '<div class="buy-row-acts left"><button type="button" class="buy-row-btn copy" title="Копировать строку" aria-label="Копировать строку" onclick="copyBuyItem(' + idx + ',event)"><span>' + SW_ICONS.copyExp + '</span></button></div>' +
+    '<div class="buy-row-acts right"><button type="button" class="buy-row-btn del" title="Удалить строку" aria-label="Удалить строку" onclick="deleteBuyItem(' + idx + ',event)"><span>' + SW_ICONS.trash + '</span></button></div>' +
+    '<div class="buy-row' + (bought ? " bought" : "") + '" data-bidx="' + idx + '">' +
+      '<button type="button" class="buy-check' + (bought ? " on" : "") + '" onclick="toggleBuyItem(' + idx + ',event)" aria-label="Куплено" title="Куплено">' + BUY_CHECK_SVG + '</button>' +
+      '<div class="buy-row-main"><div class="buy-row-name">' + esc(x.Товар || "Без названия") + '</div><div class="buy-row-qty">' + esc(buyQtyText(x)) + '</div></div>' +
+    '</div></div>';
+}
+function renderBuyListModal() {
+  if (!buyCtx.draft) return;
+  var m = document.getElementById("mSheet"); if (!m) return;
+  var scrollHost = document.getElementById("buyScrollWrap"), keepScroll = scrollHost ? scrollHost.scrollTop : 0;
+  var data = buySortedGroups(buyCtx.draft);
+  var rowsHtml = "";
+  data.groups.forEach(function(g) {
+    rowsHtml += '<div class="buy-group-hdr"><span>' + esc(g.place) + '</span><span class="exp-group-count">' + g.items.length + '</span></div>' + g.items.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
+  });
+  if (data.bought.length) rowsHtml += '<div class="buy-group-hdr bought-hdr"><span>Куплено</span><span class="exp-group-count">' + data.bought.length + '</span></div>' + data.bought.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
+  if (!rowsHtml) rowsHtml = '<div class="buy-empty">Список пуст — добавьте товар кнопкой «+»</div>';
+  var d = buyCtx.draft;
+  var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
+  document.body.classList.add("form-open");
+  m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "buy-item-modal");
+  m.classList.add("form-modal", "buy-modal");
+  m.innerHTML = '<div class="m-head"><h2>' + esc(d.Название || "Список покупок") + '</h2><div class="m-head-acts">' +
+      '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" onclick="toggleAdvPanel()">' + advIco + '</button>' +
+      '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
+    '<div class="form-card buy-card">' +
+      '<div class="buy-head"><div class="buy-head-title">Товары <span class="exp-rows-cnt">' + data.total + '</span></div><button type="button" class="btn btn-pri exp-add-row-plus" onclick="openBuyItemModal(-1,true)" title="Добавить товар" aria-label="Добавить товар">+</button></div>' +
+      '<div class="buy-scroll ta-wrap" id="buyScrollWrap"><div class="buy-rows-list" id="buyRowsList">' + rowsHtml + '</div></div>' +
+      '<div class="adv-panel" id="advPanel">' +
+        '<div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>' +
+        '<div class="adv-body">' +
+          '<div class="fg"><label>Название списка</label><input type="text" class="fc" id="b_name" value="' + esc(d.Название || "") + '" oninput="buyDraftField(\'Название\',this.value)" /></div>' +
+          '<div class="fg"><label>Дата покупок (необязательно)</label><input type="date" class="fc" id="b_date" value="' + (d.Дата ? toInD(d.Дата) : "") + '" onchange="buyDraftField(\'Дата\', this.value ? fromInD(this.value) : \'\')" /></div>' +
+          '<div class="fg"><label>Состояние</label>' + buildSelect("b_status", ENUMS.СтатусыПокупок, d.Статус || "Черновик", "buyDraftField('Статус',value)") + '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyList()">Сохранить</button></div>';
+  openModalSheet();
+  bindBuyRows();
+  var sc = document.getElementById("buyScrollWrap");
+  if (sc) sc.scrollTop = keepScroll;
+}
+function buyDraftField(key, val) {
+  if (!buyCtx.draft) return;
+  buyCtx.draft[key] = val;
+  cardDirty = true;
+  if (key === "Название") {
+    var h = document.querySelector("#mSheet .m-head h2");
+    if (h) h.textContent = val || "Список покупок";
+  }
+}
+function openBuyItemModal(idx, isNew) {
+  if (!buyCtx.draft) return;
+  buyCtx.mode = "item";
+  buyCtx.itemIdx = isNew ? -1 : idx;
+  buyCtx.itemNew = !!isNew;
+  var base;
+  if (isNew) base = { Идентификатор: genUUID(), Товар: "", Количество: 1, Единица: "шт", Место: "", Куплено: false };
+  else { var src = (buyCtx.draft.Товары || [])[idx]; if (!src) return; base = JSON.parse(JSON.stringify(src)); }
+  buyCtx.itemDraft = base;
+  renderBuyItemModal();
+}
+function renderBuyItemModal() {
+  var d = buyCtx.itemDraft; if (!d) return;
+  var m = document.getElementById("mSheet"); if (!m) return;
+  document.body.classList.add("form-open");
+  m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "buy-modal");
+  m.classList.add("form-modal", "buy-item-modal");
+  var unitList = [{ v: "шт", l: "шт" }, { v: "кг", l: "кг" }, { v: "упак", l: "упак." }];
+  m.innerHTML = '<div class="m-head"><button type="button" class="close-round" title="Назад" aria-label="Назад" onclick="returnToBuyList()">' + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>' + '</button><h2>Товар</h2><button type="button" class="close-round" title="Назад" onclick="returnToBuyList()">' + X_SVG + '</button></div>' +
+    '<div class="form-card"><div class="adv-body buy-item-form">' +
+      '<div class="fg"><label>Товар</label><input type="text" class="fc" id="bi_name" maxlength="200" value="' + esc(d.Товар || "") + '" oninput="buyItemField(\'Товар\',this.value)" /></div>' +
+      '<div class="row2"><div class="fg"><label>Количество</label><input type="number" step="any" min="0" class="fc" id="bi_qty" value="' + esc(String(d.Количество || 1)) + '" oninput="buyItemField(\'Количество\',this.value)" /></div><div class="fg"><label>Единица</label>' + buildSelect("bi_unit", unitList, d.Единица || "шт", "buyItemField('Единица',value)") + '</div></div>' +
+      '<div class="fg"><label>Место покупки (магазин, ТЦ, рынок)</label><input type="text" class="fc" id="bi_place" maxlength="120" placeholder="Например: Пятёрочка, Ашан, рынок" value="' + esc(d.Место || "") + '" oninput="buyItemField(\'Место\',this.value)" /></div>' +
+    '</div></div>' +
+    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyItem()">Сохранить</button></div>';
+  openModalSheet();
+}
+function buyItemField(key, val) {
+  if (!buyCtx.itemDraft) return;
+  if (key === "Количество") buyCtx.itemDraft[key] = Number(String(val).replace(",", ".")) || 0;
+  else buyCtx.itemDraft[key] = val;
+  cardDirty = true;
+}
+function returnToBuyList() {
+  buyCtx.mode = "list"; buyCtx.itemDraft = null; buyCtx.itemIdx = -1; buyCtx.itemNew = false;
+  renderBuyListModal();
+}
+function saveBuyItem() {
+  var d = buyCtx.itemDraft; if (!d || !buyCtx.draft) return;
+  d.Товар = String(d.Товар || "").trim().slice(0, 200) || "Без названия";
+  d.Количество = Number(d.Количество) > 0 ? Number(d.Количество) : 1;
+  d.Единица = d.Единица || "шт";
+  d.Место = String(d.Место || "").trim().slice(0, 120);
+  if (!Array.isArray(buyCtx.draft.Товары)) buyCtx.draft.Товары = [];
+  if (buyCtx.itemNew) { d.Идентификатор = d.Идентификатор || genUUID(); buyCtx.draft.Товары.push(d); }
+  else buyCtx.draft.Товары[buyCtx.itemIdx] = d;
+  cardDirty = true;
+  returnToBuyList();
+}
+function toggleBuyItem(idx, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var items = buyCtx.draft && buyCtx.draft.Товары; if (!items || !items[idx]) return;
+  items[idx].Куплено = !items[idx].Куплено;
+  cardDirty = true;
+  renderBuyListModal();
+}
+function copyBuyItem(idx, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var items = buyCtx.draft && buyCtx.draft.Товары; if (!items || !items[idx]) return;
+  var cp = JSON.parse(JSON.stringify(items[idx]));
+  cp.Идентификатор = genUUID(); cp.Куплено = false;
+  items.push(cp);
+  cardDirty = true;
+  renderBuyListModal();
+  showToast("Скопировано");
+}
+function deleteBuyItem(idx, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var items = buyCtx.draft && buyCtx.draft.Товары; if (!items || !items[idx]) return;
+  items.splice(idx, 1);
+  cardDirty = true;
+  renderBuyListModal();
+  showToast("Удалено");
+}
+function saveBuyList() {
+  if (!buyCtx.draft) return;
+  var d = buyCtx.draft;
+  if (!d.Идентификатор) d.Идентификатор = genUUID();
+  d.Название = String(d.Название || "").trim() || "Список покупок";
+  d.Статус = d.Статус || "Черновик";
+  if (!Array.isArray(d.Товары)) d.Товары = [];
+  if (!Array.isArray(appData.Buy)) appData.Buy = [];
+  var isNew = buyCtx.isNew, idx = buyCtx.idx;
+  if (isNew) { if (idx >= 0 && idx < appData.Buy.length) appData.Buy[idx] = d; else appData.Buy.unshift(d); }
+  else appData.Buy[idx] = d;
+  saveSt(); queueSheetUpsert("Buy", d);
+  buyCtx.draft = null; buyCtx.mode = null; buyCtx.isNew = false;
+  cardDirty = false;
+  closeModal(true);
+  animateListChange(function() { if (currentTab === "Buy") renderCurrentTab(); });
+  showToast("Сохранено");
+}
+function discardBuyList() {
+  if (buyCtx.isNew && buyCtx.idx >= 0 && buyCtx.idx < appData.Buy.length) appData.Buy.splice(buyCtx.idx, 1);
+  buyCtx.draft = null; buyCtx.mode = null; buyCtx.itemDraft = null; buyCtx.isNew = false;
+  cardDirty = false;
+  saveSt();
+  closeModal(true);
+  renderCurrentTab();
+}
+function attemptCloseBuy() {
+  if (buyCtx.mode === "item") { returnToBuyList(); return; }
+  if (cardDirty) { askSaveChanges(); return; }
+  discardBuyList();
+}
+function initBuyRowSwipes(except) {
+  document.querySelectorAll(".buy-row-wrap.sw-open-l, .buy-row-wrap.sw-open-r").forEach(function(w) { if (w !== except && w._resetBuyRow) w._resetBuyRow(); });
+}
+function bindBuyRows() {
+  var BUY_OPEN_SHIFT = 72;
+  document.querySelectorAll("#buyRowsList .buy-row-wrap").forEach(function(wrap) {
+    var row = wrap.querySelector(".buy-row"), idx = Number(wrap.dataset.brow);
+    if (!row) return;
+    var copyBtn = wrap.querySelector(".buy-row-btn.copy"), delBtn = wrap.querySelector(".buy-row-btn.del");
+    var base = 0, sx = 0, sy = 0, dragging = false, moved = false, dx = 0, side = 0, hotSide = 0, skipTap = false;
+    function clearHot() { hotSide = 0; [copyBtn, delBtn].forEach(function(b) { if (b) { b.classList.remove("hot"); b.style.removeProperty("--hot-w"); } }); }
+    function applyHot(next) {
+      var over = Math.abs(next) - BUY_OPEN_SHIFT;
+      if (over > 0.5) {
+        var hs = next < 0 ? -1 : 1;
+        if (hotSide !== hs) { clearHot(); hotSide = hs; var hb = hs < 0 ? delBtn : copyBtn; if (hb) hb.classList.add("hot"); }
+        var btn = hs < 0 ? delBtn : copyBtn;
+        if (btn) btn.style.setProperty("--hot-w", Math.max(54, Math.min(Math.abs(next) - 16, wrap.offsetWidth - 16)) + "px");
+      } else clearHot();
+    }
+    function setOffset(off) { base = off; row.style.transform = off ? "translateX(" + off + "px)" : ""; wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8); }
+    wrap._resetBuyRow = function() { clearHot(); if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); } };
+    row.addEventListener("pointerdown", function(e) {
+      if (e.target.closest(".buy-row-btn") || e.target.closest(".buy-check")) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      initBuyRowSwipes(wrap); clearHot();
+      sx = e.clientX; sy = e.clientY; dx = base; dragging = false; moved = false; skipTap = false;
+      side = base > 0 ? 1 : (base < 0 ? -1 : 0);
+    });
+    row.addEventListener("pointermove", function(e) {
+      if (sx === 0 && sy === 0) return;
+      var mx = e.clientX - sx, my = e.clientY - sy;
+      if (!dragging && (Math.abs(mx) > 8 || Math.abs(my) > 8)) { moved = true; if (Math.abs(my) > Math.abs(mx)) { sx = 0; sy = 0; return; } }
+      if (!dragging && Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.15) {
+        dragging = true; row.style.transition = "none";
+        if (side === 0) side = mx > 0 ? 1 : -1;
+        if (row.setPointerCapture) { try { row.setPointerCapture(e.pointerId); } catch (err) {} }
+      }
+      if (dragging) {
+        if (e.cancelable) e.preventDefault();
+        var next = base + mx;
+        if (side === 1 && next < 0) next = 0;
+        if (side === -1 && next > 0) next = 0;
+        var maxDrag = Math.max(BUY_OPEN_SHIFT, wrap.offsetWidth - 12);
+        dx = Math.max(-maxDrag, Math.min(maxDrag, next));
+        row.style.transform = "translateX(" + dx + "px)";
+        wrap.classList.toggle("sw-open-r", dx > 8); wrap.classList.toggle("sw-open-l", dx < -8);
+        applyHot(dx);
+      }
+    });
+    function finishRow(e) {
+      if (sx === 0 && sy === 0) return;
+      var wasDrag = dragging, hs = hotSide, startBase = base;
+      dragging = false; clearHot();
+      row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)";
+      if (wasDrag) {
+        skipTap = true;
+        if (hs) {
+          setOffset(0);
+          if (hs < 0) deleteBuyItem(idx); else copyBuyItem(idx);
+        } else if (startBase !== 0) {
+          setOffset(Math.abs(dx) < Math.abs(startBase) * 0.55 ? 0 : startBase);
+        } else if (dx <= -36) setOffset(-BUY_OPEN_SHIFT);
+        else if (dx >= 36) setOffset(BUY_OPEN_SHIFT);
+        else setOffset(0);
+      } else if (!moved && base === 0 && !skipTap) {
+        openBuyItemModal(idx, false);
+      } else if (startBase !== 0) {
+        setOffset(0);
+      }
+      sx = 0; sy = 0; moved = false;
+    }
+    row.addEventListener("pointerup", finishRow);
+    row.addEventListener("pointercancel", function() {
+      if (sx === 0 && sy === 0) return;
+      clearHot(); if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); }
+      sx = 0; sy = 0; dragging = false; moved = false;
+    });
+    row.addEventListener("contextmenu", function(e) { e.preventDefault(); });
+    var check = row.querySelector(".buy-check");
+    if (check) {
+      check.addEventListener("pointerdown", function(e) { e.stopPropagation(); });
+      check.addEventListener("pointerup", function(e) { e.stopPropagation(); });
+    }
+  });
+}
+
 /* ---------- Сводная статистика расходов ---------- */
 var expStatsCfg = { from: "", to: "", type: "", q: "", byDesc: false, sort: "sum_desc" };
 try {
@@ -2516,7 +2854,7 @@ function initModalSwipe() {
 }
 function initEdgeGestures() {
   var active = false, mode = "", pid = null, sx = 0, sy = 0, fired = false, lastDx = 0;
-  var NAV_ORDER = ["All", "Notes", "Vacations", "Expenses"];
+  var NAV_ORDER = ["All", "Notes", "Vacations", "Expenses", "Buy"];
   function modalShown() { var ov = document.getElementById("mOv"); return !!(ov && ov.classList.contains("show")); }
   function askShown() { var a = document.getElementById("askOv"); return !!(a && a.classList.contains("show")); }
   function lockShown() { var l = document.getElementById("lockOverlay"); return !!(l && l.classList.contains("show")); }

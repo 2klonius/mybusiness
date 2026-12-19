@@ -43,6 +43,12 @@ var CONFIG = {
     sheetGid: 874651627,
     idCol: 6,
     expenses: true
+  },
+  Buy: {
+    name: "Buy",
+    spreadsheetId: "1N6maU51Dt24FokoyJYFBDNtHFCS2_iB7",
+    sheetGid: 738684742,
+    buy: true
   }
 };
 
@@ -108,9 +114,119 @@ function handlePayload(payload) {
     if (action === "delete") return deleteExpenses(sh, payload.ids || [payload.id]);
     return jsonOut({ ok: false, error: "unknown action" });
   }
-  if (action === "upsert") return upsert(sh, cfg, payload.items || [payload.item]);
-  if (action === "delete") return removeRows(sh, cfg, payload.ids || [payload.id]);
+  if (cfg.buy) {
+    if (action === "upsert") return upsertBuy(sh, payload.items || [payload.item]);
+    if (action === "delete") return deleteBuy(sh, payload.ids || [payload.id]);
+    return jsonOut({ ok: false, error: "unknown action" });
+  }
+  if (action === "upsert") {
+    var upRes = upsert(sh, cfg, payload.items || [payload.item]);
+    if (kind === "All") rebuildTaskViews();
+    return upRes;
+  }
+  if (action === "delete") {
+    var delRes = removeRows(sh, cfg, payload.ids || [payload.id]);
+    if (kind === "All") rebuildTaskViews();
+    return delRes;
+  }
   return jsonOut({ ok: false, error: "unknown action" });
+}
+function pad2(n) { return n < 10 ? "0" + n : String(n); }
+function taskDateKey(v) {
+  if (!v) return "";
+  if (Object.prototype.toString.call(v) === "[object Date]") return v.getFullYear() + "-" + pad2(v.getMonth() + 1) + "-" + pad2(v.getDate());
+  var s = String(v).trim();
+  var m = /^(\d{2})\.(\d{2})\.(\d{4})/.exec(s);
+  if (m) return m[3] + "-" + m[2] + "-" + m[1];
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return m[1] + "-" + m[2] + "-" + m[3];
+  return "";
+}
+function rebuildTaskViews() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var all = ss.getSheetByName("All"); if (!all) return;
+  var last = all.getLastRow(); if (last < 2) { writeTaskView(ss, "Today", []); writeTaskView(ss, "Upcoming", []); return; }
+  var vals = all.getRange(2, 1, last - 1, 7).getValues();
+  var d = new Date(), today = Utilities.formatDate(d, ss.getSpreadsheetTimeZone() || "GMT+3", "yyyy-MM-dd");
+  var todayRows = [], upcomingRows = [];
+  for (var i = 0; i < vals.length; i++) {
+    var row = vals[i], st = String(row[5] || "").trim();
+    if (st !== "Не начато" && st !== "В работе") continue;
+    var dk = taskDateKey(row[0]); if (!dk) continue;
+    if (dk === today) todayRows.push(row);
+    else if (dk > today) upcomingRows.push(row);
+  }
+  writeTaskView(ss, "Today", todayRows);
+  writeTaskView(ss, "Upcoming", upcomingRows);
+}
+function writeTaskView(ss, name, rows) {
+  var sh = ss.getSheetByName(name); if (!sh) return;
+  var header = ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Идентификатор"];
+  var last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, 7).clearContent();
+  if (sh.getLastRow() < 1 || !String(sh.getRange(1, 1).getValue() || "").trim()) sh.getRange(1, 1, 1, 7).setValues([header]);
+  if (rows.length) sh.getRange(2, 1, rows.length, 7).setValues(rows);
+}
+function deleteBuy(sh, ids) {
+  var info = buyRowsMap(sh);
+  var del = {};
+  (ids || []).forEach(function(id) {
+    var s = String(id || "").trim();
+    (info.map[s] || []).forEach(function(rr) { del[rr] = 1; });
+  });
+  var rows = Object.keys(del).map(Number).sort(function(a, b) { return b - a; });
+  rows.forEach(function(rr) { sh.deleteRow(rr); });
+  SpreadsheetApp.flush();
+  return jsonOut({ ok: true, deleted: rows.length });
+}
+function buyRowsMap(sh) {
+  var lastRow = sh.getLastRow();
+  var header = lastRow && /Название/i.test(String(sh.getRange(1, 1).getValue() || ""));
+  var start = header ? 2 : 1;
+  var map = {};
+  if (lastRow >= start) {
+    var vals = sh.getRange(start, 9, lastRow - start + 1, 1).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var id = String(vals[i][0] || "").trim();
+      if (id) { if (!map[id]) map[id] = []; map[id].push(start + i); }
+    }
+  }
+  return { start: start, map: map };
+}
+function upsertBuy(sh, items) {
+  var lastRow = sh.getLastRow();
+  if (lastRow < 1 || !/Название/i.test(String(sh.getRange(1, 1).getValue() || ""))) {
+    sh.getRange(1, 1, 1, 10).setValues([["Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки"]]);
+  }
+  var info = buyRowsMap(sh);
+  var deleteSet = {}, appended = [], updated = 0;
+  for (var n = 0; n < items.length; n++) {
+    var list = items[n]; if (!list) continue;
+    var listId = String(list.Идентификатор || "").trim(); if (!listId) continue;
+    var existing = (info.map[listId] || []).slice();
+    var goods = list.Товары || [];
+    var dateVal = list.Дата ? appDateVal(list.Дата) : "";
+    var name = list.Название || "Список покупок", status = list.Статус || "Черновик";
+    if (!goods.length) {
+      var metaRow = [name, dateVal, status, "", "", "", "", "", listId, listId + "-meta"];
+      if (existing.length) { var mr = existing.shift(); sh.getRange(mr, 1, 1, 10).setValues([metaRow]); updated++; }
+      else appended.push(metaRow);
+    } else {
+      for (var g = 0; g < goods.length; g++) {
+        var it = goods[g] || {};
+        var rowId = String(it.Идентификатор || (listId + "-r" + g)).trim();
+        var vals = [name, dateVal, status, it.Товар || "", Number(it.Количество) || 0, it.Единица || "шт", it.Место || "", it.Куплено ? "TRUE" : "FALSE", listId, rowId];
+        if (existing.length) { var tr = existing.shift(); sh.getRange(tr, 1, 1, 10).setValues([vals]); updated++; }
+        else appended.push(vals);
+      }
+    }
+    existing.forEach(function(rr) { deleteSet[rr] = 1; });
+  }
+  var dels = Object.keys(deleteSet).map(Number).sort(function(a, b) { return b - a; });
+  dels.forEach(function(rr) { sh.deleteRow(rr); });
+  if (appended.length) sh.getRange(sh.getLastRow() + 1, 1, appended.length, 10).setValues(appended);
+  SpreadsheetApp.flush();
+  return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: dels.length });
 }
 function appDateVal(s) {
   if (!s) return "";

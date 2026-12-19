@@ -999,3 +999,37 @@ html[data-theme="light"].xmas .fc { background-image: radial-gradient(circle at 
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   #snowCanvas { display: none !important; }
 }
+/* ---------- Страница «Купить» ---------- */
+.modal.buy-modal, .modal.buy-item-modal { height: 100%; overflow: hidden; }
+.buy-card { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.buy-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; }
+.buy-head-title { font-size: 15.5px; font-weight: 800; display: flex; align-items: center; gap: 7px; }
+.buy-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 2px 2px 8px 0; background: transparent; }
+.buy-rows-list { display: flex; flex-direction: column; gap: 6px; }
+.buy-group-hdr { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: var(--muted); padding: 6px 4px 2px; text-transform: uppercase; letter-spacing: 0.3px; }
+.buy-group-hdr.bought-hdr { color: var(--ok); margin-top: 4px; }
+.buy-row-wrap { position: relative; border-radius: 14px; overflow: hidden; overflow: clip; contain: layout paint; }
+.buy-row-acts { position: absolute; inset: 0; z-index: 0; display: flex; align-items: center; padding: 0 8px; opacity: 0; visibility: hidden; pointer-events: none; }
+.buy-row-acts.left { justify-content: flex-start; }
+.buy-row-acts.right { justify-content: flex-end; }
+.buy-row-wrap.sw-open-l .buy-row-acts.right, .buy-row-wrap.sw-open-r .buy-row-acts.left { opacity: 1; visibility: visible; pointer-events: auto; }
+.buy-row-btn { width: 52px; height: 100%; border: none; background: transparent; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.buy-row-btn span { width: 44px; height: 44px; border-radius: 50%; background: currentColor; display: inline-flex; align-items: center; justify-content: center; transition: width 0.16s, border-radius 0.16s; }
+.buy-row-btn svg { width: 22px; height: 22px; color: #fff; }
+.buy-row-btn.copy { color: #3b82f6; }
+.buy-row-btn.del { color: #f04438; }
+.buy-row-btn.hot span { width: var(--hot-w, 54px); border-radius: 999px; }
+.buy-row { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 14px; background: var(--panel-2); cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s, opacity 0.2s; }
+.buy-row.bought { background: var(--panel); }
+.buy-row.bought .buy-row-name { color: var(--muted); text-decoration: line-through; font-weight: 500; }
+.buy-check { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; border: 2px solid var(--muted); background: transparent; color: transparent; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.15s; }
+.buy-check:active { transform: scale(0.9); }
+.buy-check svg { width: 17px; height: 17px; opacity: 0; transition: opacity 0.15s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); transform: scale(0.6); }
+.buy-check.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+.buy-check.on svg { opacity: 1; transform: scale(1); }
+.buy-row-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.buy-row-name { font-size: 14px; font-weight: 600; word-break: break-word; }
+.buy-row-qty { flex: 0 0 auto; font-size: 12px; font-weight: 700; color: var(--acc); white-space: nowrap; }
+.buy-row.bought .buy-row-qty { color: var(--muted); }
+.buy-empty { text-align: center; color: var(--muted); font-size: 13.5px; padding: 22px 8px; }
+.buy-item-form { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
