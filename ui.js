@@ -2798,9 +2798,7 @@ function renderSettings(area) {
     '<div class="card settings-card"><h3>Push-уведомления</h3>' +
     '<div class="settings-note">Для уведомлений на заблокированном телефоне. Укажите URL развёрнутого push-воркера и включите подписку.</div>' +
     '<div class="fg"><label>URL push-сервера</label><input type="text" class="fc" id="s_push_url" value="' + esc(appSettings.pushUrl || "") + '" placeholder="https://ваш-воркер.workers.dev" oninput="appSettings.pushUrl=this.value.trim();saveCfg()" /></div>' +
-    '<div class="push-actions"><button type="button" class="btn btn-pri" onclick="enablePushNotifications()">' + (appSettings.pushEnabled ? "Обновить подписку" : "Включить уведомления") + '</button>' +
-    (appSettings.pushEnabled ? '<button type="button" class="btn btn-del" onclick="disablePushNotifications()">Отключить</button>' : '') + '</div>' +
-    '<div class="settings-note">' + (appSettings.pushEnabled ? 'Push включены · активных напоминаний передано: ' + collectPushReminders().filter(function(r) { return r.dueTs >= Date.now() - 60000; }).length : 'Push выключены · локальные уведомления работают при открытом приложении') + '</div></div>' +
+    '<div class="push-actions"><button type="button" class="btn btn-pri" onclick="enablePushNotifications()">' + (appSettings.pushEnabled ? "Обновить подписку" : "Включить уведомления") + '</button></div></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     faceBtn +
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
