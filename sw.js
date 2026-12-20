@@ -19,6 +19,29 @@ self.addEventListener("notificationclick", function(e) {
   }));
 });
 
+self.addEventListener("push", function(e) {
+  var data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (err) { try { data = { body: e.data ? e.data.text() : "" }; } catch (e2) { data = {}; } }
+  var title = data.title || "Мои дела";
+  var kind = data.kind || (data.data && data.data.kind) || "All";
+  var id = data.id || data.itemId || (data.data && data.data.id) || "";
+  var opts = {
+    body: data.body || "",
+    icon: "icon-192.png",
+    badge: "icon-192.png",
+    tag: data.tag || ("rem-" + kind + "-" + id),
+    renotify: true,
+    data: { kind: kind, id: id }
+  };
+  e.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener("pushsubscriptionchange", function(e) {
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(cs) {
+    cs.forEach(function(c) { try { c.postMessage({ type: "pushsubscriptionchange" }); } catch (err) {} });
+  }));
+});
+
 self.addEventListener("periodicsync", function(e) {
   if (e.tag === "sheet-sync") {
     e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(cs) {

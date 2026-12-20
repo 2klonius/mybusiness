@@ -86,18 +86,15 @@ function mdStartSelectionAutoScroll(anchorEl, getPoint, repaint) {
   __selAuto = { token: token, raf: requestAnimationFrame(step) };
 }
 var expandedStacks = new Set(), stackRiseKey = "";
-try {
-  var __st = JSON.parse(localStorage.getItem("md_stack_open") || "[]") || [];
-  if (Array.isArray(__st)) __st.forEach(function(k) { if (k) expandedStacks.add(String(k)); });
-} catch (e) {}
-(function normalizeExpandedStacks() {
-  var seen = {};
-  Array.from(expandedStacks).forEach(function(k) {
-    var p = stackGroupPrefix(k);
-    if (seen[p]) expandedStacks.delete(k); else seen[p] = 1;
-  });
-})();
-function saveExpandedStacks() { try { localStorage.setItem("md_stack_open", JSON.stringify(Array.from(expandedStacks))); } catch (e) {} }
+try { localStorage.removeItem("md_stack_open"); } catch (e) {}
+function saveExpandedStacks() { try { localStorage.removeItem("md_stack_open"); } catch (e) {} }
+function resetGroupingForRefresh() {
+  expandedStacks.clear();
+  collapsedGroups.clear();
+  expFutureCollapsed = false;
+  expPastCollapsed = false;
+  try { localStorage.removeItem("md_stack_open"); } catch (e) {}
+}
 function stackGroupPrefix(key) {
   key = String(key || "");
   var parts = key.split("|");
@@ -129,12 +126,26 @@ function setStackExpanded(key, on) {
     try { if (navigator.vibrate) navigator.vibrate(on ? 10 : 6); } catch (e) {}
   }
   saveExpandedStacks();
+  var changedStacks = [];
   document.querySelectorAll(".card-stack").forEach(function(el) {
     var k = el.getAttribute("data-stack-key") || "";
-    var open = expandedStacks.has(k);
-    el.classList.toggle("expanded", open);
-    el.classList.toggle("collapsed", !open);
-    var h = el.querySelector(".stack-head"); if (h) h.setAttribute("aria-expanded", open ? "true" : "false");
+    var willOpen = expandedStacks.has(k);
+    var wasOpen = el.classList.contains("expanded");
+    if (wasOpen !== willOpen) changedStacks.push({ el: el, oldH: el.offsetHeight, willOpen: willOpen });
+    el.classList.toggle("expanded", willOpen);
+    el.classList.toggle("collapsed", !willOpen);
+    var h = el.querySelector(".stack-head"); if (h) h.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  });
+  changedStacks.forEach(function(info) {
+    var el = info.el, newH = el.offsetHeight;
+    if (!el.animate || Math.abs(newH - info.oldH) < 1) return;
+    try {
+      el.style.overflow = "hidden";
+      var anim = el.animate([{ height: info.oldH + "px" }, { height: newH + "px" }], { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      function clear() { el.style.overflow = ""; el.style.height = ""; }
+      anim.onfinish = clear; anim.oncancel = clear;
+      setTimeout(function() { if (el.style.overflow === "hidden") clear(); }, 360);
+    } catch (e) { el.style.overflow = ""; }
   });
 }
 function toggleStackEl(el, ev) {
@@ -506,6 +517,8 @@ function pickPage(tab, idx) { closePageChooser(); switchTab(tab, idx); }
 function switchTab(tab, idx) {
   closePageChooser();
   if (currentTab === tab) return;
+  expandedStacks.clear();
+  try { localStorage.removeItem("md_stack_open"); } catch (e) {}
   var aeCur = document.activeElement;
   if (aeCur && aeCur.blur && (aeCur.tagName === "INPUT" || aeCur.tagName === "TEXTAREA")) { try { aeCur.blur(); } catch (e) {} }
   if (typeof updateViewportVars === "function") updateViewportVars();
@@ -668,6 +681,8 @@ function dismissGestureHint(ev) {
   var el = document.getElementById("gestureHint"); if (el) el.remove();
 }
 function renderCurrentTab() {
+  expandedStacks.clear();
+  try { localStorage.removeItem("md_stack_open"); } catch (e) {}
   renderActiveFilterChips();
   renderQuickBar();
   var area = document.getElementById("contentArea");
@@ -2057,6 +2072,16 @@ function bindCards(root) {
       if (card.classList.contains("sw-result") || e.target.closest(".sw-undo")) return;
       if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (stackEl && isStackTopWrap && stackEl.classList.contains("expanded")) {
+        var rExp = card.getBoundingClientRect();
+        if (e.clientX >= rExp.right - 46 && e.clientY >= rExp.top && e.clientY <= rExp.bottom) {
+          e.preventDefault(); e.stopPropagation();
+          setStackExpanded(stackEl.getAttribute("data-stack-key") || "", false);
+          suppressClickUntil = Date.now() + 250;
+          if (navigator.vibrate) navigator.vibrate(6);
+          return;
+        }
+      }
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; curX = e.clientX; curY = e.clientY; dx = baseOffset; startOffset = baseOffset;
       mdStopSelectionAutoScroll();
       groupStack = (stackEl && isStackTopWrap && stackEl.classList.contains("collapsed")) ? stackEl : null;
@@ -2765,6 +2790,12 @@ function renderSettings(area) {
     '<div class="fg"><div class="tbl-tag">Дела · Блокнот · Отпуска</div><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
     '<div class="fg"><div class="tbl-tag">Расходы</div><input type="text" class="fc" value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div>' +
     '<div class="fg"><div class="tbl-tag">Покупки</div><input type="text" class="fc" value="' + esc(appSettings.gsheetBuyUrl || "") + '" oninput="appSettings.gsheetBuyUrl=this.value.trim();saveCfg()" /></div></div>' +
+    '<div class="card settings-card"><h3>Push-уведомления</h3>' +
+    '<div class="settings-note">Для уведомлений на заблокированном телефоне. Укажите URL развёрнутого push-воркера и включите подписку.</div>' +
+    '<div class="fg"><label>URL push-сервера</label><input type="text" class="fc" id="s_push_url" value="' + esc(appSettings.pushUrl || "") + '" placeholder="https://ваш-воркер.workers.dev" oninput="appSettings.pushUrl=this.value.trim();saveCfg()" /></div>' +
+    '<div class="push-actions"><button type="button" class="btn btn-pri" onclick="enablePushNotifications()">' + (appSettings.pushEnabled ? "Обновить подписку" : "Включить уведомления") + '</button>' +
+    (appSettings.pushEnabled ? '<button type="button" class="btn btn-del" onclick="disablePushNotifications()">Отключить</button>' : '') + '</div>' +
+    '<div class="settings-note">' + (appSettings.pushEnabled ? 'Push включены · активных напоминаний передано: ' + collectPushReminders().filter(function(r) { return r.dueTs >= Date.now() - 60000; }).length : 'Push выключены · локальные уведомления работают при открытом приложении') + '</div></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     faceBtn +
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
@@ -4082,6 +4113,16 @@ function bindBuyRows() {
     row.addEventListener("pointerdown", function(e) {
       if (e.target.closest(".buy-row-btn") || e.target.closest(".buy-check")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (stackEl && isStackTopWrap && stackEl.classList.contains("expanded")) {
+        var rExp2 = row.getBoundingClientRect();
+        if (e.clientX >= rExp2.right - 46 && e.clientY >= rExp2.top && e.clientY <= rExp2.bottom) {
+          e.preventDefault(); e.stopPropagation();
+          setStackExpanded(stackEl.getAttribute("data-stack-key") || "", false);
+          suppressClickUntil = Date.now() + 250;
+          if (navigator.vibrate) navigator.vibrate(6);
+          return;
+        }
+      }
       initBuyRowSwipes(wrap); clearHot();
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; dx = base; dragging = false; moved = false; skipTap = false; lpFired = false;
       buyCurX = e.clientX; buyCurY = e.clientY; mdStopSelectionAutoScroll();
@@ -5210,7 +5251,8 @@ function initViewport() {
   }
   var si = document.getElementById("searchIn");
   if (si) {
-    si.addEventListener("focus", function() { setTimeout(scheduleHeavy, 120); setTimeout(scheduleHeavy, 420); });
+    si.addEventListener("focus", function() { document.body.classList.add("search-focused"); setTimeout(scheduleHeavy, 120); setTimeout(scheduleHeavy, 420); });
+    si.addEventListener("blur", function() { setTimeout(function() { if (!document.activeElement || document.activeElement.id !== "searchIn") document.body.classList.remove("search-focused"); }, 100); });
     si.addEventListener("keydown", function(e) {
       if (e.key === "Enter" || e.keyCode === 13) {
         e.preventDefault(); try { si.blur(); } catch (err) {}
@@ -5280,6 +5322,7 @@ function initDockSwipe() {
   initLockScreen();
   if (typeof consumeReminderParam === "function") consumeReminderParam();
   startSyncLoop();
+  if (appSettings.pushEnabled && typeof schedulePushSync === "function") schedulePushSync();
   if (typeof checkDueReminders === "function") checkDueReminders();
   initViewport();
   initPullRefresh();

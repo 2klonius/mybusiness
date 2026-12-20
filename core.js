@@ -38,7 +38,8 @@ var appSettings = Object.assign({
   tz: 3, defEmp: DEFAULT_EMP, faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
-  accent: "blue", uiStyle: "glass", density: "normal",
+  accent: "orange", uiStyle: "glass", density: "normal",
+  pushUrl: "", pushEnabled: false,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
 if (!appSettings.accent || ["blue","gold","orange"].indexOf(appSettings.accent) === -1) appSettings.accent = "orange";
@@ -70,7 +71,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221e";
+var APP_VER = "20261221f";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -135,6 +136,7 @@ function saveSt() {
   localStorage.setItem("md_data", JSON.stringify(appData));
   localStorage.setItem("md_upd", fmtRuDT(getTZNow()));
   localStorage.setItem("md_upd_ts", String(Date.now()));
+  if (appSettings.pushEnabled && typeof schedulePushSync === "function") schedulePushSync();
 }
 function saveCfg() {
   localStorage.setItem("md_cfg", JSON.stringify(appSettings));
@@ -1481,6 +1483,7 @@ async function syncSheetData(manual) {
     onlineMode = true;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (typeof updateReminderBadge === "function") updateReminderBadge();
+    if (typeof resetGroupingForRefresh === "function") resetGroupingForRefresh();
     if (typeof checkDueReminders === "function") checkDueReminders();
     if (["All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
     return true;
@@ -1515,6 +1518,7 @@ function registerAppSW() {
       navigator.serviceWorker.addEventListener("message", function(ev) {
         if (ev && ev.data && ev.data.type === "sheet-sync") { syncSheetData(false); if (typeof checkDueReminders === "function") checkDueReminders(); }
         else if (ev && ev.data && ev.data.type === "open-reminder") requestOpenReminder(ev.data.kind || "All", ev.data.id || "");
+        else if (ev && ev.data && ev.data.type === "pushsubscriptionchange" && appSettings.pushEnabled) { try { enablePushNotifications(); } catch (e) {} }
       });
     }
   }
@@ -1647,6 +1651,112 @@ function fireTaskReminder(t, kind) {
   } catch (e) {}
   playReminderSound();
   try { if (typeof showToast === "function") showToast("🔔 " + (kind === "Buy" ? title : body)); } catch (e) {}
+}
+function reminderTextsCore(kind, item) {
+  kind = kind || "All"; item = item || {};
+  if (kind === "Buy") {
+    var goods = (item.Товары || []).filter(function(x) { return x && !x.Куплено && !x.Отменено; });
+    var places = [], seen = {};
+    goods.forEach(function(x) { var p = String(x.Место || "").trim(); if (p && !seen[p]) { seen[p] = 1; places.push(p); } });
+    var n = goods.length;
+    var word = (n % 10 === 1 && n % 100 !== 11) ? "товар" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "товара" : "товаров");
+    return { title: String(item.Название || "Список покупок"), body: "Запланировано купить " + n + " " + word + (places.length ? " в магазинах: " + places.join(", ") : "") };
+  }
+  return { title: String(item.Категория || "Дело"), body: String(item.ТекстДела || "Напоминание") };
+}
+var pushSyncTimer = null;
+function getPushClientId() {
+  var id = "";
+  try { id = localStorage.getItem("md_push_client") || ""; } catch (e) {}
+  if (!id) { id = genUUID(); try { localStorage.setItem("md_push_client", id); } catch (e) {} }
+  return id;
+}
+function pushBaseUrl() { return String(appSettings.pushUrl || "").trim().replace(/\/+$/, ""); }
+function urlB64ToU8(base64) {
+  var pad = "=".repeat((4 - (String(base64 || "").length % 4)) % 4);
+  var b64 = String(base64 || "").replace(/-/g, "+").replace(/_/g, "/") + pad;
+  var raw = atob(b64), out = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+function collectPushReminders() {
+  var out = [], now = Date.now();
+  function addList(kind, list) {
+    (list || []).forEach(function(item) {
+      if (!reminderTargetActive(item, kind) || !item.Напоминание) return;
+      var d = parseRuDate(item.Напоминание); if (!d) return;
+      var due = d.getTime();
+      if (due < now - 24 * 3600 * 1000) return;
+      var tb = reminderTextsCore(kind, item);
+      var itemId = String(item.Идентификатор || "");
+      out.push({ id: kind + ":" + itemId + ":" + due, kind: kind, itemId: itemId, due: new Date(due).toISOString(), dueTs: due, title: tb.title, body: tb.body, tag: "rem-" + kind + "-" + itemId });
+    });
+  }
+  addList("All", appData.All);
+  addList("Buy", appData.Buy);
+  return out;
+}
+function schedulePushSync() {
+  if (!appSettings.pushEnabled || !pushBaseUrl()) return;
+  if (pushSyncTimer) clearTimeout(pushSyncTimer);
+  pushSyncTimer = setTimeout(function() { pushSyncTimer = null; pushSyncNow(); }, 900);
+}
+async function pushSyncNow() {
+  if (!appSettings.pushEnabled) return false;
+  var base = pushBaseUrl(); if (!base) return false;
+  try {
+    var res = await fetch(base + "/reminders", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clientId: getPushClientId(), timezone: appSettings.tz, reminders: collectPushReminders(), updatedAt: Date.now() })
+    });
+    return res.ok;
+  } catch (e) { return false; }
+}
+async function enablePushNotifications() {
+  if (typeof showToast !== "function") return;
+  var base = pushBaseUrl();
+  if (!base) { showToast("Укажите URL push-сервера"); return; }
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) { showToast("Push не поддерживается устройством"); return; }
+  try {
+    var perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (perm !== "granted") { showToast("Разрешите уведомления в браузере"); return; }
+    var reg = await navigator.serviceWorker.ready;
+    var kr = await fetch(base + "/vapid-public-key");
+    if (!kr.ok) throw new Error("vapid key " + kr.status);
+    var kj = await kr.json();
+    var keyB64 = kj.key || kj.publicKey || "";
+    if (!keyB64) throw new Error("empty vapid key");
+    var sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToU8(keyB64) });
+    var res = await fetch(base + "/subscribe", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clientId: getPushClientId(), subscription: sub, timezone: appSettings.tz, reminders: collectPushReminders(), ua: navigator.userAgent })
+    });
+    if (!res.ok) throw new Error("subscribe " + res.status);
+    appSettings.pushEnabled = true; saveCfg();
+    showToast("Push-уведомления включены");
+    if (typeof currentTab !== "undefined" && currentTab === "Settings") renderCurrentTab();
+  } catch (e) {
+    appSettings.pushEnabled = false; saveCfg();
+    showToast("Не удалось включить push: " + String((e && e.message) || e));
+    if (typeof currentTab !== "undefined" && currentTab === "Settings") renderCurrentTab();
+  }
+}
+async function disablePushNotifications() {
+  var base = pushBaseUrl();
+  try {
+    if ("serviceWorker" in navigator) {
+      var reg = await navigator.serviceWorker.ready;
+      var sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        if (base) { try { await fetch(base + "/unsubscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId: getPushClientId(), endpoint: sub.endpoint }) }); } catch (e) {} }
+        await sub.unsubscribe().catch(function() {});
+      }
+    }
+  } catch (e) {}
+  appSettings.pushEnabled = false; saveCfg();
+  if (typeof showToast === "function") showToast("Push-уведомления отключены");
+  if (typeof currentTab !== "undefined" && currentTab === "Settings") renderCurrentTab();
 }
 function checkDueReminders() {
   if (!appData) return;
