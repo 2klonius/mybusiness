@@ -36,12 +36,12 @@ var GSHEET_BUY_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1N6maU51Dt2
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
-  gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL, xmas: false
+  gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL
 }, storedCfg);
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 (function cleanupOldCfg() {
   var dirty = false;
-  ["elUse", "elHost", "elClientId", "elClientSecret", "elTokenPath", "elSendUrl", "elRecvUrl", "proxyUrl", "exp", "host", "clientId", "clientSecret", "tokenPath", "sendUrl", "recvUrl"].forEach(function(k) {
+  ["elUse", "elHost", "elClientId", "elClientSecret", "elTokenPath", "elSendUrl", "elRecvUrl", "proxyUrl", "exp", "host", "clientId", "clientSecret", "tokenPath", "sendUrl", "recvUrl", "xmas"].forEach(function(k) {
     if (k in appSettings) { delete appSettings[k]; dirty = true; }
   });
   if (!String(appSettings.gsheetUrl || "").trim()) { appSettings.gsheetUrl = GSHEET_DEFAULT_URL; dirty = true; }
@@ -60,7 +60,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220e";
+var APP_VER = "20261220f";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -83,10 +83,7 @@ var OPS = [
   { id: "gt", name: "Больше (>)" }, { id: "lt", name: "Меньше (<)" }
 ];
 var DEFAULT_FILTERS = {
-  All: { type: "group", op: "AND", children: [
-    { type: "rule", field: "СтатусДела", op: "neq", val: "Выполнено" },
-    { type: "rule", field: "СтатусДела", op: "neq", val: "Отменено" }
-  ]},
+  All: { type: "group", op: "AND", children: [] },
   Notes: { type: "group", op: "AND", children: [] },
   Vacations: { type: "group", op: "AND", children: [] },
   Expenses: { type: "group", op: "AND", children: [] },
@@ -101,6 +98,11 @@ var DEFAULT_SORTS = {
 };
 var filterTree = JSON.parse(localStorage.getItem("md_flt") || "null") || JSON.parse(JSON.stringify(DEFAULT_FILTERS));
 var sortRules = JSON.parse(localStorage.getItem("md_srt") || "null") || JSON.parse(JSON.stringify(DEFAULT_SORTS));
+if (localStorage.getItem("md_flt_ver") !== "20261220f") {
+  filterTree = JSON.parse(JSON.stringify(DEFAULT_FILTERS));
+  sortRules = JSON.parse(JSON.stringify(DEFAULT_SORTS));
+  try { localStorage.setItem("md_flt_ver", "20261220f"); localStorage.setItem("md_flt", JSON.stringify(filterTree)); localStorage.setItem("md_srt", JSON.stringify(sortRules)); } catch (e) {}
+}
 ["All", "Notes", "Vacations", "Expenses", "Buy"].forEach(function(k) {
   if (!filterTree[k]) filterTree[k] = JSON.parse(JSON.stringify(DEFAULT_FILTERS[k]));
   if (!sortRules[k]) sortRules[k] = JSON.parse(JSON.stringify(DEFAULT_SORTS[k]));
@@ -583,7 +585,10 @@ function gsheetCellText(c) {
   if (typeof v === "number" && isFinite(v)) return String(v);
   if (typeof v === "string") {
     var dm = /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)/.exec(v);
-    if (dm) return pad2(+dm[3]) + "." + pad2(+dm[2] + 1) + "." + dm[1] + " " + pad2(+(dm[4] || 0)) + ":" + pad2(+(dm[5] || 0)) + ":" + pad2(+(dm[6] || 0));
+    if (dm) {
+      if (c.f !== undefined && c.f !== null && String(c.f).trim() !== "") return String(c.f).trim();
+      return pad2(+dm[3]) + "." + pad2(+dm[2] + 1) + "." + dm[1] + " " + pad2(+(dm[4] || 0)) + ":" + pad2(+(dm[5] || 0)) + ":" + pad2(+(dm[6] || 0));
+    }
   }
   if (c.f !== undefined && c.f !== null && String(c.f) !== "") return String(c.f);
   if (v === undefined || v === null) return "";
@@ -645,7 +650,8 @@ function sheetItemFor(kind, it) {
           Количество: Number(x.Количество) || 0,
           Единица: x.Единица || "шт",
           Место: x.Место || "",
-          Куплено: !!x.Куплено
+          Куплено: !!x.Куплено,
+          Отменено: !!x.Отменено
         };
       })
     };
@@ -1014,7 +1020,7 @@ function mapGSheetBuy(table) {
   var col = sheetIndexer(rows, hasHeader);
   var iName = col("Название", 0), iDate = col("Дата", 1), iStat = col("Статус", 2), iItem = col("Товар", 3),
       iQty = col("Количество", 4), iUnit = col("Единица", 5), iPlace = col("Место", 6), iBought = col("Куплено", 7),
-      iId = col("Идентификатор", 8), iRow = col("ИдентификаторСтроки", 9);
+      iId = col("Идентификатор", 8), iRow = col("ИдентификаторСтроки", 9), iCancel = col("Отменено", 10);
   var lists = {}, order = [];
   for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
@@ -1036,13 +1042,16 @@ function mapGSheetBuy(table) {
     var qty = expNum(row[iQty]);
     var unit = String(row[iUnit] || "шт").trim() || "шт";
     var boughtRaw = String(row[iBought] || "").trim().toLowerCase();
+    var cancelRaw = String(row[iCancel] || "").trim().toLowerCase();
+    var isCanceled = BUY_BUY_TRUE.indexOf(cancelRaw) !== -1;
     lists[id].Товары.push({
       Идентификатор: rowId || (id + "-r" + lists[id].Товары.length),
       Товар: itemName,
       Количество: qty,
       Единица: unit,
       Место: row[iPlace] || "",
-      Куплено: BUY_BUY_TRUE.indexOf(boughtRaw) !== -1
+      Куплено: !isCanceled && BUY_BUY_TRUE.indexOf(boughtRaw) !== -1,
+      Отменено: isCanceled
     });
   }
   return order.map(function(k) { return lists[k]; });

@@ -112,7 +112,7 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
 #mainApp { opacity: 0; transition: opacity 0.35s ease; }
 #mainApp.revealed { opacity: 1; }
 .app-wrap {
-  max-width: 760px; margin: 0 auto; min-height: var(--vvh, 100vh);
+  max-width: 760px; margin: 0 auto; min-height: calc(var(--vvh, 100vh) - var(--hdr-h, 74px));
   padding-bottom: calc(108px + env(safe-area-inset-bottom) + var(--kb-h, 0px));
   opacity: 0; transform: none;
 }
@@ -974,31 +974,6 @@ html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
 .card.sel-pressing { scale: 0.955; transition: scale 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, background-color 0.22s ease; }
 .card.selected { animation: selPop 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes selPop { 0% { scale: 0.955; } 100% { scale: 1; } }
-/* Новогоднее оформление */
-#snowCanvas { position: fixed; inset: 0; z-index: 18; pointer-events: none; display: none; }
-html.xmas body { background-image: radial-gradient(circle at 15% 0%, rgba(140, 190, 255, 0.09), transparent 42%), radial-gradient(circle at 85% 100%, rgba(255, 180, 120, 0.07), transparent 42%); }
-html.xmas .btn, html.xmas .dock-btn { position: relative; }
-html.xmas .sw-wrap .card::after, html.xmas .icon-btn::after, html.xmas .btn::after, html.xmas .dock-btn::after {
-  content: ""; position: absolute; top: 0; left: 8px; right: 8px; height: 5px; pointer-events: none; z-index: 6; opacity: 0.92;
-  background:
-    radial-gradient(circle at 3px 4px, rgba(255,255,255,0.95) 2.1px, transparent 2.6px) 0 0/11px 6px repeat-x,
-    radial-gradient(circle at 7px 3px, rgba(255,255,255,0.72) 1.5px, transparent 2px) 0 1px/13px 6px repeat-x;
-  border-radius: 18px 18px 0 0;
-}
-html.xmas .icon-btn::after, html.xmas .btn::after, html.xmas .dock-btn::after { left: 22%; right: 22%; height: 4px; opacity: 0.78; }
-html.xmas .fc {
-  background-image:
-    radial-gradient(circle at 5px 2px, rgba(255,255,255,0.82) 1.4px, transparent 1.8px),
-    radial-gradient(circle at 17px 3px, rgba(255,255,255,0.58) 1.1px, transparent 1.5px);
-  background-repeat: repeat-x;
-  background-size: 26px 5px;
-  background-position: 0 0;
-}
-html[data-theme="light"].xmas .fc { background-image: radial-gradient(circle at 5px 2px, rgba(150,185,230,0.55) 1.4px, transparent 1.8px), radial-gradient(circle at 17px 3px, rgba(150,185,230,0.4) 1.1px, transparent 1.5px); }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  #snowCanvas { display: none !important; }
-}
 /* ---------- Страница «Купить» ---------- */
 .modal.buy-modal, .modal.buy-item-modal { height: 100%; overflow: hidden; }
 .buy-card { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1038,3 +1013,45 @@ html[data-theme="light"].xmas .fc { background-image: radial-gradient(circle at 
 .buy-card-count svg { width: 15px; height: 15px; flex-shrink: 0; }
 .buy-card-count.zero { color: var(--muted); }
 .buy-today .exp-today-grid .card { background: var(--card-solid); }
+
+/* ---------- Исправления и новые элементы ---------- */
+.modal.exp-stats-modal { height: 100%; overflow: hidden; }
+.stats-card { min-height: 0; }
+.stats-body { flex: 1 1 auto; min-height: 60px; overflow-y: auto; display: block; padding-right: 2px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.stats-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.stats-table .stats-sub2 td { color: var(--muted); font-size: 11.5px; padding-left: 26px; opacity: 0.92; }
+.csel.multi .csel-opt { padding: 9px 12px; }
+.csel.multi .csel-opt .csel-chk { margin-left: auto; }
+.m-head .icon-btn.sel-clear { display: none; }
+.m-head .icon-btn.sel-clear.show { display: inline-flex; }
+.buy-quick-add { display: grid; grid-template-columns: minmax(0, 1fr) 132px 40px; gap: 6px; align-items: center; flex-shrink: 0; }
+.buy-quick-name { min-width: 0; padding: 9px 11px !important; font-size: 14px !important; border-radius: 14px !important; }
+.buy-quick-place { min-width: 0; }
+.buy-quick-place .csel-btn { padding: 9px 9px !important; font-size: 12.5px !important; border-radius: 14px !important; min-height: 40px; }
+.buy-quick-btn.btn { width: 40px; height: 40px; min-width: 40px; flex: 0 0 40px; padding: 0 0 2px; border-radius: 50%; font-size: 25px; font-weight: 650; line-height: 1; }
+.buy-row { border: 1.5px solid transparent; }
+.buy-row.sel-pressing { scale: 0.97; }
+.buy-row.selected { background: var(--sel-bg) !important; box-shadow: inset 0 0 0 1.5px var(--sel-blue); }
+.buy-row.canceled { background: var(--panel); }
+.buy-row.canceled .buy-row-name { color: var(--muted); text-decoration: line-through; font-weight: 500; }
+.buy-row.canceled .buy-row-qty { color: var(--muted); }
+.buy-check.canceled { border-color: var(--err); color: var(--err); }
+.buy-check.canceled svg { opacity: 1; transform: scale(1); width: 14px; height: 14px; }
+.buy-row-more { width: 30px; height: 30px; flex: 0 0 30px; border: none; border-radius: 50%; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.buy-row-more svg { width: 18px; height: 18px; }
+.buy-row-more:active { background: var(--pill-bg); color: var(--txt); }
+.buy-row-btn { transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+.buy-row-btn span { transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+.buy-row-btn.hot { width: var(--hot-w, 54px); }
+.buy-row-btn.hot span { width: 100%; border-radius: 999px; }
+.buy-row-btn.cancel { color: #f59e0b; }
+.buy-row-btn.bought { color: #12b76a; }
+.buy-group-hdr.canceled-hdr { color: var(--err); margin-top: 4px; }
+.buy-row.buy-result { min-height: 46px; pointer-events: none; background: var(--panel-2); border-color: transparent; box-shadow: none; justify-content: space-between; }
+.buy-row.buy-result .sw-undo { pointer-events: auto; }
+.buy-row-wrap.buy-pending-wrap .buy-row-acts { display: none; }
+.buy-row-wrap.buy-pending-wrap .buy-row { transform: none !important; }
+.buy-row-wrap.buy-row-enter { will-change: transform, opacity; }
+@media (max-width: 370px) {
+  .buy-quick-add { grid-template-columns: minmax(0, 1fr) 104px 38px; }
+}

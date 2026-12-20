@@ -109,13 +109,14 @@ function handlePayload(payload) {
   if (!sh) sh = ss.getSheetByName(cfg.name);
   if (!sh) return jsonOut({ ok: false, error: "no sheet " + cfg.name });
   var action = String(payload.action || "");
+  var tz = ss.getSpreadsheetTimeZone() || "GMT+3";
   if (cfg.expenses) {
-    if (action === "upsert") return upsertExpenses(sh, payload.items || [payload.item]);
+    if (action === "upsert") return upsertExpenses(sh, payload.items || [payload.item], tz);
     if (action === "delete") return deleteExpenses(sh, payload.ids || [payload.id]);
     return jsonOut({ ok: false, error: "unknown action" });
   }
   if (cfg.buy) {
-    if (action === "upsert") return upsertBuy(sh, payload.items || [payload.item]);
+    if (action === "upsert") return upsertBuy(sh, payload.items || [payload.item], tz);
     if (action === "delete") return deleteBuy(sh, payload.ids || [payload.id]);
     return jsonOut({ ok: false, error: "unknown action" });
   }
@@ -193,10 +194,14 @@ function buyRowsMap(sh) {
   }
   return { start: start, map: map };
 }
-function upsertBuy(sh, items) {
+function upsertBuy(sh, items, tz) {
+  var header = ["Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено"];
   var lastRow = sh.getLastRow();
   if (lastRow < 1 || !/Название/i.test(String(sh.getRange(1, 1).getValue() || ""))) {
-    sh.getRange(1, 1, 1, 10).setValues([["Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки"]]);
+    sh.getRange(1, 1, 1, 11).setValues([header]);
+  } else {
+    var headVals = sh.getRange(1, 1, 1, 11).getValues()[0];
+    if (!String(headVals[10] || "").trim()) sh.getRange(1, 11, 1, 1).setValues([["Отменено"]]);
   }
   var info = buyRowsMap(sh);
   var deleteSet = {}, appended = [], updated = 0;
@@ -205,18 +210,20 @@ function upsertBuy(sh, items) {
     var listId = String(list.Идентификатор || "").trim(); if (!listId) continue;
     var existing = (info.map[listId] || []).slice();
     var goods = list.Товары || [];
-    var dateVal = list.Дата ? appDateVal(list.Дата) : "";
+    var dateVal = list.Дата ? appDateVal(list.Дата, tz) : "";
     var name = list.Название || "Список покупок", status = list.Статус || "Черновик";
     if (!goods.length) {
-      var metaRow = [name, dateVal, status, "", "", "", "", "", listId, listId + "-meta"];
-      if (existing.length) { var mr = existing.shift(); sh.getRange(mr, 1, 1, 10).setValues([metaRow]); updated++; }
+      var metaRow = [name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", ""];
+      if (existing.length) { var mr = existing.shift(); sh.getRange(mr, 1, 1, 11).setValues([metaRow]); updated++; }
       else appended.push(metaRow);
     } else {
       for (var g = 0; g < goods.length; g++) {
         var it = goods[g] || {};
         var rowId = String(it.Идентификатор || (listId + "-r" + g)).trim();
-        var vals = [name, dateVal, status, it.Товар || "", Number(it.Количество) || 0, it.Единица || "шт", it.Место || "", it.Куплено ? "TRUE" : "FALSE", listId, rowId];
-        if (existing.length) { var tr = existing.shift(); sh.getRange(tr, 1, 1, 10).setValues([vals]); updated++; }
+        var canceled = !!it.Отменено;
+        var bought = !canceled && !!it.Куплено;
+        var vals = [name, dateVal, status, it.Товар || "", Number(it.Количество) || 0, it.Единица || "шт", it.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE"];
+        if (existing.length) { var tr = existing.shift(); sh.getRange(tr, 1, 1, 11).setValues([vals]); updated++; }
         else appended.push(vals);
       }
     }
@@ -224,15 +231,27 @@ function upsertBuy(sh, items) {
   }
   var dels = Object.keys(deleteSet).map(Number).sort(function(a, b) { return b - a; });
   dels.forEach(function(rr) { sh.deleteRow(rr); });
-  if (appended.length) sh.getRange(sh.getLastRow() + 1, 1, appended.length, 10).setValues(appended);
+  if (appended.length) sh.getRange(sh.getLastRow() + 1, 1, appended.length, 11).setValues(appended);
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: dels.length });
 }
-function appDateVal(s) {
+function tzOffsetMs(date, tz) {
+  var s = String(Utilities.formatDate(date, tz, "Z") || "");
+  var m = s.match(/([+-])(\d{2}):?(\d{2})/);
+  if (!m) return 0;
+  var sign = m[1] === "-" ? -1 : 1;
+  return sign * (parseInt(m[2], 10) * 60 + parseInt(m[3], 10)) * 60000;
+}
+function appDateVal(s, tz) {
   if (!s) return "";
   var m = String(s).match(/^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (!m) return s;
-  return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  var hh = +(m[4] || 0), mi = +(m[5] || 0), ss = +(m[6] || 0);
+  if (!tz) return new Date(+m[3], +m[2] - 1, +m[1], hh, mi, ss);
+  var utcMs = Date.UTC(+m[3], +m[2] - 1, +m[1], hh, mi, ss);
+  var off = tzOffsetMs(new Date(utcMs), tz);
+  off = tzOffsetMs(new Date(utcMs - off), tz);
+  return new Date(utcMs - off);
 }
 function expensesRowsMap(sh) {
   var lastRow = sh.getLastRow();
@@ -248,7 +267,7 @@ function expensesRowsMap(sh) {
   }
   return { start: start, map: map };
 }
-function upsertExpenses(sh, items) {
+function upsertExpenses(sh, items, tz) {
   var info = expensesRowsMap(sh);
   var deleteSet = {};
   var appended = [];
@@ -260,7 +279,7 @@ function upsertExpenses(sh, items) {
     if (!docId) continue;
     var existing = (info.map[docId] || []).slice();
     var rows = doc.Расходы || [];
-    var dateVal = appDateVal(doc.Дата || "");
+    var dateVal = appDateVal(doc.Дата || "", tz);
     var num = doc.Номер || "";
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r] || {};
