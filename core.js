@@ -65,7 +65,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220o";
+var APP_VER = "20261220p";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -1157,6 +1157,7 @@ async function syncSheetData(manual) {
   var buyId = parseGSheetId(appSettings.gsheetBuyUrl || GSHEET_BUY_DEFAULT_URL);
   var buyGid = parseGSheetGid(appSettings.gsheetBuyUrl || GSHEET_BUY_DEFAULT_URL);
   syncBusy = true; onlineMode = false;
+  try { document.body.classList.add("syncing"); } catch (e) {}
   if (typeof updateTaskStatusNote === "function") updateTaskStatusNote(readGsQueue().length ? "Отправка изменений…" : "Загрузка из Google Таблицы…");
   refreshConnBadge(true);
   try {
@@ -1212,6 +1213,14 @@ async function syncSheetData(manual) {
     return false;
   } finally {
     syncBusy = false;
+    try { document.body.classList.remove("syncing"); } catch (e) {}
+    if (manual) { try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {} }
+    if (window.__initialSyncPending) {
+      window.__initialSyncPending = false;
+      try {
+        if (typeof renderCurrentTab === "function" && typeof currentTab !== "undefined" && currentTab !== "Settings" && (!appData[currentTab] || !appData[currentTab].length)) renderCurrentTab();
+      } catch (e) {}
+    }
     refreshConnBadge(true);
   }
 }

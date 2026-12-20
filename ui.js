@@ -98,10 +98,12 @@ function cardStackHtml(key, title, count, itemHtmlList, extraCls, summary) {
   if (extraCls) cls += " " + extraCls;
   if (stackRiseKey && stackRiseKey === key) { cls += " stack-rise"; stackRiseKey = ""; }
   var accent = stackAccentColor(title || key);
+  var dotsHtml = '<span class="stack-dots">' + new Array(Math.min(3, n) + 1).join("<i></i>") + '</span>';
   return '<div class="' + cls + '" data-stack-key="' + esc(key) + '" style="--stack-c:' + accent + '">' +
     '<div class="stack-head" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" onclick="toggleStackEl(this,event)">' +
       '<span class="stack-head-title">' + esc(title || "") + '</span>' +
       '<span class="stack-head-count">' + count + '</span>' +
+      dotsHtml +
       (summary ? '<span class="stack-head-sum">' + esc(summary) + '</span>' : '') +
       '<span class="stack-arrow"></span>' +
     '</div>' +
@@ -473,8 +475,24 @@ function syncTabUI(tab) {
   document.body.classList.toggle("tab-settings", isSet);
   document.body.classList.toggle("tab-expenses", tab === "Expenses");
   document.querySelectorAll(".pp-item").forEach(function(b) { b.classList.toggle("active", b.dataset.tab === tab); });
+  updateFabForTab(tab);
+  renderActiveFilterChips();
   renderQuickBar();
   if (typeof refreshConnBadge === "function") refreshConnBadge();
+}
+function updateFabForTab(tab) {
+  var btn = document.getElementById("fabBtn"); if (!btn) return;
+  var icons = {
+    All: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    Notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="18" y2="12"/></svg>',
+    Vacations: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>',
+    Expenses: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/><line x1="15" y1="15" x2="18" y2="15"/></svg>',
+    Buy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 12.2a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/><line x1="14" y1="10" x2="18" y2="10"/><line x1="16" y1="8" x2="16" y2="12"/></svg>'
+  };
+  var labels = { All: "Новое дело", Notes: "Новая заметка", Vacations: "Новый отпуск", Expenses: "Новый расход", Buy: "Новый список покупок" };
+  btn.innerHTML = icons[tab] || icons.All;
+  var lbl = labels[tab] || "Добавить";
+  btn.title = lbl; btn.setAttribute("aria-label", lbl);
 }
 function closeSettings() { switchTab(lastPageTab || "All"); }
 function togglePageChooser(ev) {
@@ -518,6 +536,8 @@ function allDateGroupHtml(gk) {
   if (!allLazy) return "";
   var g = allLazy.groups[gk], dCol = collapsedGroups.has("d:" + gk);
   g.eOrder.sort(function(a, b) { if (allLazy.de && a === allLazy.de) return -1; if (allLazy.de && b === allLazy.de) return 1; return a.localeCompare(b, "ru"); });
+  var groupCount = 0;
+  g.eOrder.forEach(function(emp) { groupCount += (g.emps[emp] || []).length; });
   var empHtml = g.eOrder.map(function(emp) {
     var ek = "e:" + gk + ":" + emp, eCol = collapsedGroups.has(ek);
     var byCat = {}, catOrder = [];
@@ -535,7 +555,7 @@ function allDateGroupHtml(gk) {
     var cards = '<div class="grp-body ' + (eCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + stacksHtml + '</div></div></div>';
     return '<div class="grp-emp-wrap"><div class="grp-emp ' + (eCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div>' + cards + '</div>';
   }).join("");
-  return '<div class="grp-date-wrap" data-gk="' + esc(gk) + '"><div class="grp-date ' + (gk === "overdue" ? "overdue " : "") + (dCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'d:' + gk + '\',this)"><span class="grp-date-title">' + esc(g.label) + '</span></div><div class="grp-body ' + (dCol ? "collapsed" : "") + '"><div class="grp-body-in">' + empHtml + '</div></div></div>';
+  return '<div class="grp-date-wrap" data-gk="' + esc(gk) + '"><div class="grp-date ' + (gk === "overdue" ? "overdue " : "") + (dCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'d:' + gk + '\',this)"><span class="grp-date-title">' + esc(g.label) + '</span><span class="grp-date-count">' + groupCount + '</span></div><div class="grp-body ' + (dCol ? "collapsed" : "") + '"><div class="grp-body-in">' + empHtml + '</div></div></div>';
 }
 function buildAllGroupsChunk(maxCards) {
   if (!allLazy) return "";
@@ -575,11 +595,80 @@ function maybeLoadMoreAllList() {
     if (!loadMoreAllList()) break;
   }
 }
+function collectFilterRules(node, path, out) {
+  if (!node) return;
+  if (node.type === "group") {
+    (node.children || []).forEach(function(c, i) { collectFilterRules(c, path.concat(i), out); });
+  } else if (node.val !== undefined && node.val !== null && String(node.val).trim() !== "") {
+    out.push({ path: path, field: node.field, op: node.op, val: node.val });
+  }
+}
+var FILTER_OP_SHORT = { contains: "содержит", not_contains: "не содержит", eq: "=", neq: "≠", gt: ">", lt: "<" };
+function renderActiveFilterChips() {
+  var box = document.getElementById("activeFilters"); if (!box) return;
+  if (currentTab === "Settings") { box.innerHTML = ""; box.style.display = "none"; return; }
+  var rules = []; collectFilterRules(filterTree[currentTab], [], rules);
+  if (!rules.length) { box.innerHTML = ""; box.style.display = "none"; return; }
+  box.style.display = "flex";
+  box.innerHTML = rules.map(function(r) {
+    var txt = (r.field || "") + " " + (FILTER_OP_SHORT[r.op] || r.op || "") + " " + r.val;
+    return '<button type="button" class="af-chip" onclick="removeFilterChipAt(' + JSON.stringify(r.path).replace(/"/g, "&quot;") + ')" title="Убрать фильтр"><span>' + esc(txt) + '</span>' + X_SVG + '</button>';
+  }).join("") + '<button type="button" class="af-reset" onclick="resetCurrentTabFilters()">Сбросить</button>';
+}
+function removeFilterChipAt(path) {
+  var parent = getNodeByPath(filterTree[currentTab], path.slice(0, -1));
+  if (!parent || !parent.children) return;
+  parent.children.splice(path[path.length - 1], 1);
+  saveCfg();
+  animateListChange(function() { renderCurrentTab(); });
+}
+function resetCurrentTabFilters() {
+  filterTree[currentTab] = { type: "group", op: "AND", children: [] };
+  searchQuery = ""; quickFilter = [];
+  var si = document.getElementById("searchIn"); if (si) si.value = "";
+  var sc = document.getElementById("searchClr"); if (sc) sc.style.display = "none";
+  saveCfg();
+  animateListChange(function() { renderCurrentTab(); });
+}
+function skeletonHtml() {
+  return '<div class="skeleton-list" aria-hidden="true"><div class="sk-card"></div><div class="sk-card"></div><div class="sk-card short"></div><div class="sk-card"></div><div class="sk-card short"></div></div>';
+}
+function emptyStateHtml(tab, filtered) {
+  var cfg = {
+    All: { title: "Пока нет дел", sub: "Добавьте первое дело — оно появится в списке", btn: "Добавить дело", ico: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>' },
+    Notes: { title: "Пока нет заметок", sub: "Запишите мысль, идею или список", btn: "Добавить заметку", ico: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>' },
+    Vacations: { title: "Пока нет отпусков", sub: "Добавьте отпуск сотрудника — появится график", btn: "Добавить отпуск", ico: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
+    Expenses: { title: "Пока нет расходов", sub: "Добавьте первый расход — он появится здесь", btn: "Добавить расход", ico: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 15h4"/></svg>' },
+    Buy: { title: "Пока нет списков", sub: "Создайте первый список покупок", btn: "Создать список", ico: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M2 3h3l2.4 12.2a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg>' }
+  };
+  var c = cfg[tab] || cfg.All;
+  if (filtered) {
+    return '<div class="empty-card"><div class="empty-ico">' + c.ico + '</div><div class="empty-title">Ничего не найдено</div><div class="empty-sub">Попробуйте изменить отбор или строку поиска</div><div class="empty-actions"><button type="button" class="btn btn-pri btn-sm" onclick="resetCurrentTabFilters()">Сбросить отбор</button></div></div>';
+  }
+  return '<div class="empty-card"><div class="empty-ico">' + c.ico + '</div><div class="empty-title">' + c.title + '</div><div class="empty-sub">' + c.sub + '</div><div class="empty-actions"><button type="button" class="btn btn-pri btn-sm" onclick="openCreateModal()">' + c.btn + '</button></div></div>';
+}
+function maybeShowGestureHint() {
+  try { if (localStorage.getItem("md_gesture_hint_seen")) return; } catch (e) {}
+  if (currentTab === "Settings" || document.body.classList.contains("empty-list")) return;
+  var area = document.getElementById("contentArea"); if (!area) return;
+  if (!area.querySelector(".sw-wrap, .card-stack")) return;
+  if (document.getElementById("gestureHint")) return;
+  var el = document.createElement("div");
+  el.className = "gesture-hint"; el.id = "gestureHint";
+  el.innerHTML = '<div class="gh-txt">Свайп влево/вправо — действия, долгое нажатие — выделение, свайп вниз по стопке — раскрыть</div><button type="button" class="gh-close" onclick="dismissGestureHint(event)" aria-label="Закрыть">' + X_SVG + '</button>';
+  area.insertBefore(el, area.firstChild);
+  try { localStorage.setItem("md_gesture_hint_seen", "1"); } catch (e) {}
+}
+function dismissGestureHint(ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var el = document.getElementById("gestureHint"); if (el) el.remove();
+}
 function renderCurrentTab() {
+  renderActiveFilterChips();
   renderQuickBar();
   var area = document.getElementById("contentArea");
   if (currentTab !== "All") allLazy = null;
-  if (currentTab === "Settings") { document.body.classList.remove("empty-list"); renderSettings(area); return; }
+  if (currentTab === "Settings") { document.body.classList.remove("empty-list"); renderActiveFilterChips(); renderSettings(area); return; }
   var raw = appData[currentTab] || [], list = [];
   for (var i = 0; i < raw.length; i++) {
     var it = raw[i];
@@ -615,9 +704,15 @@ function renderCurrentTab() {
   list.sort(function(a, b) { return compareRows(a, b, sortRules[currentTab] || []); });
   if (!list.length) {
     if (currentTab === "All") allLazy = null;
+    if (!raw.length && window.__initialSyncPending && navigator.onLine) {
+      document.body.classList.remove("empty-list");
+      area.innerHTML = skeletonHtml();
+      updateHeaderHeight();
+      return;
+    }
     var rawHas = raw.some(function(x) { return !x.Удалена; });
     document.body.classList.add("empty-list");
-    area.innerHTML = '<div class="empty"><div>' + ((rawHas || searchQuery) ? "Нет подходящих записей" : "Список пуст") + '</div></div>';
+    area.innerHTML = emptyStateHtml(currentTab, !!(rawHas || searchQuery || quickFilter.length));
     updateHeaderHeight();
     if (document.body.classList.contains("kb-list")) {
       var awKb = document.querySelector("#mainApp .app-wrap"); if (awKb) awKb.scrollTop = 0;
@@ -661,6 +756,7 @@ function renderCurrentTab() {
   restorePendingRows();
   stackRiseKey = "";
   maybeShowStackHint();
+  maybeShowGestureHint();
   if (currentTab === "All") requestAnimationFrame(function() { maybeLoadMoreAllList(); });
 }
 var SW_ICONS = {
@@ -819,6 +915,9 @@ function renderExpensesList(list) {
     if (d0 === t0) today.push(it); else if (d0 > t0) future.push(it); else past.push(it);
   });
   var todayDateTxt = fmtDateWithWeekday(fmtRuDT(now)).replace(/^Сегодня,\s*/i, "");
+  var todaySum = 0;
+  today.forEach(function(x) { todaySum += expenseTotal(x); });
+  todaySum = round2(todaySum);
   var dailyTotals = {};
   (appData.Expenses || []).forEach(function(it) {
     if (it.Удалена) return;
@@ -826,7 +925,7 @@ function renderExpensesList(list) {
     dailyTotals[k] = round2((dailyTotals[k] || 0) + expenseTotal(it));
   });
   function periodSumText(total) { return fmtMoney(total || 0); }
-  var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">Сегодня</div></div><div class="exp-today-head-r"><div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div>' + (today.length ? '' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div></div>';
+  var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">Сегодня <span class="exp-rows-cnt">' + today.length + '</span></div></div><div class="exp-today-head-r">' + (today.length ? '<span class="exp-today-sum">' + esc(fmtMoney(todaySum)) + '</span>' : '') + '<div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div>' + (today.length ? '' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div></div>';
   if (today.length) html += '<div class="grid exp-today-grid">' + renderExpenseStacks(today, "Exp|today", dailyTotals, true) + '</div>';
   html += '</section>';
   function renderPeriodGroups(items, extraItems) {
@@ -872,7 +971,8 @@ function renderExpensesList(list) {
     }).join("");
   }
   function expGroupHtml(cls, title, items, collapsed, toggleFn, extraTotals) {
-    return '<section class="exp-group ' + cls + (collapsed ? ' collapsed' : '') + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (collapsed ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span></div><div class="grp-body ' + (collapsed ? "collapsed" : "") + '"><div class="grp-body-in">' + renderPeriodGroups(items, extraTotals) + '</div></div></div></section>';
+    var secSum = 0; items.forEach(function(x) { secSum += expenseTotal(x); });
+    return '<section class="exp-group ' + cls + (collapsed ? ' collapsed' : '') + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (collapsed ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span><span class="exp-group-sum">' + esc(fmtMoney(round2(secSum))) + '</span></div><div class="grp-body ' + (collapsed ? "collapsed" : "") + '"><div class="grp-body-in">' + renderPeriodGroups(items, extraTotals) + '</div></div></div></section>';
   }
   if (future.length) html += expGroupHtml("exp-future", "Будущие расходы", future, expFutureCollapsed, "toggleExpFuture");
   if (past.length) html += expGroupHtml("exp-past", "Прошлые расходы", past, expPastCollapsed, "toggleExpPast", today);
@@ -2577,7 +2677,7 @@ function openEdit(sh, idx, isNewFlag) {
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
       '<div class="fg"><label>Категория</label>' + buildSelect("f_c", appendNewOpt(d.categories, "Новая категория"), it.Категория || "Общее", "onTaskCategorySelect(value)") + '</div>' +
       '<div class="fg"><label>Исполнитель</label>' + buildSelect("f_e", appendNewOpt(d.employees, "Новый исполнитель"), it.Исполнитель, "onTaskEmpSelect(value)") + '</div>' +
-      '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" oninput="cardDirty=true;refreshFormSummary()" /></div>' +
+      '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" oninput="cardDirty=true;refreshFormSummary()" /><div class="quick-date-row"><button type="button" class="qd-chip" onclick="setTaskQuickDate(0)">Сегодня</button><button type="button" class="qd-chip" onclick="setTaskQuickDate(1)">Завтра</button><button type="button" class="qd-chip" onclick="setTaskQuickDate(7)">Через неделю</button></div></div>' +
       '<div class="fg"><label class="chk-row rem-chk"><input type="checkbox" id="f_rem_on" ' + (it.Напоминание ? 'checked' : '') + ' onchange="toggleRemField(this.checked);cardDirty=true;refreshFormSummary()" /> 🔔 Уведомление</label>' +
       '<div id="f_rem_wrap" style="display:' + (it.Напоминание ? '' : 'none') + '"><input type="datetime-local" class="fc" id="f_rem" value="' + toInDT(it.Напоминание || fmtRuDT(getTZNow())) + '" oninput="cardDirty=true;refreshFormSummary()" /></div></div>' +
       panelCloseTag + '</div>' +
@@ -2610,6 +2710,13 @@ function toggleRemField(on) {
   var w = document.getElementById("f_rem_wrap");
   if (w) w.style.display = on ? "" : "none";
   if (on) notifyPermissionRequest();
+}
+function setTaskQuickDate(days) {
+  var el = document.getElementById("f_d"); if (!el) return;
+  var now = getTZNow();
+  var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (Number(days) || 0), 0, 0, 0);
+  el.value = toInDT(fmtRuDT(d));
+  cardDirty = true; refreshFormSummary();
 }
 function openCreateModal() {
   if (currentTab === "Settings") return;
@@ -2880,7 +2987,7 @@ function renderBuyLists(list) {
     if (d0 === t0) today.push(it); else if (d0 > t0) future.push(it); else past.push(it);
   });
   var todayDateTxt = fmtDateWithWeekday(fmtRuDT(now)).replace(/^Сегодня,\s*/i, "");
-  var html = '<section class="exp-today buy-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">Сегодня</div></div><div class="exp-today-head-r"><div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div><button type="button" class="exp-today-add" onclick="createBuyList(true)" title="Добавить список на сегодня" aria-label="Добавить список на сегодня">' + PLUS_SVG + '</button></div></div>';
+  var html = '<section class="exp-today buy-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">Сегодня <span class="exp-rows-cnt">' + today.length + '</span></div></div><div class="exp-today-head-r"><div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div><button type="button" class="exp-today-add" onclick="createBuyList(true)" title="Добавить список на сегодня" aria-label="Добавить список на сегодня">' + PLUS_SVG + '</button></div></div>';
   if (today.length) html += '<div class="grid exp-today-grid">' + today.map(cardBuy).join("") + '</div>';
   html += '</section>';
   if (future.length) html += buySectionHtml("exp-future", "Будущие покупки", future, expFutureCollapsed, "toggleExpFuture");
@@ -4414,6 +4521,7 @@ function initViewport() {
   applyThemeDynamic(false);
   if (typeof updateReminderBadge === "function") updateReminderBadge();
   var sp = document.getElementById("splash");
+  window.__initialSyncPending = true;
   renderCurrentTab();
   syncTabUI(currentTab);
   initLockScreen();
