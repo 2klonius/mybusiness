@@ -1116,3 +1116,38 @@ html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
 .vac-tbl-ovl td { background: rgba(240, 68, 56, 0.06); }
 .vac-tbl-none { color: var(--muted); }
 .modal .adv-panel .rem-chk { margin-top: 0; }
+
+/* ---------- График отпусков: сетка сотрудники × дни ---------- */
+.vac-grid-wrap { overflow: auto; border-radius: 14px; background: var(--panel-2); padding: 6px; -webkit-overflow-scrolling: touch; }
+.vac-grid { display: grid; align-items: stretch; gap: 2px 2px; width: 100%; }
+.vac-grid-corner { height: 86px; display: flex; align-items: flex-end; justify-content: center; font-size: 9.5px; font-weight: 750; color: var(--muted); padding-bottom: 4px; }
+.vac-emp-head { height: 86px; display: flex; align-items: flex-end; justify-content: center; border-bottom: 3px solid transparent; padding-bottom: 3px; min-width: 0; }
+.vac-emp-head span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 750; line-height: 1.1; max-height: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.vac-month-sep { font-size: 10.5px; font-weight: 850; color: var(--acc); text-transform: uppercase; letter-spacing: 0.3px; padding: 6px 4px 2px; background: var(--panel-2); position: sticky; left: 0; }
+.vac-day-lbl { height: 26px; display: flex; align-items: center; gap: 3px; padding: 0 2px; font-size: 10px; color: var(--muted); border-radius: 6px; font-variant-numeric: tabular-nums; }
+.vac-day-lbl.weekend { color: var(--err); }
+.vac-day-lbl.today { background: var(--acc-s); color: var(--acc); font-weight: 800; }
+.vac-day-lbl.overlap { background: rgba(240, 68, 56, 0.10); color: var(--err); font-weight: 800; }
+.vac-day-num { font-weight: 750; }
+.vac-day-wd { font-size: 9px; opacity: 0.75; }
+.vac-day-cnt { margin-left: auto; font-size: 8.5px; font-weight: 850; color: var(--err); }
+.vac-cell { height: 26px; border-radius: 6px; background: rgba(128, 128, 140, 0.08); min-width: 0; }
+.vac-cell.filled { opacity: 0.95; }
+.vac-chart-meta { font-size: 11.5px; color: var(--muted); padding: 2px 2px 0; }
+/* ---------- Покупки: панель добавления и удаление списка ---------- */
+.buy-add-panel { display: flex; align-items: center; gap: 6px; flex-shrink: 0; background: var(--panel-2); border-radius: 16px; padding: 6px; }
+.buy-add-panel.hidden { display: none; }
+.buy-add-input { flex: 1 1 auto; min-width: 0; padding: 8px 10px !important; font-size: 14px !important; border-radius: 12px !important; background: var(--panel) !important; }
+.buy-add-round { width: 38px; height: 38px; flex: 0 0 38px; border: none; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-family: inherit; transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s; }
+.buy-add-round svg { width: 19px; height: 19px; }
+.buy-add-round:active { transform: scale(0.9); }
+.buy-add-round.add { background: var(--acc); color: #fff; }
+.buy-add-round.edit { background: var(--panel); color: var(--txt); }
+.buy-head .exp-add-row-plus.active { background: var(--ok); }
+.del-round { color: var(--err); background: rgba(240, 68, 56, 0.12); }
+.del-round svg { width: 19px; height: 19px; }
+
+.vac-grid-corner { height: 54px; }
+.vac-emp-head { height: 54px; align-items: center; }
+.vac-emp-head span { writing-mode: horizontal-tb; transform: none; white-space: normal; text-align: center; font-size: 10.5px; line-height: 1.15; max-height: 46px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.vac-cell, .vac-day-lbl { height: 28px; }

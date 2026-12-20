@@ -63,7 +63,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220i";
+var APP_VER = "20261220j";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -90,7 +90,10 @@ var DEFAULT_FILTERS = {
   Notes: { type: "group", op: "AND", children: [] },
   Vacations: { type: "group", op: "AND", children: [] },
   Expenses: { type: "group", op: "AND", children: [] },
-  Buy: { type: "group", op: "AND", children: [] }
+  Buy: { type: "group", op: "AND", children: [
+    { type: "rule", field: "Статус", op: "neq", val: "Завершен" },
+    { type: "rule", field: "Статус", op: "neq", val: "Отменен" }
+  ]}
 };
 var DEFAULT_SORTS = {
   All: [{ field: "ДатаВыполнения", dir: "asc" }, { field: "Приоритет", dir: "asc" }],
@@ -110,6 +113,10 @@ if (localStorage.getItem("md_flt_ver") !== "20261220f") {
   if (!filterTree[k]) filterTree[k] = JSON.parse(JSON.stringify(DEFAULT_FILTERS[k]));
   if (!sortRules[k]) sortRules[k] = JSON.parse(JSON.stringify(DEFAULT_SORTS[k]));
 });
+if (localStorage.getItem("md_buy_flt_ver") !== "20261220j") {
+  filterTree.Buy = JSON.parse(JSON.stringify(DEFAULT_FILTERS.Buy));
+  try { localStorage.setItem("md_buy_flt_ver", "20261220j"); localStorage.setItem("md_flt", JSON.stringify(filterTree)); } catch (e) {}
+}
 if (sortRules.Buy && sortRules.Buy.length === 1 && sortRules.Buy[0].field === "Дата") sortRules.Buy[0].dir = "desc";
 var MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 var DAYS_RU = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];

@@ -159,7 +159,7 @@ function renderQuickBar() {
   }
   if (currentTab === "Vacations") {
     if (quickFilter.length) quickFilter = [];
-    qb.innerHTML = '<button type="button" class="icon-btn q-btn vac-chart-btn" onclick="openVacationStats()" title="График отпусков" aria-label="График отпусков"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="7" y1="14" x2="13" y2="14"/><line x1="7" y1="17" x2="17" y2="17"/></svg></button>';
+    qb.innerHTML = '<button type="button" class="icon-btn q-btn vac-chart-btn" onclick="openVacationStats()" title="График" aria-label="График"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="7" y1="14" x2="13" y2="14"/><line x1="7" y1="17" x2="17" y2="17"/></svg></button>';
     updateHeaderHeight();
     return;
   }
@@ -190,11 +190,14 @@ function renderQuickBar() {
 function animateListChange(mutator) {
   var area = document.getElementById("contentArea");
   if (!area || currentTab === "Settings") { mutator(); return; }
+  var oldEls = area.querySelectorAll(".sw-wrap[data-uid]");
+  if (oldEls.length > 220) { mutator(); return; }
   var prev = {};
-  area.querySelectorAll(".sw-wrap[data-uid]").forEach(function(el) {
+  oldEls.forEach(function(el) {
     prev[el.dataset.uid] = el.getBoundingClientRect();
   });
   mutator();
+  if (area.querySelectorAll(".sw-wrap[data-uid]").length > 220) return;
   requestAnimationFrame(function() {
     area.querySelectorAll(".sw-wrap[data-uid]").forEach(function(el) {
       var oldR = prev[el.dataset.uid], newR = el.getBoundingClientRect();
@@ -2360,7 +2363,7 @@ function clearAll() {
   }
 }
 /* ---------- Покупки ---------- */
-var buyCtx = { draft: null, idx: -1, isNew: false, mode: null, itemIdx: -1, itemNew: false, itemDraft: null, quickPlace: "", quickUnit: "шт", quickQty: 1 };
+var buyCtx = { draft: null, idx: -1, isNew: false, mode: null, itemIdx: -1, itemNew: false, itemDraft: null, quickPlace: "", quickUnit: "шт", quickQty: 1, addPanelOpen: false };
 var buyRowSel = new Set();
 var buyPending = {};
 var BUY_CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -2486,7 +2489,7 @@ function openBuyList(idx, isNewFlag) {
   });
   buyCtx.idx = idx; buyCtx.isNew = !!isNewFlag; buyCtx.mode = "list";
   buyCtx.itemDraft = null; buyCtx.itemIdx = -1; buyCtx.itemNew = false;
-  buyCtx.quickPlace = ""; buyCtx.quickUnit = "шт"; buyCtx.quickQty = 1;
+  buyCtx.quickPlace = ""; buyCtx.quickUnit = "шт"; buyCtx.quickQty = 1; buyCtx.addPanelOpen = false;
   modalCtx = { sh: "Buy", idx: idx, isNew: !!isNewFlag };
   cardDirty = false;
   renderBuyListModal(false);
@@ -2535,8 +2538,6 @@ function renderBuyListModal(animate, focusQuick) {
   }
   var qEl = document.getElementById("bi_quick");
   var keepQuick = qEl ? qEl.value : "";
-  var qtyElOld = document.getElementById("bi_quick_qty");
-  var keepQuickQty = qtyElOld ? qtyElOld.value : String(buyCtx.quickQty || 1);
   var activeWasQuick = !!(qEl && document.activeElement === qEl);
   var data = buySortedGroups(buyCtx.draft);
   var rowsHtml = "";
@@ -2545,27 +2546,25 @@ function renderBuyListModal(animate, focusQuick) {
   });
   if (data.bought.length) rowsHtml += '<div class="buy-group-hdr bought-hdr"><span>Куплено</span><span class="exp-group-count">' + data.bought.length + '</span></div>' + data.bought.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
   if (data.canceled.length) rowsHtml += '<div class="buy-group-hdr canceled-hdr"><span>Отменено</span><span class="exp-group-count">' + data.canceled.length + '</span></div>' + data.canceled.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
-  if (!rowsHtml) rowsHtml = '<div class="buy-empty">Список пуст — добавьте товар в поле выше</div>';
+  if (!rowsHtml) rowsHtml = '<div class="buy-empty">Список пуст — добавьте товар кнопкой «+»</div>';
   var d = buyCtx.draft;
   var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
+  var editIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
   var selBtn = '<button type="button" class="icon-btn sel-clear" id="buyRowSelBtn" onclick="clearBuyRowSel()" title="Снять выделение" aria-label="Снять выделение">' + SW_ICONS.done + '<span class="q-cnt-badge" id="buyRowSelCnt"></span></button>';
+  var delBtn = buyCtx.isNew ? "" : '<button type="button" class="close-round del-round" title="Удалить список" aria-label="Удалить список" onclick="deleteBuyListCard()">' + SW_ICONS.trash + '</button>';
   document.body.classList.add("form-open");
   m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-item-modal");
   m.classList.add("form-modal", "buy-modal");
   m.innerHTML = '<div class="m-head"><h2>' + esc(d.Название || "Список покупок") + '</h2><div class="m-head-acts">' +
-      selBtn +
+      selBtn + delBtn +
       '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" onclick="toggleAdvPanel()">' + advIco + '</button>' +
       '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card buy-card">' +
-      '<div class="buy-head"><div class="buy-head-title">Товары <span class="exp-rows-cnt">' + data.total + '</span></div></div>' +
-      '<div class="buy-quick-panel">' +
-        '<input type="text" class="fc buy-quick-name" id="bi_quick" maxlength="200" placeholder="Новая карточка товара..." autocomplete="off" value="' + esc(keepQuick) + '" onkeydown="if(event.key===\'Enter\'){event.preventDefault();quickAddBuyItem();}" />' +
-        '<div class="buy-quick-row">' +
-          '<div class="buy-quick-place">' + buildSelect("bi_quick_place", buyPlaceOptions(buyCtx.quickPlace), buyCtx.quickPlace || "", "buyQuickPlaceChange(value)") + '</div>' +
-          '<input type="text" inputmode="decimal" class="fc buy-quick-qty" id="bi_quick_qty" value="' + esc(keepQuickQty) + '" placeholder="Кол-во" onkeydown="if(event.key===\'Enter\'){event.preventDefault();quickAddBuyItem();}" />' +
-          '<div class="buy-quick-unit">' + buildSelect("bi_quick_unit", buyUnitOptions(buyCtx.quickUnit), buyCtx.quickUnit || "шт", "buyQuickUnitChange(value)") + '</div>' +
-        '</div>' +
-        '<button type="button" class="btn btn-pri buy-quick-btn" onclick="quickAddBuyItem()">Добавить</button>' +
+      '<div class="buy-head"><div class="buy-head-title">Товары <span class="exp-rows-cnt">' + data.total + '</span></div><button type="button" class="btn btn-pri exp-add-row-plus' + (buyCtx.addPanelOpen ? ' active' : '') + '" id="buyAddToggleBtn" onclick="toggleBuyAddPanel()" title="Добавить товар" aria-label="Добавить товар">' + PLUS_SVG + '</button></div>' +
+      '<div class="buy-add-panel' + (buyCtx.addPanelOpen ? '' : ' hidden') + '" id="buyAddPanel">' +
+        '<input type="text" class="fc buy-add-input" id="bi_quick" maxlength="200" placeholder="Название товара..." autocomplete="off" value="' + esc(keepQuick) + '" onkeydown="if(event.key===\'Enter\'){event.preventDefault();quickAddBuyItem();}" />' +
+        '<button type="button" class="buy-add-round add" onclick="quickAddBuyItem()" title="Добавить" aria-label="Добавить">' + PLUS_SVG + '</button>' +
+        '<button type="button" class="buy-add-round edit" onclick="editBuyItemFromAddPanel()" title="Редактировать" aria-label="Редактировать">' + editIco + '</button>' +
       '</div>' +
       '<div class="buy-scroll ta-wrap" id="buyScrollWrap"><div class="buy-rows-list" id="buyRowsList">' + rowsHtml + '</div></div>' +
       '<div class="adv-panel" id="advPanel">' +
@@ -2609,7 +2608,7 @@ function renderBuyListModal(animate, focusQuick) {
   }
   updateBuyRowSelUI();
   repaintBuyPendingRows();
-  if (focusQuick || activeWasQuick) {
+  if (buyCtx.addPanelOpen && (focusQuick || activeWasQuick)) {
     try { document.getElementById("bi_quick").focus(); } catch (e) {}
   }
 }
@@ -2644,55 +2643,36 @@ function buyRemFieldChange(v) {
   if (val !== (buyCtx.draft.Напоминание || "")) buyCtx.draft.НапоминаниеОтправлено = false;
   purchaseRemSetDraft(val);
 }
-function buyQuickPlaceChange(value) {
+function toggleBuyAddPanel(force) {
   if (!buyCtx.draft) return;
-  if (value === "__new__") {
-    var inp = document.getElementById("bi_quick_place");
-    var prev = inp ? (inp.getAttribute("data-prev") || "") : (buyCtx.quickPlace || "");
-    openValuePrompt("Новая группа", "Название группы", "", "Например: Рынок, Супермаркет", function(name) {
-      if (!buyCtx.draft) return;
-      if (name) { addDictValue("buyPlaces", name); buyCtx.quickPlace = name; }
-      else buyCtx.quickPlace = prev;
-      renderBuyListModal(false, true);
-    });
-    return;
-  }
-  buyCtx.quickPlace = value || "";
-}
-function buyQuickUnitChange(value) {
-  if (value === "__new__") {
-    var inp = document.getElementById("bi_quick_unit");
-    var prev = inp ? (inp.getAttribute("data-prev") || "") : (buyCtx.quickUnit || "шт");
-    openValuePrompt("Новая единица измерения", "Название единицы", "", "Например: литр, упаковка", function(name) {
-      if (!buyCtx.draft) return;
-      if (name) { addDictValue("buyUnits", name); buyCtx.quickUnit = name; }
-      else buyCtx.quickUnit = prev || "шт";
-      renderBuyListModal(false, true);
-    });
-    return;
-  }
-  buyCtx.quickUnit = value || "шт";
+  var open = force === undefined ? !buyCtx.addPanelOpen : !!force;
+  buyCtx.addPanelOpen = open;
+  var panel = document.getElementById("buyAddPanel");
+  if (panel) panel.classList.toggle("hidden", !open);
+  var btn = document.getElementById("buyAddToggleBtn");
+  if (btn) btn.classList.toggle("active", open);
+  if (open) setTimeout(function() { var inp = document.getElementById("bi_quick"); if (inp) { try { inp.focus(); } catch (e) {} } }, 60);
 }
 function quickAddBuyItem() {
   if (!buyCtx.draft) return;
   var inp = document.getElementById("bi_quick");
   var name = inp ? String(inp.value || "").trim().slice(0, 200) : "";
   if (!name) { if (inp) inp.focus(); return; }
-  var qtyEl = document.getElementById("bi_quick_qty");
-  var qty = qtyEl ? Number(String(qtyEl.value || "").replace(",", ".")) : 1;
-  if (!(qty > 0)) qty = 1;
-  var unitEl = document.getElementById("bi_quick_unit");
-  var unit = (unitEl && unitEl.value && unitEl.value !== "__new__") ? unitEl.value : (buyCtx.quickUnit || "шт");
-  var item = { Идентификатор: genUUID(), Товар: name, Количество: qty, Единица: unit, Место: buyCtx.quickPlace || "", Куплено: false, Отменено: false };
+  var item = { Идентификатор: genUUID(), Товар: name, Количество: 1, Единица: "шт", Место: "", Куплено: false, Отменено: false };
   if (!Array.isArray(buyCtx.draft.Товары)) buyCtx.draft.Товары = [];
   buyCtx.draft.Товары.push(item);
   cardDirty = true;
-  buyCtx.quickQty = 1; buyCtx.quickUnit = unit;
   if (inp) inp.value = "";
-  if (qtyEl) qtyEl.value = "1";
   renderBuyListModal(true, true);
 }
-function openBuyItemModal(idx, isNew, ev) {
+function editBuyItemFromAddPanel() {
+  if (!buyCtx.draft) return;
+  var inp = document.getElementById("bi_quick");
+  var name = inp ? String(inp.value || "").trim().slice(0, 200) : "";
+  if (inp) inp.value = "";
+  openBuyItemModal(-1, true, null, name);
+}
+function openBuyItemModal(idx, isNew, ev, prefillName) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
   if (!buyCtx.draft) return;
   var items = Array.isArray(buyCtx.draft.Товары) ? buyCtx.draft.Товары : [];
@@ -2705,7 +2685,7 @@ function openBuyItemModal(idx, isNew, ev) {
   items = Array.isArray(buyCtx.draft.Товары) ? buyCtx.draft.Товары : [];
   buyCtx.mode = "item";
   var base, foundIdx = -1;
-  if (isNew) base = { Идентификатор: genUUID(), Товар: "", Количество: 1, Единица: "шт", Место: buyCtx.quickPlace || "", Куплено: false, Отменено: false };
+  if (isNew) base = { Идентификатор: genUUID(), Товар: String(prefillName || "").trim().slice(0, 200), Количество: 1, Единица: "шт", Место: "", Куплено: false, Отменено: false };
   else {
     for (var i = 0; i < items.length; i++) if (items[i].Идентификатор === targetId) { foundIdx = i; break; }
     if (foundIdx < 0) return;
@@ -3022,6 +3002,44 @@ function attemptCloseBuy() {
   if (buyCtx.mode === "item") { returnToBuyList(); return; }
   if (cardDirty) { askSaveChanges(); return; }
   discardBuyList();
+}
+function deleteBuyListCard() {
+  if (!buyCtx.draft || buyCtx.isNew) return;
+  if (!confirm("Удалить список покупок? Он будет сохранён в листе Deleted вместе со всеми товарами.")) return;
+  var d = buyCtx.draft;
+  var nameEl = document.getElementById("b_name"); if (nameEl) d.Название = nameEl.value;
+  var dateEl = document.getElementById("b_date"); if (dateEl) d.Дата = dateEl.value ? fromInD(dateEl.value) : "";
+  var stEl = document.getElementById("b_status"); if (stEl && stEl.value) d.Статус = stEl.value;
+  var remCb = document.getElementById("b_rem_on"), remEl = document.getElementById("b_rem");
+  if (remCb) {
+    var remOn = !!remCb.checked;
+    var remVal = remOn && remEl && remEl.value ? fromInDT(remEl.value) : "";
+    d.Напоминание = remVal;
+    if (!remVal) d.НапоминаниеОтправлено = false;
+  }
+  commitAllBuyPending(false);
+  if (!d.Идентификатор) d.Идентификатор = genUUID();
+  d.Название = String(d.Название || "").trim() || "Список покупок";
+  d.Статус = d.Статус || "Черновик";
+  if (!Array.isArray(d.Товары)) d.Товары = [];
+  d.Товары.forEach(function(x) {
+    if (!x.Идентификатор) x.Идентификатор = genUUID();
+    if (x.Отменено) x.Куплено = false;
+    else if (x.Куплено) x.Отменено = false;
+  });
+  var snap = JSON.parse(JSON.stringify(d));
+  var arr = appData.Buy || [];
+  for (var i = arr.length - 1; i >= 0; i--) if (arr[i] && arr[i].Идентификатор === snap.Идентификатор) arr.splice(i, 1);
+  saveSt();
+  queueSheetDelete("Buy", snap);
+  clearBuyPendingTimers();
+  buyRowSel.clear();
+  buyCtx.draft = null; buyCtx.mode = null; buyCtx.itemDraft = null; buyCtx.isNew = false; buyCtx.addPanelOpen = false;
+  cardDirty = false;
+  if (typeof updateReminderBadge === "function") updateReminderBadge();
+  closeModal(true);
+  animateListChange(function() { if (currentTab === "Buy") renderCurrentTab(); });
+  showToast("Удалено");
 }
 function clearBuyRowSel() {
   buyRowSel.clear();
@@ -3398,12 +3416,24 @@ function renderExpenseStatsModal() {
 }
 function openExpenseStats() { renderExpenseStatsModal(); }
 
-/* ---------- Отпуска: график и таблица пересечений ---------- */
-var vacStatsCfg = { employees: [] };
+/* ---------- График отпусков ---------- */
+var VAC_PALETTE = ["#4da3ff", "#ff8a1a", "#30d158", "#af7aff", "#ff5f8f", "#2dd4bf", "#facc15", "#94a3b8"];
+var vacStatsCfg = { employees: [], from: "", to: "" };
+function vacDefaultPeriod() {
+  var now = getTZNow(), y = now.getFullYear(), m = now.getMonth();
+  var last = new Date(y, m + 1, 0).getDate();
+  return { from: y + "-" + pad2(m + 1) + "-01", to: y + "-" + pad2(m + 1) + "-" + pad2(last) };
+}
 try {
   var __vs = JSON.parse(localStorage.getItem("md_vac_stats") || "{}") || {};
   if (Array.isArray(__vs.employees)) vacStatsCfg.employees = __vs.employees;
+  if (__vs.from) vacStatsCfg.from = __vs.from;
+  if (__vs.to) vacStatsCfg.to = __vs.to;
 } catch (e) {}
+(function() {
+  var def = vacDefaultPeriod();
+  if (!vacStatsCfg.from || !vacStatsCfg.to) { vacStatsCfg.from = def.from; vacStatsCfg.to = def.to; }
+})();
 function vacStatsSave() { try { localStorage.setItem("md_vac_stats", JSON.stringify(vacStatsCfg)); } catch (e) {} }
 function vacStatsValidEmployees() {
   var seen = {}, out = [];
@@ -3421,57 +3451,92 @@ function vacFmtRange(s, e) {
   var b = pad2(e.getDate()) + "." + pad2(e.getMonth() + 1) + "." + e.getFullYear();
   return a === b ? a : a + " – " + b;
 }
+function vacParseInDate(s) {
+  if (!s) return null;
+  var p = String(s).split("-"); if (p.length !== 3) return null;
+  var d = new Date(+p[0], +p[1] - 1, +p[2]);
+  return isNaN(d.getTime()) ? null : d;
+}
+function vacStatsPeriod() {
+  var def = vacDefaultPeriod();
+  var from = vacParseInDate(vacStatsCfg.from), to = vacParseInDate(vacStatsCfg.to);
+  if (!from || !to) {
+    vacStatsCfg.from = def.from; vacStatsCfg.to = def.to;
+    from = vacParseInDate(def.from); to = vacParseInDate(def.to);
+  }
+  if (from.getTime() > to.getTime()) { var t = from; from = to; to = t; }
+  return { from: from, to: to };
+}
+function vacStatsSetPeriod(key, val) {
+  if (!val) {
+    var def = vacDefaultPeriod();
+    vacStatsCfg.from = def.from; vacStatsCfg.to = def.to;
+  } else {
+    vacStatsCfg[key] = val;
+  }
+  var p = vacStatsPeriod();
+  vacStatsCfg.from = p.from.getFullYear() + "-" + pad2(p.from.getMonth() + 1) + "-" + pad2(p.from.getDate());
+  vacStatsCfg.to = p.to.getFullYear() + "-" + pad2(p.to.getMonth() + 1) + "-" + pad2(p.to.getDate());
+  vacStatsSave();
+  var fi = document.getElementById("vac_from"), ti = document.getElementById("vac_to");
+  if (fi) fi.value = vacStatsCfg.from;
+  if (ti) ti.value = vacStatsCfg.to;
+  updateVacationStatsView();
+}
 function vacStatsData() {
+  var period = vacStatsPeriod();
+  var from = period.from, to = period.to;
+  var fromTs = vacDayTs(from), toTs = vacDayTs(to);
   var allEmps = vacStatsValidEmployees();
   var selMap = {};
   (vacStatsCfg.employees || []).forEach(function(e) { var v = String(e || "").trim() || "Без сотрудника"; selMap[v] = 1; });
   var hasSel = Object.keys(selMap).length > 0;
-  var items = [];
+  var vacations = [];
   (appData.Vacations || []).forEach(function(v, idx) {
     if (!v) return;
     var emp = String(v.Сотрудник || "").trim() || "Без сотрудника";
     if (hasSel && !selMap[emp]) return;
     var s = parseRuDate(v.ДатаНачала), e = parseRuDate(v.ДатаОкончания);
     if (!s && !e) return;
-    if (!s) s = e;
-    if (!e) e = s;
+    if (!s) s = e; if (!e) e = s;
     if (e.getTime() < s.getTime()) { var t = s; s = e; e = t; }
     var sTs = vacDayTs(s), eTs = vacDayTs(e);
-    var days = Math.round((eTs - sTs) / 86400000) + 1;
-    items.push({ i: idx, v: v, emp: emp, s: s, e: e, sTs: sTs, eTs: eTs, days: days, overlaps: [] });
+    if (eTs < fromTs || sTs > toTs) return;
+    vacations.push({ i: idx, v: v, emp: emp, s: s, e: e, sTs: sTs, eTs: eTs });
   });
-  items.sort(function(a, b) { return a.sTs - b.sTs || a.emp.localeCompare(b.emp, "ru"); });
-  for (var i = 0; i < items.length; i++) {
-    for (var j = i + 1; j < items.length; j++) {
-      var A = items[i], B = items[j];
-      if (A.sTs <= B.eTs && B.sTs <= A.eTs) {
-        var os = Math.max(A.sTs, B.sTs), oe = Math.min(A.eTs, B.eTs);
-        A.overlaps.push({ emp: B.emp, s: new Date(os), e: new Date(oe) });
-        B.overlaps.push({ emp: A.emp, s: new Date(os), e: new Date(oe) });
-      }
-    }
+  var emps = [];
+  if (hasSel) {
+    allEmps.forEach(function(e) { if (selMap[e]) emps.push(e); });
+    (vacStatsCfg.employees || []).forEach(function(e) { var nm = String(e || "").trim() || "Без сотрудника"; if (emps.indexOf(nm) === -1) emps.push(nm); });
+  } else {
+    var ew = {};
+    vacations.forEach(function(v) { ew[v.emp] = 1; });
+    emps = allEmps.filter(function(e) { return ew[e]; });
   }
-  var minTs = 0, maxTs = 0;
-  items.forEach(function(it) {
-    if (!minTs || it.sTs < minTs) minTs = it.sTs;
-    if (!maxTs || it.eTs > maxTs) maxTs = it.eTs;
+  var colors = {};
+  allEmps.forEach(function(e, idx) { colors[e] = VAC_PALETTE[idx % VAC_PALETTE.length]; });
+  emps.forEach(function(e, idx) { if (!colors[e]) colors[e] = VAC_PALETTE[idx % VAC_PALETTE.length]; });
+  var days = [], dayMap = {};
+  var cur = new Date(from.getTime());
+  while (cur.getTime() <= to.getTime()) {
+    var ts = vacDayTs(cur);
+    var dObj = {
+      ts: ts, date: new Date(cur.getTime()), day: cur.getDate(), month: cur.getMonth(), year: cur.getFullYear(),
+      weekday: cur.getDay(), isWeekend: cur.getDay() === 0 || cur.getDay() === 6, cells: {}, count: 0, overlap: false
+    };
+    days.push(dObj); dayMap[ts] = dObj;
+    cur.setDate(cur.getDate() + 1);
+  }
+  vacations.forEach(function(v) {
+    var start = new Date(Math.max(v.sTs, fromTs)), endTs = Math.min(v.eTs, toTs);
+    while (vacDayTs(start) <= endTs) {
+      var d = dayMap[vacDayTs(start)];
+      if (d && !d.cells[v.emp]) { d.cells[v.emp] = { v: v, color: colors[v.emp] || VAC_PALETTE[0] }; d.count++; }
+      start.setDate(start.getDate() + 1);
+    }
   });
-  var totalDays = items.length ? Math.round((maxTs - minTs) / 86400000) + 1 : 0;
-  var months = [], colors = {};
-  if (items.length) {
-    var cur = new Date(minTs), endD = new Date(maxTs), ci = 0;
-    var my = cur.getFullYear(), mm = cur.getMonth();
-    while (my < endD.getFullYear() || (my === endD.getFullYear() && mm <= endD.getMonth())) {
-      var mStart = new Date(my, mm, 1), mEnd = new Date(my, mm + 1, 0);
-      var aTs = Math.max(minTs, vacDayTs(mStart)), bTs = Math.min(maxTs, vacDayTs(mEnd));
-      var dCount = Math.max(0, Math.round((bTs - aTs) / 86400000) + 1);
-      months.push({ label: MONTHS_NOM_RU[mm].slice(0, 3).toLowerCase(), title: MONTHS_NOM_RU[mm] + " " + my, pct: totalDays ? (dCount / totalDays * 100) : 0 });
-      mm++; if (mm > 11) { mm = 0; my++; }
-    }
-    var sortedEmps = [];
-    items.forEach(function(it) { if (!colors[it.emp]) { colors[it.emp] = "vac-c" + ((sortedEmps.length % 8) + 1); sortedEmps.push(it.emp); } it.color = colors[it.emp]; });
-  }
-  return { items: items, minTs: minTs, maxTs: maxTs, totalDays: totalDays, months: months, allEmps: allEmps, selMap: selMap, hasSel: hasSel };
+  days.forEach(function(d) { d.overlap = d.count > 1; });
+  return { days: days, emps: emps, colors: colors, from: from, to: to, count: vacations.length, allEmps: allEmps };
 }
 function vacEmpMultiLabel() {
   var arr = vacStatsCfg.employees || [];
@@ -3516,67 +3581,64 @@ function vacEmpToggle(val, ev) {
   updateVacationStatsView();
 }
 function vacChartHtml(data) {
-  if (!data.items.length) return '<div class="vac-empty">Нет отпусков для выбранного отбора</div>';
-  var total = data.totalDays || 1;
-  var html = '<div class="vac-scale"><div class="vac-scale-lbl"></div><div class="vac-scale-months">';
-  data.months.forEach(function(m) { html += '<div class="vac-month" title="' + esc(m.title || m.label) + '" style="width:' + m.pct.toFixed(3) + '%">' + esc(m.label) + '</div>'; });
-  html += '</div></div><div class="vac-rows">';
-  data.items.forEach(function(it) {
-    var left = ((it.sTs - data.minTs) / 86400000) / total * 100;
-    var width = (it.days / total) * 100;
-    if (width < 1.4) width = 1.4;
-    if (left + width > 100) left = Math.max(0, 100 - width);
-    var ovl = it.overlaps.length;
-    html += '<div class="vac-row' + (ovl ? " has-ovl" : "") + '">' +
-      '<div class="vac-row-lbl"><div class="vac-row-emp">' + esc(it.emp) + '</div><div class="vac-row-dates">' + esc(vacFmtDM(it.s) + "–" + vacFmtDM(it.e)) + (ovl ? ' <span class="vac-ovl-badge">∩ ' + ovl + '</span>' : '') + '</div></div>' +
-      '<div class="vac-track"><div class="vac-bar ' + it.color + (ovl ? " has-ovl" : "") + '" style="left:' + left.toFixed(3) + '%;width:' + width.toFixed(3) + '%" title="' + esc(it.emp + ": " + vacFmtRange(it.s, it.e) + " (" + it.days + " дн.)") + '"></div></div>' +
-    '</div>';
+  if (!data.days.length) return '<div class="vac-empty">Выберите период</div>';
+  if (!data.count || !data.emps.length) return '<div class="vac-empty">Нет отпусков в выбранном периоде</div>';
+  var cols = "50px repeat(" + data.emps.length + ", minmax(70px, 1fr))";
+  var minW = 50 + data.emps.length * 72;
+  var todayTs = vacDayTs(getTZNow());
+  var html = '<div class="vac-grid-wrap"><div class="vac-grid" style="grid-template-columns:' + cols + ';min-width:' + minW + 'px">';
+  html += '<div class="vac-grid-corner">Дата</div>';
+  data.emps.forEach(function(e) {
+    var col = data.colors[e] || VAC_PALETTE[0];
+    html += '<div class="vac-emp-head" style="border-bottom-color:' + col + '"><span>' + esc(e) + '</span></div>';
   });
-  html += '</div>';
-  return html;
-}
-function vacTableHtml(data) {
-  if (!data.items.length) return '<tr><td colspan="5" class="stats-empty">Нет данных</td></tr>';
-  var html = "";
-  data.items.forEach(function(it) {
-    var ovTxt = it.overlaps.map(function(o) { return o.emp + ": " + vacFmtRange(o.s, o.e); }).join("; ");
-    html += '<tr' + (it.overlaps.length ? ' class="vac-tbl-ovl"' : '') + '>' +
-      '<td><div class="vac-tbl-emp">' + esc(it.emp) + '</div><div class="vac-tbl-sub">' + esc(it.v.Статус || "") + '</div></td>' +
-      '<td>' + esc(pad2(it.s.getDate()) + "." + pad2(it.s.getMonth() + 1) + "." + it.s.getFullYear()) + '</td>' +
-      '<td>' + esc(pad2(it.e.getDate()) + "." + pad2(it.e.getMonth() + 1) + "." + it.e.getFullYear()) + '</td>' +
-      '<td class="vac-tbl-days">' + it.days + '</td>' +
-      '<td>' + (ovTxt ? esc(ovTxt) : '<span class="vac-tbl-none">—</span>') + '</td>' +
-    '</tr>';
+  var curM = -1, curY = -1;
+  data.days.forEach(function(d) {
+    if (d.month !== curM || d.year !== curY) {
+      curM = d.month; curY = d.year;
+      html += '<div class="vac-month-sep" style="grid-column:1/-1">' + esc(MONTHS_NOM_RU[d.month] + " " + d.year) + '</div>';
+    }
+    html += '<div class="vac-day-lbl' + (d.isWeekend ? " weekend" : "") + (d.ts === todayTs ? " today" : "") + (d.overlap ? " overlap" : "") + '">' +
+      '<span class="vac-day-num">' + pad2(d.day) + '</span><span class="vac-day-wd">' + DAYS_RU[d.weekday].slice(0, 2).toLowerCase() + '</span>' +
+      (d.overlap ? '<span class="vac-day-cnt">∩' + d.count + '</span>' : '') + '</div>';
+    data.emps.forEach(function(e) {
+      var c = d.cells[e];
+      if (c) html += '<div class="vac-cell filled" style="background:' + c.color + '" title="' + esc(e + ": " + vacFmtRange(c.v.s, c.v.e)) + '"></div>';
+      else html += '<div class="vac-cell"></div>';
+    });
   });
+  html += '</div></div>';
+  var ovDays = data.days.filter(function(d) { return d.overlap; }).length;
+  html += '<div class="vac-chart-meta">Отпусков: ' + data.count + (ovDays ? ' · дней пересечений: ' + ovDays : '') + '</div>';
   return html;
 }
 function updateVacationStatsView() {
   var data = vacStatsData();
   var chart = document.getElementById("vacChartBox"); if (chart) chart.innerHTML = vacChartHtml(data);
-  var tb = document.getElementById("vacTableBody"); if (tb) tb.innerHTML = vacTableHtml(data);
-  var cnt = document.getElementById("vacStatsCnt"); if (cnt) cnt.textContent = String(data.items.length);
+  var cnt = document.getElementById("vacStatsCnt"); if (cnt) cnt.textContent = String(data.count);
 }
 function vacStatsReset() {
-  vacStatsCfg.employees = [];
+  var def = vacDefaultPeriod();
+  vacStatsCfg = { employees: [], from: def.from, to: def.to };
   vacStatsSave();
   renderVacationStatsModal();
 }
 function renderVacationStatsModal() {
   var m = document.getElementById("mSheet"); if (!m) return;
+  var period = vacStatsPeriod();
   var data = vacStatsData();
   document.body.classList.add("form-open");
   m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "vac-stats-modal");
   m.classList.add("form-modal", "vac-stats-modal");
-  m.innerHTML = '<div class="m-head"><h2>Отпуска — график</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div>' +
+  m.innerHTML = '<div class="m-head"><h2>График</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div>' +
     '<div class="form-card vac-stats-card">' +
       '<div class="stats-filters">' +
-        '<div class="fg"><label>Отбор по сотрудникам</label>' + vacEmpMultiSelect(data.allEmps) + '</div>' +
+        '<div class="row2"><div class="fg"><label>Период с</label><input type="date" class="fc" id="vac_from" value="' + esc(vacStatsCfg.from || "") + '" onchange="vacStatsSetPeriod(\'from\',this.value)" /></div><div class="fg"><label>По дату</label><input type="date" class="fc" id="vac_to" value="' + esc(vacStatsCfg.to || "") + '" onchange="vacStatsSetPeriod(\'to\',this.value)" /></div></div>' +
+        '<div class="fg"><label>Сотрудники</label>' + vacEmpMultiSelect(data.allEmps) + '</div>' +
       '</div>' +
       '<div class="vac-stats-body">' +
-        '<div class="vac-section-title">График <span class="exp-rows-cnt" id="vacStatsCnt">' + data.items.length + '</span></div>' +
+        '<div class="vac-section-title">График <span class="exp-rows-cnt" id="vacStatsCnt">' + data.count + '</span></div>' +
         '<div class="vac-chart-box" id="vacChartBox">' + vacChartHtml(data) + '</div>' +
-        '<div class="vac-section-title">Таблица</div>' +
-        '<table class="vac-table"><thead><tr><th>Сотрудник</th><th>Начало</th><th>Окончание</th><th>Дней</th><th>Пересечения</th></tr></thead><tbody id="vacTableBody">' + vacTableHtml(data) + '</tbody></table>' +
       '</div>' +
     '</div>' +
     '<div class="m-foot"><button type="button" class="btn btn-sec" onclick="vacStatsReset()">Сбросить отбор</button></div>';
