@@ -1151,3 +1151,9 @@ html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
 .vac-emp-head { height: 54px; align-items: center; }
 .vac-emp-head span { writing-mode: horizontal-tb; transform: none; white-space: normal; text-align: center; font-size: 10.5px; line-height: 1.15; max-height: 46px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .vac-cell, .vac-day-lbl { height: 28px; }
+
+.buy-add-panel { background: transparent; padding: 0 0 2px; }
+.buy-add-input { background: #ffffff !important; color: #111111 !important; border-color: rgba(0, 0, 0, 0.16) !important; }
+.buy-add-input::placeholder { color: #8a8a93 !important; }
+.buy-title-edit { cursor: pointer; }
+.buy-title-edit:active { opacity: 0.7; }

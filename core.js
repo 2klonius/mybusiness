@@ -33,8 +33,9 @@ var GSHEET_EXPENSES_SHEET = "Expenses";
 var GSHEET_EXPENSES_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/15vWzQ2HtsjbAQ5imgv2Hyaz82PB6IvSo/edit?gid=874651627#gid=874651627";
 var GSHEET_BUY_SHEET = "Buy";
 var GSHEET_BUY_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1N6maU51Dt24FokoyJYFBDNtHFCS2_iB7/edit?gid=738684742#gid=738684742";
+var DEFAULT_EMP = "Лисовский Максим Сергеевич";
 var appSettings = Object.assign({
-  tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
+  tz: 3, defEmp: DEFAULT_EMP, faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
@@ -47,6 +48,7 @@ if (appSettings.dataMode) { delete appSettings.dataMode; }
   ["elUse", "elHost", "elClientId", "elClientSecret", "elTokenPath", "elSendUrl", "elRecvUrl", "proxyUrl", "exp", "host", "clientId", "clientSecret", "tokenPath", "sendUrl", "recvUrl", "xmas"].forEach(function(k) {
     if (k in appSettings) { delete appSettings[k]; dirty = true; }
   });
+  if (!String(appSettings.defEmp || "").trim()) { appSettings.defEmp = DEFAULT_EMP; dirty = true; }
   if (!String(appSettings.gsheetUrl || "").trim()) { appSettings.gsheetUrl = GSHEET_DEFAULT_URL; dirty = true; }
   if (!String(appSettings.gsheetExpensesUrl || "").trim()) { appSettings.gsheetExpensesUrl = GSHEET_EXPENSES_DEFAULT_URL; dirty = true; }
   if (!String(appSettings.gsheetBuyUrl || "").trim()) { appSettings.gsheetBuyUrl = GSHEET_BUY_DEFAULT_URL; dirty = true; }
@@ -63,14 +65,14 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220j";
+var APP_VER = "20261220k";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
   ПриоритетыДела: ["Высокий", "Средний", "Низкий"],
   СтатусыДела: ["Не начато", "В работе", "Выполнено", "Отменено"],
   СтатусыОтпуска: ["Черновик", "На согласовании", "Утвержден", "Отменен"],
-  СтатусыПокупок: ["Черновик", "В работе", "Завершен", "Отменен"]
+  СтатусыПокупок: ["В работе", "Завершен", "Отменен"]
 };
 
 var FIELDS_MAP = {
@@ -696,7 +698,7 @@ function sheetItemFor(kind, it) {
       Идентификатор: it.Идентификатор || genUUID(),
       Название: it.Название || "Список покупок",
       Дата: it.Дата || "",
-      Статус: it.Статус || "Черновик",
+      Статус: it.Статус && it.Статус !== "Черновик" ? it.Статус : "В работе",
       Товары: (it.Товары || []).map(function(x) {
         x = x || {};
         return {
@@ -1112,8 +1114,8 @@ function mapGSheetBuy(table) {
     var id = row[iId] || row[iRow] || ("buy-" + i);
     if (!lists[id]) {
       var d = parseRuDate(row[iDate] || "");
-      var st = row[iStat] || "Черновик";
-      if (ENUMS.СтатусыПокупок.indexOf(st) === -1) st = "Черновик";
+      var st = row[iStat] || "В работе";
+      if (st === "Черновик" || ENUMS.СтатусыПокупок.indexOf(st) === -1) st = "В работе";
       lists[id] = { Идентификатор: id, Название: row[iName] || "Список покупок", Дата: d ? fmtRuDT(d) : (row[iDate] || ""), Статус: st, Товары: [] };
       order.push(id);
     }
