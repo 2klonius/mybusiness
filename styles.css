@@ -1924,3 +1924,34 @@ body.search-focused .search-blur { display: block; animation: searchBlurIn 0.22s
 body.search-focused:not(.kb-list) .search-blur { position: fixed; left: 0; right: 0; bottom: 0; }
 
 body.search-focused .bottom-fade { display: none !important; }
+
+
+/* Search blur: theme-colour opaque base + partial blur fading upward (2026-12-21) */
+.search-blur {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  pointer-events: none;
+  overflow: hidden;
+}
+.search-blur::before {
+  content: ""; position: absolute; inset: 0;
+  -webkit-backdrop-filter: blur(15px) saturate(1.05);
+  backdrop-filter: blur(15px) saturate(1.05);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 34%, rgba(0,0,0,0.78) 48%, rgba(0,0,0,0.48) 63%, rgba(0,0,0,0.22) 79%, rgba(0,0,0,0.06) 92%, transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, #000 34%, rgba(0,0,0,0.78) 48%, rgba(0,0,0,0.48) 63%, rgba(0,0,0,0.22) 79%, rgba(0,0,0,0.06) 92%, transparent 100%);
+}
+.search-blur::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to top,
+    var(--bg) 0%,
+    var(--bg) 32%,
+    rgba(var(--bg-rgb), 0.95) 43%,
+    rgba(var(--bg-rgb), 0.78) 55%,
+    rgba(var(--bg-rgb), 0.52) 68%,
+    rgba(var(--bg-rgb), 0.25) 82%,
+    rgba(var(--bg-rgb), 0.07) 93%,
+    rgba(var(--bg-rgb), 0) 100%);
+}

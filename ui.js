@@ -51,7 +51,7 @@ function mdStopSelectionAutoScroll() {
   window.__mdSelecting = false;
   try { document.body.classList.remove("sel-active"); } catch (e) {}
 }
-function mdStartSelectionAutoScroll(anchorEl, getPoint, repaint) {
+function mdStartSelectionAutoScroll(anchorEl, getPoint, repaint, onScroll) {
   if (__selAuto && __selAuto.raf) cancelAnimationFrame(__selAuto.raf);
   var host = mdFindScrollHost(anchorEl);
   var token = ++__selAutoSeq, lastT = 0;
@@ -79,7 +79,10 @@ function mdStartSelectionAutoScroll(anchorEl, getPoint, repaint) {
       var moved = 0;
       if (host) { var before = host.scrollTop; host.scrollTop = before + delta * dt; moved = host.scrollTop - before; }
       else { var by = window.scrollY || window.pageYOffset || 0; window.scrollBy(0, delta * dt); var ay = window.scrollY || window.pageYOffset || 0; moved = ay - by; }
-      if (moved) repaint();
+      if (moved) {
+        if (onScroll) { try { onScroll(moved, host); } catch (e) {} }
+        repaint();
+      }
     }
     if (__selAuto && __selAuto.token === token) __selAuto.raf = requestAnimationFrame(step);
   }
@@ -1405,11 +1408,12 @@ function bindExpRows() {
           lpFired = true; lastY = sy;
           if (navigator.vibrate) navigator.vibrate(25);
           expPaintOrig = new Set(expRowSel);
-          expPaintAnchor = row.getBoundingClientRect();
+          var __er = row.getBoundingClientRect();
+          expPaintAnchor = { left: __er.left, right: __er.right, top: __er.top, bottom: __er.bottom };
           paintState = !expRowSel.has(idx);
           if (paintState) expRowSel.add(idx); else expRowSel.delete(idx);
           refreshExpRowSelectionUI();
-          mdStartSelectionAutoScroll(row, function() { return { x: expCurX, y: expCurY }; }, function() { paintRange(expCurX, expCurY); });
+          mdStartSelectionAutoScroll(row, function() { return { x: expCurX, y: expCurY }; }, function() { paintRange(expCurX, expCurY); }, function(dy) { if (expPaintAnchor) { expPaintAnchor.top -= dy; expPaintAnchor.bottom -= dy; } });
           if (row.setPointerCapture) { try { row.setPointerCapture(e.pointerId); } catch (err) {} }
           if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
         }, 480);
@@ -2103,14 +2107,15 @@ function bindCards(root) {
           if (navigator.vibrate) navigator.vibrate(25);
           var selTargets = stackSelectTargets();
           paintOrig = new Set(selectedSet);
-          paintAnchorRect = card.getBoundingClientRect();
+          var __cr = card.getBoundingClientRect();
+          paintAnchorRect = { left: __cr.left, right: __cr.right, top: __cr.top, bottom: __cr.bottom };
           paintState = !selTargets.every(function(t) { return selectedSet.has(t.idx); });
           selTargets.forEach(function(t) {
             if (paintState) { selectedSet.add(t.idx); t.card.classList.add("selected"); }
             else { selectedSet.delete(t.idx); t.card.classList.remove("selected"); }
           });
           updateSelBar();
-          mdStartSelectionAutoScroll(card, function() { return { x: curX, y: curY }; }, function() { paintMarquee(curX, curY); });
+          mdStartSelectionAutoScroll(card, function() { return { x: curX, y: curY }; }, function() { paintMarquee(curX, curY); }, function(dy) { if (paintAnchorRect) { paintAnchorRect.top -= dy; paintAnchorRect.bottom -= dy; } });
           if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
         }, 480);
       }
@@ -4140,11 +4145,12 @@ function bindBuyRows() {
           if (stackEl && !stackEl.classList.contains("expanded")) stackEl.querySelectorAll(".buy-row-wrap[data-buid]").forEach(function(x) { var id = x.getAttribute("data-buid"); if (id) selIds.push(id); });
           if (!selIds.length && uid) selIds.push(uid);
           buyPaintOrig = new Set(buyRowSel);
-          buyPaintAnchor = row.getBoundingClientRect();
+          var __br = row.getBoundingClientRect();
+          buyPaintAnchor = { left: __br.left, right: __br.right, top: __br.top, bottom: __br.bottom };
           paintState = !selIds.every(function(id) { return buyRowSel.has(id); });
           selIds.forEach(function(id) { if (paintState) buyRowSel.add(id); else buyRowSel.delete(id); });
           updateBuyRowSelUI();
-          mdStartSelectionAutoScroll(wrap, function() { return { x: buyCurX, y: buyCurY }; }, function() { paintRange(buyCurX, buyCurY); });
+          mdStartSelectionAutoScroll(wrap, function() { return { x: buyCurX, y: buyCurY }; }, function() { paintRange(buyCurX, buyCurY); }, function(dy) { if (buyPaintAnchor) { buyPaintAnchor.top -= dy; buyPaintAnchor.bottom -= dy; } });
           if (row.setPointerCapture) { try { row.setPointerCapture(e.pointerId); } catch (err) {} }
           if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
         }, 480);

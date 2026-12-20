@@ -54,3 +54,25 @@
 ```
 
 Воркер поставит напоминание в очередь и отправит push в указанное время (проверка раз в минуту, cron `* * * * *`).
+
+## Вариант без Node.js — через панель Cloudflare (проще всего)
+
+Node.js на компьютере не обязателен. Всё можно сделать в браузере:
+
+1. Войдите в https://dash.cloudflare.com (бесплатный аккаунт).
+2. **Storage & Databases → KV → Create namespace** — имя `my-business-push`.
+3. **Workers & Pages → Create → Create Worker** — имя `my-business-push`, нажмите **Deploy**.
+4. Откройте воркер → **Edit code** → удалите шаблон и вставьте содержимое `push-worker/worker.js` → **Deploy**.
+5. **Settings → Bindings → Add → KV namespace**: Variable name `PUSH_KV`, выбрать созданный namespace.
+6. **Settings → Variables and Secrets**: добавьте секреты (Encrypt) из локального файла `push-worker/vapid-keys.local.txt`:
+   - `VAPID_PUBLIC_KEY`
+   - `VAPID_PRIVATE_KEY`
+   - `VAPID_SUBJECT` (например `mailto:ваш@email`)
+   - при желании `PUSH_API_TOKEN` (для будущей 1С)
+7. **Settings → Triggers → Cron Triggers → Add**: `* * * * *`.
+8. Скопируйте адрес воркера вида `https://my-business-push.<ваш-поддомен>.workers.dev`.
+9. В приложении **Настройки → Push-уведомления** вставьте этот URL, нажмите «Включить уведомления» и разрешите уведомления.
+
+На iPhone приложение должно быть добавлено на экран «Домой» (iOS 16.4+).
+
+Ключи в `push-worker/vapid-keys.local.txt` уже сгенерированы и добавлены в `.gitignore` — не публикуйте их.
