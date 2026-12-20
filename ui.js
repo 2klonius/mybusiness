@@ -43,7 +43,7 @@ function updateStickyFade() {
 function initStickyFade() {
   function onScroll() {
     if (stickyFadeRaf) return;
-    stickyFadeRaf = requestAnimationFrame(function() { stickyFadeRaf = 0; updateStickyFade(); });
+    stickyFadeRaf = requestAnimationFrame(function() { stickyFadeRaf = 0; updateStickyFade(); if (typeof maybeLoadMoreAllList === "function") maybeLoadMoreAllList(); });
   }
   window.addEventListener("scroll", onScroll, { passive: true });
   var ma = document.getElementById("mainApp");
@@ -73,14 +73,14 @@ function isEditableEl(el) {
 function updateViewportVars() {
   var vv = window.visualViewport;
   var layoutH = window.innerHeight || document.documentElement.clientHeight || 0;
-  var vh = vv ? vv.height : layoutH;
-  var top = vv ? vv.offsetTop : 0;
+  var ae = document.activeElement;
+  var editing = isEditableEl(ae);
+  var vh = (vv && editing) ? vv.height : layoutH;
+  var top = (vv && editing) ? vv.offsetTop : 0;
   var wNow = window.innerWidth || document.documentElement.clientWidth || 0;
   if (!kbBaseH || kbBaseW !== wNow) { kbBaseH = Math.max(layoutH, vh); kbBaseW = wNow; }
   else if (layoutH > kbBaseH || vh > kbBaseH) kbBaseH = Math.max(layoutH, vh);
-  var ae = document.activeElement;
-  var editing = isEditableEl(ae);
-  var kb = (vv && editing) ? Math.max(0, kbBaseH - vh) : 0;
+  var kb = (vv && editing) ? Math.max(0, kbBaseH - vv.height) : 0;
   if (kb <= 80) kb = 0;
   var rvh = Math.round(vh), rtop = Math.round(top), rkb = Math.round(kb);
   var rootStyle = document.documentElement.style;
@@ -361,11 +361,63 @@ function toggleGroupCollapse(key, hdrEl) {
   if (hdrEl && hdrEl.nextElementSibling && hdrEl.nextElementSibling.classList.contains("grp-body")) {
     hdrEl.classList.toggle("collapsed");
     hdrEl.nextElementSibling.classList.toggle("collapsed");
+    setTimeout(function() { if (typeof maybeLoadMoreAllList === "function") maybeLoadMoreAllList(); }, 360);
   } else { renderCurrentTab(); }
+}
+var allLazy = null;
+function allDateGroupHtml(gk) {
+  if (!allLazy) return "";
+  var g = allLazy.groups[gk], dCol = collapsedGroups.has("d:" + gk);
+  g.eOrder.sort(function(a, b) { if (allLazy.de && a === allLazy.de) return -1; if (allLazy.de && b === allLazy.de) return 1; return a.localeCompare(b, "ru"); });
+  var empHtml = g.eOrder.map(function(emp) {
+    var ek = "e:" + gk + ":" + emp, eCol = collapsedGroups.has(ek);
+    var cards = '<div class="grp-body ' + (eCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + g.emps[emp].map(cardTask).join("") + '</div></div></div>';
+    return '<div class="grp-emp-wrap"><div class="grp-emp ' + (eCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div>' + cards + '</div>';
+  }).join("");
+  return '<div class="grp-date-wrap" data-gk="' + esc(gk) + '"><div class="grp-date ' + (gk === "overdue" ? "overdue " : "") + (dCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'d:' + gk + '\',this)"><span class="grp-date-title">' + esc(g.label) + '</span></div><div class="grp-body ' + (dCol ? "collapsed" : "") + '"><div class="grp-body-in">' + empHtml + '</div></div></div>';
+}
+function buildAllGroupsChunk(maxCards) {
+  if (!allLazy) return "";
+  var html = "", cards = 0, added = 0;
+  while (allLazy.idx < allLazy.gOrder.length) {
+    var gk = allLazy.gOrder[allLazy.idx];
+    var g = allLazy.groups[gk], gCount = 0;
+    g.eOrder.forEach(function(emp) { gCount += (g.emps[emp] || []).length; });
+    if (added > 0 && cards >= maxCards) break;
+    allLazy.idx++;
+    html += allDateGroupHtml(gk);
+    cards += gCount; added++;
+  }
+  return html;
+}
+function loadMoreAllList() {
+  if (!allLazy || currentTab !== "All") return false;
+  if (allLazy.idx >= allLazy.gOrder.length) return false;
+  var sentinel = document.getElementById("allLazySentinel"); if (!sentinel) return false;
+  var html = buildAllGroupsChunk(60);
+  if (!html) return false;
+  sentinel.insertAdjacentHTML("beforebegin", html);
+  var host = document.getElementById("allLazyHost") || document.getElementById("contentArea");
+  bindCards(host);
+  restorePendingRows();
+  return true;
+}
+function maybeLoadMoreAllList() {
+  if (!allLazy || currentTab !== "All") return;
+  var sentinel = document.getElementById("allLazySentinel"); if (!sentinel) return;
+  var host = kbListScrollHost();
+  var bottom = host ? host.getBoundingClientRect().bottom : (window.innerHeight || document.documentElement.clientHeight || 0);
+  var guard = 0;
+  while (allLazy.idx < allLazy.gOrder.length && guard++ < 5) {
+    var s = document.getElementById("allLazySentinel"); if (!s) break;
+    if (s.getBoundingClientRect().top > bottom + 500) break;
+    if (!loadMoreAllList()) break;
+  }
 }
 function renderCurrentTab() {
   renderQuickBar();
   var area = document.getElementById("contentArea");
+  if (currentTab !== "All") allLazy = null;
   if (currentTab === "Settings") { document.body.classList.remove("empty-list"); renderSettings(area); return; }
   var raw = appData[currentTab] || [], list = [];
   for (var i = 0; i < raw.length; i++) {
@@ -401,6 +453,7 @@ function renderCurrentTab() {
   }
   list.sort(function(a, b) { return compareRows(a, b, sortRules[currentTab] || []); });
   if (!list.length) {
+    if (currentTab === "All") allLazy = null;
     var rawHas = raw.some(function(x) { return !x.Удалена; });
     document.body.classList.add("empty-list");
     area.innerHTML = '<div class="empty"><div>' + ((rawHas || searchQuery) ? "Нет подходящих записей" : "Список пуст") + '</div></div>';
@@ -437,21 +490,15 @@ function renderCurrentTab() {
     });
     gOrder.sort(function(a, b) { return groups[a].order - groups[b].order; });
     var de = (appSettings.defEmp || "").trim();
-    area.innerHTML = gOrder.map(function(gk) {
-      var g = groups[gk], dCol = collapsedGroups.has("d:" + gk);
-      g.eOrder.sort(function(a, b) { if (de && a === de) return -1; if (de && b === de) return 1; return a.localeCompare(b, "ru"); });
-      var empHtml = g.eOrder.map(function(emp) {
-        var ek = "e:" + gk + ":" + emp, eCol = collapsedGroups.has(ek);
-        var cards = '<div class="grp-body ' + (eCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + g.emps[emp].map(cardTask).join("") + '</div></div></div>';
-        return '<div class="grp-emp-wrap"><div class="grp-emp ' + (eCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div>' + cards + '</div>';
-      }).join("");
-      return '<div class="grp-date-wrap"><div class="grp-date ' + (gk === "overdue" ? "overdue " : "") + (dCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'d:' + gk + '\',this)"><span class="grp-date-title">' + esc(g.label) + '</span></div><div class="grp-body ' + (dCol ? "collapsed" : "") + '"><div class="grp-body-in">' + empHtml + '</div></div></div>';
-    }).join("");
+    allLazy = { groups: groups, gOrder: gOrder, idx: 0, de: de };
+    var initialHtml = buildAllGroupsChunk(60);
+    area.innerHTML = '<div id="allLazyHost"><div class="all-lazy-list">' + initialHtml + '</div><div id="allLazySentinel" class="lazy-sentinel" aria-hidden="true"></div></div>';
   } else if (currentTab === "Notes") area.innerHTML = '<div class="grid">' + list.map(cardNote).join("") + '</div>';
   else if (currentTab === "Vacations") area.innerHTML = '<div class="grid">' + list.map(cardVac).join("") + '</div>';
   updateHeaderHeight();
   bindCards();
   restorePendingRows();
+  if (currentTab === "All") requestAnimationFrame(function() { maybeLoadMoreAllList(); });
 }
 var SW_ICONS = {
   postpone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>',
@@ -721,6 +768,43 @@ function discardExpenseDoc() {
   expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; cardDirty = false;
   closeModal(true);
 }
+function deleteExpenseCard() {
+  if (!expDraft || expDraftIsNew) return;
+  var ov = document.getElementById("askOv"), sh = document.getElementById("askSheet");
+  if (!ov || !sh) return;
+  sh.innerHTML = '<div class="m-head"><h2>Удалить карточку расхода?</h2></div>' +
+    '<p class="ask-txt">Карточка расхода и все её строки будут сохранены в листе Deleted.</p>' +
+    '<div class="ask-btns"><button type="button" class="btn btn-del" onclick="resolveDeleteExpenseCard()">Удалить</button>' +
+    '<button type="button" class="btn btn-sec" onclick="closeAsk()">Отмена</button></div>';
+  ov.classList.remove("show"); void ov.offsetWidth; ov.classList.add("show");
+}
+function resolveDeleteExpenseCard() {
+  closeAsk();
+  performDeleteExpenseCard();
+}
+function performDeleteExpenseCard() {
+  if (!expDraft || expDraftIsNew) return;
+  syncExpDocFields();
+  var snap = JSON.parse(JSON.stringify(expDraft));
+  if (!snap.Идентификатор) snap.Идентификатор = genUUID();
+  snap.Расходы = Array.isArray(snap.Расходы) ? snap.Расходы : [];
+  snap.Расходы.forEach(function(r) {
+    if (!r.Идентификатор) r.Идентификатор = genUUID();
+    r.ВидРасходаНаименование = String(r.ВидРасходаНаименование || "").trim();
+    r.СуммаРасхода = round2(expNum(r.СуммаРасхода));
+    r.Описание = String(r.Описание || "").trim();
+  });
+  snap.Содержание = expDocTypeNames(snap);
+  snap.Сумма = sumExpenseRows(snap.Расходы);
+  var arr = appData.Expenses || [];
+  for (var i = arr.length - 1; i >= 0; i--) if (arr[i] && arr[i].Идентификатор === snap.Идентификатор) arr.splice(i, 1);
+  saveSt();
+  queueSheetDelete("Expenses", snap);
+  expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; expCtx.isCopy = false; cardDirty = false; expDraftIsNew = false;
+  closeModal(true);
+  animateListChange(function() { if (currentTab === "Expenses") renderCurrentTab(); });
+  showToast("Удалено");
+}
 function syncExpDocFields() {
   if (!expDraft) return;
   var d = document.getElementById("e_d"); if (d && d.value) expDraft.Дата = fromInD(d.value);
@@ -768,8 +852,9 @@ function renderExpenseDocModal() {
   var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
   var advBtn = '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button>';
   var selBtn = '<button type="button" class="icon-btn sel-clear" id="expRowSelBtn" onclick="clearExpRowSel()" title="Снять выделение" aria-label="Снять выделение">' + SW_ICONS.done + '<span class="q-cnt-badge" id="expRowSelCnt"></span></button>';
+  var delBtn = expDraftIsNew ? "" : '<button type="button" class="close-round del-round" title="Удалить карточку" aria-label="Удалить карточку" onclick="deleteExpenseCard()">' + SW_ICONS.trash + '</button>';
   var summary = '';
-  m.innerHTML = '<div class="m-head"><h2>' + title + '</h2><div class="m-head-acts">' + selBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
+  m.innerHTML = '<div class="m-head"><h2>' + title + '</h2><div class="m-head-acts">' + selBtn + delBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card exp-doc-card">' + summary +
       '<div class="exp-doc-fixed">' +
         '<div class="exp-doc-total"><div class="exp-doc-total-sum" id="expDocTotal">' + esc(fmtMoney(total)) + '</div><input type="date" class="fc exp-doc-date" id="e_d" value="' + toInD(expDraft.Дата) + '" onchange="onExpDocDateChange(this.value)" aria-label="Дата расхода" /></div>' +
@@ -1403,8 +1488,10 @@ function closeAllSwipes(exceptWrap) {
   });
 }
 var EDGE_ZONE = 22, EDGE_NAV_DIST = 64, edgeNavPid = null, edgeBackPid = null;
-function bindCards() {
-  document.querySelectorAll(".sw-wrap").forEach(function(wrap) {
+function bindCards(root) {
+  (root || document).querySelectorAll(".sw-wrap").forEach(function(wrap) {
+    if (wrap._swBound) return;
+    wrap._swBound = true;
     var card = wrap.querySelector(".card"), tab = wrap.dataset.tab, idx = Number(wrap.dataset.idx);
     var edgeL = wrap.querySelector('[data-edge="left"]'), edgeR = wrap.querySelector('[data-edge="right"]');
     var leftAct = wrap.querySelector(".sw-left"), rightAct = wrap.querySelector(".sw-right");
@@ -1473,7 +1560,7 @@ function bindCards() {
       dragging = false; moved = false; lpFired = false; clearHot();
       swipeSide = baseOffset > 0 ? 1 : (baseOffset < 0 ? -1 : 0);
       clearTimeout(lpTimer); clearTimeout(pressTimer);
-      if (baseOffset === 0 && tab !== "Expenses") {
+      if (baseOffset === 0) {
         if (selectedSet.size === 0) {
           pressTimer = setTimeout(function() {
             if (dragging || lpFired || baseOffset !== 0 || selectedSet.size > 0) return;
@@ -2120,10 +2207,9 @@ function renderSettings(area) {
   var lastUpdTxt = lastTs ? (function() { var d = new Date(lastTs); return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear() + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); })() : "не обновлялось";
   area.innerHTML = '<div class="grid">' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3></div>' +
-    '<p class="settings-note" id="elStatusNote"></p>' +
     '<div class="fg"><div class="tbl-tag">Дела · Блокнот · Отпуска</div><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
-    '<div class="fg"><div class="tbl-tag">Расходы</div><input type="text" class="fc" placeholder="https://docs.google.com/spreadsheets/..." value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div>' +
-    '<div class="fg"><div class="tbl-tag">Покупки</div><input type="text" class="fc" placeholder="https://docs.google.com/spreadsheets/..." value="' + esc(appSettings.gsheetBuyUrl || "") + '" oninput="appSettings.gsheetBuyUrl=this.value.trim();saveCfg()" /></div></div>' +
+    '<div class="fg"><div class="tbl-tag">Расходы</div><input type="text" class="fc" value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div>' +
+    '<div class="fg"><div class="tbl-tag">Покупки</div><input type="text" class="fc" value="' + esc(appSettings.gsheetBuyUrl || "") + '" oninput="appSettings.gsheetBuyUrl=this.value.trim();saveCfg()" /></div></div>' +
     '<div class="card settings-card"><h3>Безопасность</h3>' +
     faceBtn +
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
@@ -2351,7 +2437,12 @@ function openValuePrompt(title, label, initial, placeholder, cb) {
     '<div class="fg"><label>' + esc(label) + '</label><input type="text" class="fc" id="vp_input" maxlength="200" value="' + esc(initial || "") + '" placeholder="' + esc(placeholder || "") + '" onkeydown="if(event.key===\'Enter\'){event.preventDefault();resolveValuePrompt(true);}" /></div>' +
     '<div class="ask-btns"><button type="button" class="btn btn-pri" onclick="resolveValuePrompt(true)">Сохранить</button><button type="button" class="btn btn-sec" onclick="resolveValuePrompt(false)">Отмена</button></div>';
   ov.classList.remove("show"); void ov.offsetWidth; ov.classList.add("show");
-  setTimeout(function() { var inp = document.getElementById("vp_input"); if (inp) { try { inp.focus(); inp.select(); } catch (e) {} } }, 120);
+  var inp = document.getElementById("vp_input");
+  if (inp) {
+    try { inp.focus(); } catch (e) {}
+    try { inp.select(); } catch (e2) {}
+    setTimeout(function() { if (document.activeElement !== inp) { try { inp.focus(); } catch (e) {} } }, 60);
+  }
 }
 function resolveValuePrompt(ok) {
   var inp = document.getElementById("vp_input");
@@ -3530,19 +3621,32 @@ var VAC_PALETTE = ["#4da3ff", "#ff8a1a", "#30d158", "#af7aff", "#ff5f8f", "#2dd4
 var vacStatsCfg = { employees: [], from: "", to: "" };
 function vacDefaultPeriod() {
   var now = getTZNow(), y = now.getFullYear(), m = now.getMonth();
-  var last = new Date(y, m + 1, 0).getDate();
-  return { from: y + "-" + pad2(m + 1) + "-01", to: y + "-" + pad2(m + 1) + "-" + pad2(last) };
+  var from = y + "-" + pad2(m + 1) + "-" + pad2(now.getDate());
+  var toYear = m >= 9 ? y + 1 : y;
+  return { from: from, to: toYear + "-12-31" };
 }
+var VAC_STATS_VER = "20261220l";
 try {
   var __vs = JSON.parse(localStorage.getItem("md_vac_stats") || "{}") || {};
-  if (Array.isArray(__vs.employees)) vacStatsCfg.employees = __vs.employees;
-  if (__vs.from) vacStatsCfg.from = __vs.from;
-  if (__vs.to) vacStatsCfg.to = __vs.to;
+  if (localStorage.getItem("md_vac_stats_ver") === VAC_STATS_VER) {
+    if (Array.isArray(__vs.employees)) vacStatsCfg.employees = __vs.employees;
+    if (__vs.from) vacStatsCfg.from = __vs.from;
+    if (__vs.to) vacStatsCfg.to = __vs.to;
+  }
 } catch (e) {}
 (function() {
   var def = vacDefaultPeriod();
   if (!vacStatsCfg.from || !vacStatsCfg.to) { vacStatsCfg.from = def.from; vacStatsCfg.to = def.to; }
+  try { localStorage.setItem("md_vac_stats_ver", VAC_STATS_VER); localStorage.setItem("md_vac_stats", JSON.stringify(vacStatsCfg)); } catch (e) {}
 })();
+function vacShortFio(name) {
+  var parts = String(name || "").trim().split(/\s+/).filter(function(x) { return !!x; });
+  if (!parts.length) return "Без сотрудника";
+  if (parts.length === 1) return parts[0];
+  var ini = "";
+  for (var i = 1; i < parts.length; i++) ini += parts[i].charAt(0).toUpperCase() + ".";
+  return parts[0] + " " + ini;
+}
 function vacStatsSave() { try { localStorage.setItem("md_vac_stats", JSON.stringify(vacStatsCfg)); } catch (e) {} }
 function vacStatsValidEmployees() {
   var seen = {}, out = [];
@@ -3692,14 +3796,16 @@ function vacEmpToggle(val, ev) {
 function vacChartHtml(data) {
   if (!data.days.length) return '<div class="vac-empty">Выберите период</div>';
   if (!data.count || !data.emps.length) return '<div class="vac-empty">Нет отпусков в выбранном периоде</div>';
-  var cols = "50px repeat(" + data.emps.length + ", minmax(70px, 1fr))";
-  var minW = 50 + data.emps.length * 72;
+  var manyCols = data.emps.length > 5;
+  var colW = manyCols ? 38 : 64;
+  var cols = "48px repeat(" + data.emps.length + ", minmax(" + colW + "px, 1fr))";
+  var minW = 48 + data.emps.length * colW;
   var todayTs = vacDayTs(getTZNow());
-  var html = '<div class="vac-grid-wrap"><div class="vac-grid" style="grid-template-columns:' + cols + ';min-width:' + minW + 'px">';
+  var html = '<div class="vac-grid-wrap"><div class="vac-grid' + (manyCols ? " many-cols" : "") + '" style="grid-template-columns:' + cols + ';min-width:' + minW + 'px">';
   html += '<div class="vac-grid-corner">Дата</div>';
   data.emps.forEach(function(e) {
     var col = data.colors[e] || VAC_PALETTE[0];
-    html += '<div class="vac-emp-head" style="border-bottom-color:' + col + '"><span>' + esc(e) + '</span></div>';
+    html += '<div class="vac-emp-head" title="' + esc(e) + '" style="border-bottom-color:' + col + '"><span>' + esc(vacShortFio(e)) + '</span></div>';
   });
   var curM = -1, curY = -1;
   data.days.forEach(function(d) {
@@ -3831,6 +3937,8 @@ function initModalSwipe() {
   m.addEventListener("pointerdown", function(e) {
     if (edgeBackPid !== null && e.pointerId === edgeBackPid) return;
     if (!m.classList.contains("form-modal")) return;
+    var stageScroll = e.target.closest(".vac-stats-body, .stats-body");
+    if (stageScroll && stageScroll.scrollTop > 1) return;
     if (e.target.closest("button,input,textarea,select,label.chk-row,.csel,.adv-panel,.m-foot,.adv-bar,.exp-rows-scroll,.exp-doc-scroll,.exp-row-scroll,.modal-body,.ta-wrap")) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     baseBlur = parseFloat(ov ? getComputedStyle(ov).getPropertyValue("--modal-blur") : "") || 12;
@@ -4022,7 +4130,7 @@ function initViewport() {
   }
   function onFocusDelta(e) {
     if (e.type === "focusout") {
-      setTimeout(scheduleHeavy, 80); setTimeout(scheduleHeavy, 420);
+      setTimeout(scheduleHeavy, 80); setTimeout(scheduleHeavy, 420); setTimeout(scheduleHeavy, 900);
     } else if (e.target && e.target.matches && e.target.matches("input,textarea,select")) {
       setTimeout(scheduleHeavy, 120); setTimeout(scheduleHeavy, 420);
     }

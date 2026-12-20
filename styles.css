@@ -1157,3 +1157,40 @@ html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
 .buy-add-input::placeholder { color: #8a8a93 !important; }
 .buy-title-edit { cursor: pointer; }
 .buy-title-edit:active { opacity: 0.7; }
+
+/* ---------- Компактный график отпусков ---------- */
+.vac-grid { gap: 1px 1px; }
+.vac-grid-wrap { padding: 4px; }
+.vac-chart-box { padding: 4px 4px 6px; gap: 1px; }
+.vac-grid-corner, .vac-emp-head { height: 44px; }
+.vac-grid-corner { font-size: 9px; padding-bottom: 2px; }
+.vac-emp-head { padding-bottom: 2px; border-bottom-width: 2px; }
+.vac-emp-head span { font-size: 9.5px; line-height: 1.1; max-height: 38px; -webkit-line-clamp: 3; }
+.vac-grid.many-cols .vac-grid-corner, .vac-grid.many-cols .vac-emp-head { height: 82px; }
+.vac-grid.many-cols .vac-emp-head span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; max-height: 78px; max-width: 18px; display: block; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; -webkit-box-orient: initial; font-size: 9.5px; line-height: 1.05; }
+.vac-day-lbl, .vac-cell { height: 22px; }
+.vac-day-lbl { font-size: 9.5px; padding: 0 1px; gap: 2px; border-radius: 4px; }
+.vac-day-wd { font-size: 7.5px; }
+.vac-day-cnt { font-size: 8px; }
+.vac-cell { border-radius: 4px; }
+.vac-month-sep { font-size: 9.5px; padding: 3px 2px 1px; }
+.vac-chart-meta { font-size: 10.5px; padding-top: 1px; }
+.vac-stats-card .stats-filters { gap: 5px; }
+.vac-stats-card .stats-filters .fg { gap: 2px; }
+.vac-stats-card .stats-filters .fc, .vac-stats-card .stats-filters .csel-btn { padding: 7px 10px !important; font-size: 13px !important; border-radius: 12px !important; }
+
+/* ---------- Компактные настройки ---------- */
+body.tab-settings .main { padding-top: 4px; }
+body.tab-settings .grid { gap: 6px; }
+.settings-card { padding: 10px 12px; gap: 6px; border-radius: 16px; }
+.settings-card h3 { font-size: 13.5px; }
+.settings-card .fg { gap: 2px; }
+.settings-card .fg label { font-size: 11px; }
+.settings-card .fc, .settings-card .csel-btn { padding: 7px 10px; font-size: 13px; border-radius: 12px; }
+.settings-card .btn { padding: 8px 12px; font-size: 13px; }
+.settings-card .thm-opt { padding: 6px 4px; font-size: 11.5px; }
+.settings-card .pin-set-row .fc { padding: 7px 10px; }
+.settings-card .tbl-tag { font-size: 9.5px; padding: 3px 8px; }
+.settings-card .chk-row { font-size: 12.5px; }
+.settings-card > div:last-child.settings-note, .settings-card .settings-note { font-size: 11px; }
+.lazy-sentinel { height: 1px; width: 100%; }
