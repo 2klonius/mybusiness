@@ -122,6 +122,13 @@ async function mergeReminders(env, clientId, incoming) {
   const sent = {};
   existing.forEach(function(r) { if (r && r.sent) sent[String(r.id) + "|" + String(r.due)] = true; });
   const out = [], seen = {};
+  existing.forEach(function(r) {
+    if (!r || !r.id || String(r.id).indexOf("api:") !== 0) return;
+    const key = String(r.id) + "|" + String(r.due);
+    if (seen[key]) return;
+    seen[key] = 1;
+    out.push(r);
+  });
   (incoming || []).forEach(function(r) {
     if (!r || !r.due) return;
     const id = String(r.id || ((r.kind || "All") + ":" + (r.itemId || "") + ":" + r.due));
