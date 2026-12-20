@@ -38,8 +38,12 @@ var appSettings = Object.assign({
   tz: 3, defEmp: DEFAULT_EMP, faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
+  accent: "blue", uiStyle: "glass", density: "normal",
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
+if (!appSettings.accent || ["blue","gold","orange"].indexOf(appSettings.accent) === -1) appSettings.accent = "blue";
+if (appSettings.uiStyle !== "minimal") appSettings.uiStyle = "glass";
+if (appSettings.density !== "compact") appSettings.density = "normal";
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
 if (appSettings.dataMode) { delete appSettings.dataMode; }
@@ -65,7 +69,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220r";
+var APP_VER = "20261221a";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -170,12 +174,32 @@ function resolveEffectiveTheme() {
   var h = getTZNow().getHours();
   return (h >= 7 && h < 20) ? "light" : "dark";
 }
+function applyUiPrefs() {
+  var root = document.documentElement;
+  root.setAttribute("data-accent", appSettings.accent || "blue");
+  root.setAttribute("data-ui", appSettings.uiStyle === "minimal" ? "minimal" : "glass");
+  root.setAttribute("data-density", appSettings.density === "compact" ? "compact" : "normal");
+}
 function applyThemeDynamic(showMsg) {
   var eff = resolveEffectiveTheme();
   document.documentElement.setAttribute("data-theme", eff);
+  applyUiPrefs();
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", eff === "light" ? "#ffffff" : "#000000");
   if (showMsg) showToast("Тема: " + (themeMode === "auto" ? "Авто (" + (eff === "light" ? "светлая" : "тёмная") + ")" : (eff === "light" ? "Светлая" : "Тёмная")));
+}
+function setAccentMode(a) {
+  if (["blue","gold","orange"].indexOf(a) === -1) a = "blue";
+  appSettings.accent = a; saveCfg(); applyUiPrefs();
+  if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
+}
+function setUiStyle(s) {
+  appSettings.uiStyle = s === "minimal" ? "minimal" : "glass"; saveCfg(); applyUiPrefs();
+  if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
+}
+function setDensityMode(d) {
+  appSettings.density = d === "compact" ? "compact" : "normal"; saveCfg(); applyUiPrefs();
+  if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
 }
 function setThemeMode(m) {
   themeMode = m; localStorage.setItem("md_theme_mode", m);
@@ -388,6 +412,7 @@ function unlockWithAnim(method) {
       if (box) box.classList.remove("unlocked");
       if (chk) chk.classList.remove("show");
       LOCK.busy = false;
+      tryOpenPendingReminder();
     }, 380);
   }, 640);
 }
@@ -398,6 +423,29 @@ function unlockApp() {
   document.documentElement.classList.remove("lock-open");
   startListEnter(ma);
   LOCK.busy = false;
+  tryOpenPendingReminder();
+}
+var pendingReminderTarget = null;
+function requestOpenReminder(kind, id) {
+  if (!id) return;
+  pendingReminderTarget = { kind: kind || "All", id: String(id) };
+  tryOpenPendingReminder();
+}
+function tryOpenPendingReminder() {
+  if (!pendingReminderTarget) return;
+  var ov = document.getElementById("lockOverlay");
+  if ((ov && ov.classList.contains("show")) || document.documentElement.classList.contains("lock-open")) return;
+  var t = pendingReminderTarget; pendingReminderTarget = null;
+  if (typeof openReminderCard === "function") setTimeout(function() { try { openReminderCard(t.kind, t.id); } catch (e) {} }, 420);
+}
+function consumeReminderParam() {
+  try {
+    var m = String(location.search || "").match(/[?&]rem=([^&]+)/);
+    if (!m) return;
+    var raw = decodeURIComponent(m[1]), p = raw.split(":");
+    requestOpenReminder(p[0] || "All", p.slice(1).join(":"));
+    try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
+  } catch (e) {}
 }
 function savePinFromSettings() {
   var el = document.getElementById("s_pin");
@@ -465,28 +513,113 @@ async function verifyFaceID() {
   }
 }
 document.addEventListener("click", function(e) {
-  if (!e.target.closest(".csel")) document.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); });
+  if (!e.target.closest(".csel")) document.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); if (typeof cselResetSearch === "function") cselResetSearch(el); });
   if (!e.target.closest("#pagePicker") && !e.target.closest("#dockMenuBtn")) closePageChooser();
 });
+function cselNorm(s) { return String(s == null ? "" : s).toLowerCase().replace(/ё/g, "е"); }
+function cselHighlightHtml(label, q) {
+  var s = String(label == null ? "" : label);
+  if (!q) return esc(s);
+  var nq = cselNorm(q); if (!nq) return esc(s);
+  var ls = cselNorm(s), idx = ls.indexOf(nq);
+  if (idx < 0) return esc(s);
+  return esc(s.slice(0, idx)) + '<mark class="csel-hl">' + esc(s.slice(idx, idx + nq.length)) + '</mark>' + esc(s.slice(idx + nq.length));
+}
+function cselOptLabelEl(opt) { return opt ? (opt.querySelector(".csel-lbl") || opt.querySelector("span")) : null; }
+function cselAddCheck(opt) {
+  if (!opt || opt.getAttribute("data-v") === "__new__") return;
+  var acts = opt.querySelector(".csel-opt-acts");
+  if (acts) {
+    if (acts.querySelector(".csel-chk")) return;
+    var plus = acts.querySelector(".csel-plus");
+    if (plus) plus.insertAdjacentHTML("beforebegin", '<span class="csel-chk">✓</span>');
+    else acts.insertAdjacentHTML("afterbegin", '<span class="csel-chk">✓</span>');
+  } else if (!opt.querySelector(".csel-chk")) {
+    opt.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>');
+  }
+}
+function cselResetSearch(box) {
+  if (!box) return;
+  var inp = box.querySelector(".csel-search"); if (inp) inp.value = "";
+  box.querySelectorAll(".csel-opt").forEach(function(o) {
+    o.classList.remove("csel-hidden");
+    var lbl = o.getAttribute("data-label");
+    var sp = cselOptLabelEl(o);
+    if (sp && lbl !== null) sp.innerHTML = esc(lbl);
+  });
+}
+function cselFilterList(box) {
+  if (!box) return;
+  var inp = box.querySelector(".csel-search"); if (!inp) return;
+  var q = String(inp.value || "").trim(), nq = cselNorm(q);
+  box.querySelectorAll(".csel-opt").forEach(function(o) {
+    var isNew = o.getAttribute("data-v") === "__new__";
+    var sp = cselOptLabelEl(o);
+    var lbl = o.getAttribute("data-label");
+    if (lbl === null && sp) { lbl = sp.textContent; o.setAttribute("data-label", lbl); }
+    if (isNew) { o.classList.remove("csel-hidden"); if (sp) sp.innerHTML = esc(lbl || ""); return; }
+    var match = !nq || cselNorm(lbl).indexOf(nq) !== -1;
+    o.classList.toggle("csel-hidden", !match);
+    if (sp) sp.innerHTML = match ? cselHighlightHtml(lbl, q) : esc(lbl || "");
+  });
+}
+function cselSearchClick(ev) { if (ev) ev.stopPropagation(); }
+function cselSearchKey(ev, inp) {
+  var box = inp && inp.closest ? inp.closest(".csel") : null; if (!box) return;
+  if (ev.key === "Escape" || ev.key === "Esc") {
+    ev.preventDefault(); ev.stopPropagation();
+    box.classList.remove("open", "drop-up"); cselResetSearch(box);
+  } else if (ev.key === "Enter") {
+    ev.preventDefault(); ev.stopPropagation();
+    var opt = box.querySelector('.csel-opt:not(.csel-new):not(.csel-hidden)');
+    if (opt) pickCSel(opt, ev);
+  }
+}
+function cselEnsureSearch(box) {
+  if (!box) return null;
+  var inp = box.querySelector(".csel-search");
+  if (inp) return inp;
+  var btn = box.querySelector(".csel-btn"); if (!btn) return null;
+  inp = document.createElement("input");
+  inp.type = "text"; inp.className = "csel-search"; inp.autocomplete = "off"; inp.spellcheck = false;
+  inp.setAttribute("placeholder", "Поиск..."); inp.setAttribute("aria-label", "Поиск");
+  inp.addEventListener("click", cselSearchClick);
+  inp.addEventListener("input", function() { cselFilterList(box); });
+  inp.addEventListener("keydown", function(e) { cselSearchKey(e, inp); });
+  var arr = btn.querySelector(".csel-arr");
+  if (arr) btn.insertBefore(inp, arr); else btn.appendChild(inp);
+  return inp;
+}
 function buildSelect(id, items, curVal, onChg, styleStr) {
-  var list = (items || []).map(function(x) { return typeof x === "object" ? x : { v: String(x), l: String(x) }; });
-  if (curVal && !list.some(function(x) { return String(x.v) === String(curVal); })) list.unshift({ v: String(curVal), l: String(curVal) });
+  var raw = (items || []).map(function(x) { return typeof x === "object" ? x : { v: String(x), l: String(x) }; });
+  var newLabel = "", hasNew = false, list = [];
+  raw.forEach(function(o) {
+    var v = String(o.v == null ? "" : o.v);
+    if (v === "__new__") { hasNew = true; if (o.l) newLabel = o.l; return; }
+    if (!list.some(function(x) { return x.v === v; })) list.push({ v: v, l: String(o.l == null ? o.v : o.l) });
+  });
+  var curStr = String(curVal == null ? "" : curVal);
+  if (curStr === "__new__") curStr = "";
+  if (curStr && !list.some(function(x) { return x.v === curStr; })) list.unshift({ v: curStr, l: curStr });
   if (!list.length) list = [{ v: "", l: "— Пусто —" }];
-  var cur = list.find(function(x) { return String(x.v) === String(curVal); }) || list[0];
+  if (hasNew) list.push({ v: "__new__", l: newLabel || "Новая" });
+  var cur = list.find(function(x) { return x.v === curStr; }) || list.find(function(x) { return x.v !== "__new__"; }) || list[0];
   var idAttr = id ? ' id="' + id + '"' : '';
   var chAttr = onChg ? ' data-chg="' + esc(onChg) + '"' : '';
   var stAttr = styleStr ? ' style="' + styleStr + '"' : '';
   var optsHtml = list.map(function(o) {
-    var isNew = String(o.v) === "__new__";
-    var isS = !isNew && String(o.v) === String(cur.v);
-    return '<div class="csel-opt' + (isNew ? ' csel-new' : '') + (isS ? ' sel' : '') + '" data-v="' + esc(o.v) + '" onclick="pickCSel(this,event)"><span>' + esc(o.l) + '</span>' + (isNew ? '<span class="csel-plus">+</span>' : (isS ? '<span class="csel-chk">✓</span>' : '')) + '</div>';
+    var isNew = o.v === "__new__";
+    var isS = !isNew && o.v === cur.v;
+    return '<div class="csel-opt' + (isNew ? ' csel-new' : '') + (isS ? ' sel' : '') + '" data-v="' + esc(o.v) + '" data-label="' + esc(o.l) + '" onclick="pickCSel(this,event)"><span class="csel-lbl">' + esc(o.l) + '</span><span class="csel-opt-acts">' + (isS ? '<span class="csel-chk">✓</span>' : '') + (isNew ? '<span class="csel-plus">+</span>' : '') + '</span></div>';
   }).join("");
-  return '<div class="csel"' + stAttr + '><input type="hidden"' + idAttr + ' value="' + esc(cur.v) + '"' + chAttr + ' /><button type="button" class="csel-btn" onclick="toggleCSel(this,event)"><span class="csel-val">' + esc(cur.l) + '</span><svg class="csel-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button><div class="csel-list">' + optsHtml + '</div></div>';
+  return '<div class="csel"' + stAttr + '><input type="hidden"' + idAttr + ' value="' + esc(cur.v) + '"' + chAttr + ' /><div class="csel-btn" role="button" tabindex="0" onclick="toggleCSel(this,event)"><span class="csel-val">' + esc(cur.l) + '</span><input type="text" class="csel-search" autocomplete="off" spellcheck="false" placeholder="Поиск..." aria-label="Поиск" onclick="cselSearchClick(event)" oninput="cselFilterList(this.closest(\'.csel\'))" onkeydown="cselSearchKey(event,this)" /><svg class="csel-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div><div class="csel-list">' + optsHtml + '</div></div>';
 }
 function toggleCSel(btn, ev) {
-  ev.stopPropagation();
+  if (ev) ev.stopPropagation();
   var box = btn.closest(".csel"), wasOpen = box.classList.contains("open");
-  document.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); });
+  document.querySelectorAll(".csel.open").forEach(function(el) {
+    if (el !== box) { el.classList.remove("open", "drop-up"); cselResetSearch(el); }
+  });
   if (!wasOpen) {
     var rect = btn.getBoundingClientRect();
     var body = btn.closest(".modal-body");
@@ -499,56 +632,76 @@ function toggleCSel(btn, ev) {
     if (list) list.style.maxHeight = Math.max(72, Math.min(218, useUp ? above : below)) + "px";
     if (useUp) box.classList.add("drop-up"); else box.classList.remove("drop-up");
     box.classList.add("open");
+    var sinp = cselEnsureSearch(box);
+    cselResetSearch(box);
+    if (sinp) {
+      if (typeof suppressFocusUntil !== "undefined") suppressFocusUntil = 0;
+      var doFocus = function() { try { sinp.focus({ preventScroll: true }); } catch (e) { try { sinp.focus(); } catch (e2) {} } };
+      doFocus();
+      setTimeout(doFocus, 40);
+    }
+  } else {
+    box.classList.remove("open", "drop-up");
+    cselResetSearch(box);
   }
 }
 function pickCSel(opt, ev) {
-  ev.stopPropagation();
+  if (ev) ev.stopPropagation();
   var box = opt.closest(".csel"), inp = box.querySelector("input[type=hidden]"), val = opt.getAttribute("data-v");
   if (inp) inp.setAttribute("data-prev", inp.value);
-  if (inp) inp.value = val;
-  box.querySelector(".csel-val").textContent = opt.querySelector("span").textContent;
-  box.querySelectorAll(".csel-opt").forEach(function(o) { o.classList.remove("sel"); var c = o.querySelector(".csel-chk"); if (c) c.remove(); });
-  if (val !== "__new__") {
-    opt.classList.add("sel");
-    opt.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>');
-  }
-  box.classList.remove("open", "drop-up");
   var fn = inp ? inp.getAttribute("data-chg") : "";
+  box.classList.remove("open", "drop-up");
+  cselResetSearch(box);
+  if (val === "__new__") {
+    if (fn) (new Function("value", fn))(val);
+    return;
+  }
+  if (inp) inp.value = val;
+  var lbl = cselOptLabelEl(opt);
+  box.querySelector(".csel-val").textContent = lbl ? lbl.textContent : val;
+  box.querySelectorAll(".csel-opt").forEach(function(o) { o.classList.remove("sel"); var c = o.querySelector(".csel-chk"); if (c) c.remove(); });
+  opt.classList.add("sel");
+  cselAddCheck(opt);
   if (fn) (new Function("value", fn))(val);
 }
 function setSelectValue(id, val) {
   var inp = document.getElementById(id); if (!inp) return;
   val = String(val == null ? "" : val);
+  if (val === "__new__") val = "";
   inp.value = val;
   var box = inp.closest(".csel"); if (!box) return;
   var found = false, firstLabel = "";
   box.querySelectorAll(".csel-opt").forEach(function(o) {
-    if (!firstLabel) { var fs = o.querySelector("span"); if (fs) firstLabel = fs.textContent; }
-    var isS = String(o.getAttribute("data-v")) === val;
+    var ov = String(o.getAttribute("data-v") == null ? "" : o.getAttribute("data-v"));
+    if (!firstLabel) { var fs = cselOptLabelEl(o); if (fs) firstLabel = fs.textContent; }
+    var isNew = ov === "__new__";
+    var isS = !isNew && ov === val;
     o.classList.toggle("sel", isS);
     var chk = o.querySelector(".csel-chk");
-    if (isS) { if (!chk) o.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>'); found = true; }
+    if (isS) { cselAddCheck(o); found = true; }
     else if (chk) chk.remove();
   });
   if (!found && val !== "") {
     var list = box.querySelector(".csel-list");
     if (list) {
       var opt = document.createElement("div");
-      opt.className = "csel-opt sel"; opt.setAttribute("data-v", val); opt.setAttribute("onclick", "pickCSel(this,event)");
-      var sp = document.createElement("span"); sp.textContent = val; opt.appendChild(sp);
-      var ck = document.createElement("span"); ck.className = "csel-chk"; ck.textContent = "✓"; opt.appendChild(ck);
-      list.appendChild(opt);
+      opt.className = "csel-opt sel"; opt.setAttribute("data-v", val); opt.setAttribute("data-label", val); opt.setAttribute("onclick", "pickCSel(this,event)");
+      var sp = document.createElement("span"); sp.className = "csel-lbl"; sp.textContent = val; opt.appendChild(sp);
+      var acts = document.createElement("span"); acts.className = "csel-opt-acts"; acts.innerHTML = '<span class="csel-chk">✓</span>'; opt.appendChild(acts);
+      var newOpt = list.querySelector(".csel-opt.csel-new");
+      if (newOpt) list.insertBefore(opt, newOpt); else list.appendChild(opt);
       found = true;
     }
   }
   var lbl = box.querySelector(".csel-val");
-  if (lbl) lbl.textContent = val !== "" ? val : firstLabel;
+  if (lbl) lbl.textContent = val !== "" ? val : (firstLabel || "");
 }
 function addDictValue(kind, value) {
   value = String(value || "").trim();
-  if (!kind || !value) return "";
+  if (!kind || !value || value === "__new__") return "";
   if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
   if (!Array.isArray(appSettings.dicts[kind])) appSettings.dicts[kind] = [];
+  appSettings.dicts[kind] = appSettings.dicts[kind].filter(function(x) { return String(x || "").trim() && String(x).trim() !== "__new__"; });
   var key = value.toLowerCase().replace(/ё/g, "е");
   var exists = appSettings.dicts[kind].some(function(x) { return String(x || "").trim().toLowerCase().replace(/ё/g, "е") === key; });
   if (!exists) appSettings.dicts[kind].push(value);
@@ -557,11 +710,12 @@ function addDictValue(kind, value) {
 }
 function getDicts() {
   var cats = new Set(["Общее"]), emps = new Set();
+  function clean(v) { v = String(v || "").trim(); return v === "__new__" ? "" : v; }
   if (appSettings.defEmp) emps.add(appSettings.defEmp);
-  ((appSettings.dicts && appSettings.dicts.categories) || []).forEach(function(v) { if (v) cats.add(String(v)); });
-  ((appSettings.dicts && appSettings.dicts.employees) || []).forEach(function(v) { if (v) emps.add(String(v)); });
-  (appData.All || []).forEach(function(r) { if (r.Категория) cats.add(r.Категория); if (r.Исполнитель) emps.add(r.Исполнитель); });
-  (appData.Vacations || []).forEach(function(r) { if (r.Сотрудник) emps.add(r.Сотрудник); });
+  ((appSettings.dicts && appSettings.dicts.categories) || []).forEach(function(v) { v = clean(v); if (v) cats.add(v); });
+  ((appSettings.dicts && appSettings.dicts.employees) || []).forEach(function(v) { v = clean(v); if (v) emps.add(v); });
+  (appData.All || []).forEach(function(r) { var c = clean(r.Категория), e = clean(r.Исполнитель); if (c) cats.add(c); if (e) emps.add(e); });
+  (appData.Vacations || []).forEach(function(r) { var e = clean(r.Сотрудник); if (e) emps.add(e); });
   function sortRu(a, b) { return String(a).localeCompare(String(b), "ru"); }
   return { categories: Array.from(cats).sort(sortRu), employees: Array.from(emps).sort(sortRu) };
 }
@@ -1240,6 +1394,7 @@ function registerAppSW() {
     if (navigator.serviceWorker.addEventListener) {
       navigator.serviceWorker.addEventListener("message", function(ev) {
         if (ev && ev.data && ev.data.type === "sheet-sync") { syncSheetData(false); if (typeof checkDueReminders === "function") checkDueReminders(); }
+        else if (ev && ev.data && ev.data.type === "open-reminder") requestOpenReminder(ev.data.kind || "All", ev.data.id || "");
       });
     }
   }
@@ -1333,22 +1488,37 @@ function notifyPermissionRequest() {
 }
 function fireTaskReminder(t, kind) {
   kind = kind || "All";
-  var mainText = kind === "Buy" ? ("Список покупок: " + (t.Название || "Список покупок")) : (t.ТекстДела || "Событие");
-  var sub = kind === "Buy" ? (t.Статус ? " · " + t.Статус : "") : (t.Категория ? " · " + t.Категория : "");
-  var title = "Мои дела — напоминание";
-  var body = mainText + sub + (t.Напоминание ? " · " + fmtDate(t.Напоминание, true) : "");
-  var opts = { body: body, icon: "icon-192.png", badge: "icon-192.png", tag: "rem-" + kind + "-" + t.Идентификатор, renotify: true, data: { id: t.Идентификатор } };
+  var title = "", body = "";
+  if (kind === "Buy") {
+    title = String(t.Название || "Список покупок");
+    var goods = (t.Товары || []).filter(function(x) { return x && !x.Куплено && !x.Отменено; });
+    var places = [], seen = {};
+    goods.forEach(function(x) { var p = String(x.Место || "").trim(); if (p && !seen[p]) { seen[p] = 1; places.push(p); } });
+    var n = goods.length;
+    var word = (n % 10 === 1 && n % 100 !== 11) ? "товар" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "товара" : "товаров");
+    body = "Запланировано купить " + n + " " + word + (places.length ? " в магазинах: " + places.join(", ") : "");
+  } else {
+    title = String(t.Категория || "Дело");
+    body = String(t.ТекстДела || "Напоминание");
+  }
+  var opts = { body: body, icon: "icon-192.png", badge: "icon-192.png", tag: "rem-" + kind + "-" + t.Идентификатор, renotify: true, data: { id: t.Идентификатор, kind: kind } };
+  function fallbackNotify() {
+    try {
+      var n = new Notification(title, opts);
+      n.onclick = function() { try { window.focus(); } catch (e) {} try { requestOpenReminder(kind, t.Идентификатор); } catch (e) {} try { n.close(); } catch (e) {} };
+    } catch (e) {}
+  }
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.ready) {
       navigator.serviceWorker.ready.then(function(reg) {
-        try { reg.showNotification(title, opts).catch(function() { try { new Notification(title, opts); } catch (e) {} }); } catch (e) {}
-      }).catch(function() { try { new Notification(title, opts); } catch (e) {} });
+        try { reg.showNotification(title, opts).catch(fallbackNotify); } catch (e) { fallbackNotify(); }
+      }).catch(fallbackNotify);
     } else if ("Notification" in window && Notification.permission === "granted") {
-      try { new Notification(title, opts); } catch (e) {}
+      fallbackNotify();
     }
   } catch (e) {}
   playReminderSound();
-  try { if (typeof showToast === "function") showToast("🔔 " + mainText); } catch (e) {}
+  try { if (typeof showToast === "function") showToast("🔔 " + (kind === "Buy" ? title : body)); } catch (e) {}
 }
 function checkDueReminders() {
   if (!appData) return;

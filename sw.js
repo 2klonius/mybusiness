@@ -4,11 +4,18 @@ self.addEventListener("activate", function(e) { e.waitUntil(self.clients.claim()
 
 self.addEventListener("notificationclick", function(e) {
   e.notification.close();
+  var data = e.notification.data || {};
+  var kind = data.kind || "All", id = data.id || "";
+  var url = "./index.html?rem=" + encodeURIComponent(kind + ":" + id);
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(cs) {
     for (var i = 0; i < cs.length; i++) {
-      if ("focus" in cs[i]) return cs[i].focus();
+      var c = cs[i];
+      if ("focus" in c) {
+        try { c.postMessage({ type: "open-reminder", kind: kind, id: id }); } catch (err) {}
+        return c.focus();
+      }
     }
-    if (self.clients.openWindow) return self.clients.openWindow("./index.html");
+    if (self.clients.openWindow) return self.clients.openWindow(url);
   }));
 });
 
