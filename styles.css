@@ -67,7 +67,7 @@ html, body {
 html.lock-open, html.lock-open body { height: 100%; overflow: hidden !important; overscroll-behavior: none; }
 html.lock-open body { position: fixed; left: 0; right: 0; top: 0; width: 100%; }
 body.modal-open { overflow: hidden !important; }
-body.select-mode .card { touch-action: none; }
+body.select-mode .card, body.select-mode .sw-wrap, body.select-mode .card-stack { touch-action: pan-y; }
 #splash {
   position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
   background: var(--bg); transition: opacity 0.32s ease 0.5s, visibility 0s linear 0.82s;
