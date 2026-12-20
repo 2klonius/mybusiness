@@ -60,7 +60,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220f";
+var APP_VER = "20261220g";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -711,7 +711,33 @@ function queueSheetChange(kind, action, data) {
   }
 }
 function queueSheetUpsert(kind, item) { if (item && item.Идентификатор) queueSheetChange(kind, "upsert", sheetItemFor(kind, item)); }
-function queueSheetDelete(kind, id) { if (id) queueSheetChange(kind, "delete", String(id)); }
+function queueSheetDelete(kind, itemOrId) {
+  var item = itemOrId && typeof itemOrId === "object" ? itemOrId : null;
+  var id = item ? String(item.Идентификатор || "") : String(itemOrId || "");
+  if (!id) return;
+  kind = kind || "All";
+  var q = readGsQueue();
+  q = q.filter(function(x) {
+    if ((x.kind || "All") !== kind) return true;
+    if (x.action === "delete") return x.id !== id;
+    return !(x.item && x.item.Идентификатор === id);
+  });
+  var op = { opId: String(Date.now()) + "_" + Math.random().toString(36).slice(2), action: "delete", kind: kind, t: Date.now(), id: id };
+  if (item) op.item = sheetItemFor(kind, item);
+  q.push(op);
+  writeGsQueue(q);
+  if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+  if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+  if (navigator.onLine && String(appSettings.gsheetWriteUrl || "").trim()) {
+    flushGsQueue().then(function() {
+      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+    }, function() {
+      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+    });
+  }
+}
 function queueTaskPush(item) { queueSheetUpsert("All", item); }
 async function sendGsPayload(url, payload) {
   var body = JSON.stringify(payload), j = null, lastErr = null;
@@ -747,7 +773,7 @@ function flushGsQueue() {
       var q = readGsQueue();
       if (!q.length) break;
       var op = q[0];
-      var payload = op.action === "delete" ? { action: "delete", sheet: op.kind || "All", ids: [op.id] } : { action: "upsert", sheet: op.kind || "All", items: [op.item] };
+      var payload = op.action === "delete" ? { action: "delete", sheet: op.kind || "All", ids: [op.id], items: op.item ? [op.item] : [] } : { action: "upsert", sheet: op.kind || "All", items: [op.item] };
       await sendGsPayload(url, payload);
       var after = readGsQueue();
       var idx = -1;

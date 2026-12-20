@@ -1055,3 +1055,9 @@ html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
 @media (max-width: 370px) {
   .buy-quick-add { grid-template-columns: minmax(0, 1fr) 104px 38px; }
 }
+
+.del-round { color: var(--err); }
+.del-round svg { width: 19px; height: 19px; }
+
+.m-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+.m-head-acts { margin-left: auto; }

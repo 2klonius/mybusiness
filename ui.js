@@ -702,6 +702,36 @@ function discardExpenseDoc() {
   expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; cardDirty = false;
   closeModal(true);
 }
+function removeCardFromData(kind, id) {
+  var arr = appData[kind] || [];
+  for (var i = arr.length - 1; i >= 0; i--) {
+    if (arr[i] && arr[i].Идентификатор === id) arr.splice(i, 1);
+  }
+}
+function deleteExpenseCard() {
+  if (!expDraft || expDraftIsNew) return;
+  if (!confirm("Удалить карточку расхода? Она будет сохранена в листе Deleted.")) return;
+  syncExpDocFields();
+  var snap = JSON.parse(JSON.stringify(expDraft));
+  if (!snap.Идентификатор) snap.Идентификатор = genUUID();
+  snap.Расходы = Array.isArray(snap.Расходы) ? snap.Расходы : [];
+  snap.Расходы.forEach(function(r) {
+    if (!r.Идентификатор) r.Идентификатор = genUUID();
+    r.ВидРасходаНаименование = String(r.ВидРасходаНаименование || "").trim();
+    r.СуммаРасхода = round2(expNum(r.СуммаРасхода));
+    r.Описание = String(r.Описание || "").trim();
+  });
+  snap.Содержание = expDocTypeNames(snap);
+  snap.Сумма = sumExpenseRows(snap.Расходы);
+  var id = snap.Идентификатор;
+  removeCardFromData("Expenses", id);
+  saveSt();
+  queueSheetDelete("Expenses", snap);
+  expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; expCtx.isCopy = false; cardDirty = false; expDraftIsNew = false;
+  closeModal(true);
+  animateListChange(function() { if (currentTab === "Expenses") renderCurrentTab(); });
+  showToast("Удалено");
+}
 function syncExpDocFields() {
   if (!expDraft) return;
   var d = document.getElementById("e_d"); if (d && d.value) expDraft.Дата = fromInD(d.value);
@@ -749,8 +779,9 @@ function renderExpenseDocModal() {
   var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
   var advBtn = '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button>';
   var selBtn = '<button type="button" class="icon-btn sel-clear" id="expRowSelBtn" onclick="clearExpRowSel()" title="Снять выделение" aria-label="Снять выделение">' + SW_ICONS.done + '<span class="q-cnt-badge" id="expRowSelCnt"></span></button>';
+  var delBtn = expDraftIsNew ? "" : '<button type="button" class="close-round del-round" title="Удалить карточку" aria-label="Удалить карточку" onclick="deleteExpenseCard()">' + SW_ICONS.trash + '</button>';
   var summary = '';
-  m.innerHTML = '<div class="m-head"><h2>' + title + '</h2><div class="m-head-acts">' + selBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
+  m.innerHTML = '<div class="m-head"><h2>' + title + '</h2><div class="m-head-acts">' + selBtn + delBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card exp-doc-card">' + summary +
       '<div class="exp-doc-fixed">' +
         '<div class="exp-doc-total"><div class="exp-doc-total-sum" id="expDocTotal">' + esc(fmtMoney(total)) + '</div><input type="date" class="fc exp-doc-date" id="e_d" value="' + toInD(expDraft.Дата) + '" onchange="onExpDocDateChange(this.value)" aria-label="Дата расхода" /></div>' +
@@ -1572,7 +1603,7 @@ document.addEventListener("pointerdown", function(e) {
   var advOpen = document.querySelector("#advPanel.open");
   if (advOpen) {
     var at = e.target;
-    var inAdv = at && at.closest && (at.closest(".adv-panel") || at.closest(".adv-toggle") || at.closest(".adv-bar") || at.closest(".m-foot"));
+    var inAdv = at && at.closest && (at.closest(".adv-panel") || at.closest(".adv-toggle") || at.closest(".adv-bar") || at.closest(".m-foot") || at.closest(".m-head .close-round") || at.closest(".m-head .icon-btn"));
     if (!inAdv) {
       toggleAdvPanel(false);
       suppressClickUntil = Date.now() + 320;
@@ -1672,7 +1703,7 @@ function commitPendingSwipe(rec) {
   rec.changes.forEach(function(ch) {
     if (!ch || !ch.item) return;
     if (ch.kind === "All") queueSheetUpsert("All", ch.item);
-    else if (ch.kind === "Notes" && ch.isDelete) queueSheetDelete("Notes", ch.item.Идентификатор);
+    else if (ch.kind === "Notes" && ch.isDelete) queueSheetDelete("Notes", ch.item);
     else if (ch.kind === "Vacations") queueSheetUpsert("Vacations", ch.item);
     else if (ch.kind === "Expenses") queueSheetUpsert("Expenses", ch.item);
     else if (ch.kind === "Buy") queueSheetUpsert("Buy", ch.item);
@@ -2115,8 +2146,9 @@ function openEdit(sh, idx, isNewFlag) {
   var copyIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
   var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
   var copyBtn = isNewFlag ? "" : '<button type="button" class="close-round copy-round" title="Копировать" onclick="duplicateModalItem()">' + copyIco + '</button>';
+  var delBtn = isNewFlag ? "" : '<button type="button" class="close-round del-round" title="Удалить карточку" aria-label="Удалить карточку" onclick="deleteEditCard()">' + SW_ICONS.trash + '</button>';
   var advBtn = '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button>';
-  var headActs = '<div class="m-head-acts">' + copyBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div>';
+  var headActs = '<div class="m-head-acts">' + copyBtn + delBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div>';
   var advHead = '<div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>';
   var summary = '<div class="adv-bar" onclick="toggleAdvPanel()" title="Дополнительно"><div class="form-summary" id="formSummary"></div></div>';
   var panelOpenTag = '<div class="adv-panel" id="advPanel">' + advHead + '<div class="adv-body">';
@@ -2194,13 +2226,13 @@ function saveTask(i) {
   if (modalCtx.fromNotes) {
     modalCtx.fromNotes.forEach(function(ni) {
       var nt = appData.Notes[ni];
-      if (nt) { nt.Удалена = true; deletedNotes.push(nt.Идентификатор); }
+      if (nt) { nt.Удалена = true; deletedNotes.push(nt); }
     });
     modalCtx.fromNotes = null; modalCtx.createdTasks = null;
   }
   saveSt();
   queueSheetUpsert("All", it);
-  deletedNotes.forEach(function(id) { if (id) queueSheetDelete("Notes", id); });
+  deletedNotes.forEach(function(nt) { if (nt && nt.Идентификатор) queueSheetDelete("Notes", nt); });
   if (typeof updateReminderBadge === "function") updateReminderBadge();
   if (typeof checkDueReminders === "function") checkDueReminders();
   cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
@@ -2214,6 +2246,66 @@ function saveVac(i) {
   var it = appData.Vacations[i];
   Object.assign(it, { ДатаНачала: fromInD(document.getElementById("f_d1").value), ДатаОкончания: fromInD(document.getElementById("f_d2").value), Сотрудник: document.getElementById("f_e").value, КоличествоДней: Number(document.getElementById("f_n").value) || 0, Статус: document.getElementById("f_s").value, Комментарий: document.getElementById("f_c").value.trim().slice(0, 1000), Идентификатор: it.Идентификатор || genUUID() });
   saveSt(); queueSheetUpsert("Vacations", it); cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
+}
+function buildEditSnapshot() {
+  var sh = modalCtx.sh, idx = modalCtx.idx;
+  if (!sh || sh === "Expenses" || sh === "Buy") return null;
+  var it = appData[sh] && appData[sh][idx];
+  if (!it) return null;
+  var snap = JSON.parse(JSON.stringify(it));
+  if (sh === "All") {
+    var remCb = document.getElementById("f_rem_on"), remEl = document.getElementById("f_rem");
+    var remOn = !!(remCb && remCb.checked);
+    var remVal = remOn && remEl && remEl.value ? fromInDT(remEl.value) : "";
+    var dtEl = document.getElementById("f_d");
+    Object.assign(snap, {
+      ДатаВыполнения: dtEl && dtEl.value ? fromInDT(dtEl.value) : (snap.ДатаВыполнения || fmtRuDT(getTZNow())),
+      Категория: document.getElementById("f_c") ? document.getElementById("f_c").value : snap.Категория,
+      Исполнитель: document.getElementById("f_e") ? document.getElementById("f_e").value : snap.Исполнитель,
+      ТекстДела: document.getElementById("f_t") ? document.getElementById("f_t").value.trim().slice(0, 1000) : snap.ТекстДела,
+      Приоритет: document.getElementById("f_p") ? document.getElementById("f_p").value : snap.Приоритет,
+      СтатусДела: document.getElementById("f_s") ? document.getElementById("f_s").value : snap.СтатусДела,
+      Напоминание: remVal,
+      НапоминаниеОтправлено: false,
+      Идентификатор: snap.Идентификатор || genUUID()
+    });
+  } else if (sh === "Notes") {
+    var nDt = document.getElementById("f_nd");
+    snap.Период = nDt && nDt.value ? fromInDT(nDt.value) : (snap.Период || fmtRuDT(getTZNow()));
+    snap.ТекстЗаписи = document.getElementById("f_t") ? document.getElementById("f_t").value.trim().slice(0, 1000) : snap.ТекстЗаписи;
+    snap.Идентификатор = snap.Идентификатор || genUUID();
+  } else if (sh === "Vacations") {
+    var d1 = document.getElementById("f_d1"), d2 = document.getElementById("f_d2"), fn = document.getElementById("f_n");
+    snap.ДатаНачала = d1 && d1.value ? fromInD(d1.value) : snap.ДатаНачала;
+    snap.ДатаОкончания = d2 && d2.value ? fromInD(d2.value) : snap.ДатаОкончания;
+    snap.Сотрудник = document.getElementById("f_e") ? document.getElementById("f_e").value : snap.Сотрудник;
+    snap.КоличествоДней = fn ? (Number(fn.value) || 0) : snap.КоличествоДней;
+    snap.Статус = document.getElementById("f_s") ? document.getElementById("f_s").value : snap.Статус;
+    snap.Комментарий = document.getElementById("f_c") ? document.getElementById("f_c").value.trim().slice(0, 1000) : snap.Комментарий;
+    snap.Идентификатор = snap.Идентификатор || genUUID();
+  }
+  return snap;
+}
+function deleteEditCard() {
+  var sh = modalCtx.sh;
+  if (!sh || modalCtx.isNew || sh === "Expenses" || sh === "Buy") return;
+  var snap = buildEditSnapshot();
+  if (!snap) return;
+  var label = sh === "All" ? "дело" : sh === "Notes" ? "заметку" : "отпуск";
+  if (!confirm("Удалить " + label + "? Запись будет сохранена в листе Deleted.")) return;
+  removeCardFromData(sh, snap.Идентификатор);
+  saveSt();
+  queueSheetDelete(sh, snap);
+  if (sh === "All") {
+    if (typeof updateReminderBadge === "function") updateReminderBadge();
+    if (typeof checkDueReminders === "function") checkDueReminders();
+  }
+  modalCtx.fromNotes = null; modalCtx.createdTasks = null;
+  cardDirty = false;
+  clearSelection();
+  closeModal(true);
+  renderCurrentTab();
+  showToast("Удалено");
 }
 function removePendingCreatedTasks() {
   if (modalCtx.createdTasks && modalCtx.createdTasks.length) {
@@ -2445,11 +2537,12 @@ function renderBuyListModal(animate, focusQuick) {
   var d = buyCtx.draft;
   var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
   var selBtn = '<button type="button" class="icon-btn sel-clear" id="buyRowSelBtn" onclick="clearBuyRowSel()" title="Снять выделение" aria-label="Снять выделение">' + SW_ICONS.done + '<span class="q-cnt-badge" id="buyRowSelCnt"></span></button>';
+  var delBtn = buyCtx.isNew ? "" : '<button type="button" class="close-round del-round" title="Удалить карточку" aria-label="Удалить карточку" onclick="deleteBuyListCard()">' + SW_ICONS.trash + '</button>';
   document.body.classList.add("form-open");
   m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-item-modal");
   m.classList.add("form-modal", "buy-modal");
   m.innerHTML = '<div class="m-head"><h2>' + esc(d.Название || "Список покупок") + '</h2><div class="m-head-acts">' +
-      selBtn +
+      selBtn + delBtn +
       '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" onclick="toggleAdvPanel()">' + advIco + '</button>' +
       '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card buy-card">' +
@@ -2832,6 +2925,35 @@ function discardBuyList() {
   saveSt();
   closeModal(true);
   renderCurrentTab();
+}
+function deleteBuyListCard() {
+  if (!buyCtx.draft || buyCtx.isNew) return;
+  if (!confirm("Удалить список покупок? Он будет сохранён в листе Deleted вместе со всеми товарами.")) return;
+  var d = buyCtx.draft;
+  var nameEl = document.getElementById("b_name"); if (nameEl) d.Название = nameEl.value;
+  var dateEl = document.getElementById("b_date"); if (dateEl) d.Дата = dateEl.value ? fromInD(dateEl.value) : "";
+  var stEl = document.getElementById("b_status"); if (stEl && stEl.value) d.Статус = stEl.value;
+  commitAllBuyPending(false);
+  if (!d.Идентификатор) d.Идентификатор = genUUID();
+  d.Название = String(d.Название || "").trim() || "Список покупок";
+  d.Статус = d.Статус || "Черновик";
+  if (!Array.isArray(d.Товары)) d.Товары = [];
+  d.Товары.forEach(function(x) {
+    if (!x.Идентификатор) x.Идентификатор = genUUID();
+    if (x.Отменено) x.Куплено = false;
+    else if (x.Куплено) x.Отменено = false;
+  });
+  var snap = JSON.parse(JSON.stringify(d));
+  removeCardFromData("Buy", snap.Идентификатор);
+  saveSt();
+  queueSheetDelete("Buy", snap);
+  clearBuyPendingTimers();
+  buyRowSel.clear();
+  buyCtx.draft = null; buyCtx.mode = null; buyCtx.itemDraft = null; buyCtx.isNew = false;
+  cardDirty = false;
+  closeModal(true);
+  animateListChange(function() { if (currentTab === "Buy") renderCurrentTab(); });
+  showToast("Удалено");
 }
 function attemptCloseBuy() {
   if (buyCtx.mode === "item") { returnToBuyList(); return; }
