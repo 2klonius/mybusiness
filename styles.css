@@ -1649,16 +1649,16 @@ html[data-accent="gold"][data-theme="light"] {
   --info: #1F6FEB; --warn: #9A7413;
 }
 html[data-accent="orange"] {
-  --acc: #FF9626; --acc-s: rgba(255, 150, 38, 0.22); --acc-txt: #ffffff;
-  --acc2: #9CC3FF; --acc2-s: rgba(156, 195, 255, 0.16);
-  --sel-blue: #FF9626; --sel-bg: rgba(255, 150, 38, 0.22); --sel-card: #33230F;
-  --info: #5AA2FF; --warn: #FF9626;
+  --acc: #FF8A1A; --acc-s: rgba(255, 138, 26, 0.22); --acc-txt: #ffffff;
+  --acc2: #FF8A1A; --acc2-s: rgba(255, 138, 26, 0.18);
+  --sel-blue: #FF8A1A; --sel-bg: rgba(255, 138, 26, 0.22); --sel-card: #33230F;
+  --info: #5AA2FF; --warn: #FF8A1A;
 }
 html[data-accent="orange"][data-theme="light"] {
-  --acc: #D86100; --acc-s: rgba(216, 97, 0, 0.14); --acc-txt: #ffffff;
-  --acc2: #1F6FEB; --acc2-s: rgba(31, 111, 235, 0.12);
-  --sel-blue: #D86100; --sel-bg: rgba(216, 97, 0, 0.12); --sel-card: #FFF0E0;
-  --info: #1F6FEB; --warn: #D86100;
+  --acc: #E06A00; --acc-s: rgba(224, 106, 0, 0.14); --acc-txt: #ffffff;
+  --acc2: #E06A00; --acc2-s: rgba(224, 106, 0, 0.12);
+  --sel-blue: #E06A00; --sel-bg: rgba(224, 106, 0, 0.12); --sel-card: #FFF0E0;
+  --info: #1F6FEB; --warn: #E06A00;
 }
 .exp-card-amount, .exp-today-sum, .exp-doc-total-sum, .exp-period-sum, .stats-sum, .exp-group-sum, .buy-row-qty { color: var(--acc2, var(--acc)); }
 .seg-sw.seg-2 { grid-template-columns: repeat(2, 1fr); }
@@ -1833,3 +1833,35 @@ html[data-theme="light"] { --panel: #f4f5f7; --panel-2: #eceef2; }
 .stats-table .stats-sum { color: var(--acc2, var(--acc)); }
 .thm-opt.active, .seg-opt.active { color: var(--acc-txt); }
 .pp-item.active .pp-ico { color: var(--acc-txt); }
+
+
+/* ---------- 2026-12-21 evening fixes ---------- */
+/* Do not create a stacking context above the sticky date/employee headers */
+.app-wrap { will-change: auto !important; }
+
+/* Day picker floats over fields (like reschedule list) */
+.day-pick-menu { position: fixed !important; left: 12px; top: 120px; width: min(240px, calc(100vw - 16px)); margin: 0 !important; z-index: 140; max-height: 260px; overflow-y: auto; background: var(--dd-bg); border: 1px solid var(--card-brd); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34); padding: 6px; border-radius: 16px; }
+.day-pick-menu.open { display: flex; }
+.day-pick-opt { padding: 10px 11px; min-height: 40px; }
+
+/* Return compact field height and rounded corners */
+input.fc, select.fc { height: 44px; min-height: 44px; padding: 0 13px; border-radius: 16px; font-size: 15.5px; }
+.csel-btn { height: 44px; min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 15.5px; }
+.modal input.fc, .modal select.fc { height: 40px; min-height: 40px; padding: 0 11px; border-radius: 14px; font-size: 13.5px; }
+.modal .csel-btn { height: 40px; min-height: 40px; padding: 0 12px; border-radius: 999px; font-size: 13.5px; }
+.modal .adv-panel input.fc, .modal .adv-panel select.fc { height: 36px; min-height: 36px; padding: 0 11px; border-radius: 13px; font-size: 13.5px; }
+.modal .adv-panel .csel-btn { height: 36px; min-height: 36px; padding: 0 11px; border-radius: 13px; font-size: 13.5px; display: flex; align-items: center; }
+input[type="date"].fc, input[type="datetime-local"].fc, input[type="time"].fc { height: 44px; min-height: 44px; padding: 0 13px; line-height: normal; }
+.modal input[type="date"].fc, .modal input[type="datetime-local"].fc, .modal input[type="time"].fc { height: 40px; min-height: 40px; padding: 0 11px; }
+.modal .adv-panel input[type="date"].fc, .modal .adv-panel input[type="datetime-local"].fc, .modal .adv-panel input[type="time"].fc { height: 36px; min-height: 36px; padding: 0 11px; }
+.modal .adv-panel .csel-search { height: 34px; line-height: normal; }
+#er_desc { min-height: 0 !important; height: 40px !important; }
+
+/* Pale frame around cards of an expanded stack */
+:root { --open-brd: rgba(255, 138, 26, 0.34); }
+html[data-theme="light"] { --open-brd: rgba(224, 106, 0, 0.24); }
+.card-stack.expanded .stack-item .card:not(.selected),
+.card-stack.expanded .stack-item .buy-row:not(.selected) {
+  border-color: var(--open-brd) !important;
+  box-shadow: 0 0 0 1px var(--open-brd), var(--card-shadow) !important;
+}

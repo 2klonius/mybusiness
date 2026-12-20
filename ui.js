@@ -561,7 +561,7 @@ function renderActiveFilterChips() {
   box.innerHTML = rules.map(function(r) {
     var txt = (FILTER_FIELD_SHORT[r.field] || r.field || "") + " " + (FILTER_OP_SHORT[r.op] || r.op || "") + " " + r.val;
     return '<button type="button" class="af-chip" onclick="removeFilterChipAt(' + JSON.stringify(r.path).replace(/"/g, "&quot;") + ')" title="Убрать фильтр"><span>' + esc(txt) + '</span>' + X_SVG + '</button>';
-  }).join("") + '<button type="button" class="af-chip af-reset" onclick="resetCurrentTabFilters()" title="Сбросить отбор" aria-label="Сбросить отбор">' + X_SVG + '</button>';
+  }).join("");
 }
 function removeFilterChipAt(path) {
   var parent = getNodeByPath(filterTree[currentTab], path.slice(0, -1));
@@ -1881,7 +1881,7 @@ function toggleSelectIdx(idx, cardEl) {
 }
 function toggleSelectWrap(wrap, idx, card) {
   var stackEl = wrap && wrap.closest ? wrap.closest(".card-stack") : null;
-  if (!stackEl) { toggleSelectIdx(idx, card); return; }
+  if (!stackEl || stackEl.classList.contains("expanded")) { toggleSelectIdx(idx, card); return; }
   var targets = [];
   stackEl.querySelectorAll(".sw-wrap").forEach(function(w) { var c = w.querySelector(".card"); if (c) targets.push({ idx: Number(w.dataset.idx), card: c }); });
   if (!targets.length) { toggleSelectIdx(idx, card); return; }
@@ -1911,7 +1911,7 @@ function bindCards(root) {
     var paintAnchorRect = null, paintOrig = null;
     function setStackDx(d) { if (isStackTopWrap && stackEl && stackEl.classList.contains("collapsed")) stackEl.style.setProperty("--stack-dx", d + "px"); }
     function stackSelectTargets() {
-      if (!stackEl) return [{ idx: idx, card: card }];
+      if (!stackEl || stackEl.classList.contains("expanded")) return [{ idx: idx, card: card }];
       var out = [];
       stackEl.querySelectorAll(".sw-wrap").forEach(function(w) {
         var c = w.querySelector(".card"); if (c) out.push({ idx: Number(w.dataset.idx), card: c });
@@ -1971,7 +1971,8 @@ function bindCards(root) {
         if (w.classList.contains("removing")) return;
         var wi = Number(w.dataset.idx), c = w.querySelector(".card"); if (!c) return;
         var st = w.closest(".card-stack");
-        var gk = st ? (st.getAttribute("data-stack-key") || ("st_" + tab + "_" + wi)) : ("i_" + wi);
+        var collapsedGroup = st && st.classList.contains("collapsed");
+        var gk = collapsedGroup ? (st.getAttribute("data-stack-key") || ("st_" + tab + "_" + wi)) : ("i_" + wi);
         if (!groups[gk]) { groups[gk] = []; gOrder.push(gk); }
         var r = c.getBoundingClientRect();
         var inter = !(r.bottom < top || r.top > bottom || r.right < left || r.left > right);
@@ -2702,8 +2703,6 @@ function renderSettings(area) {
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
     '<div class="card settings-card"><h3>Оформление и регион</h3>' +
     '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
-    '<div class="fg"><label>Акцент</label><div class="seg-sw"><button type="button" class="seg-opt ' + ((appSettings.accent || "blue") === "blue" ? "active" : "") + '" onclick="setAccentMode(\'blue\')">Синий</button><button type="button" class="seg-opt ' + (appSettings.accent === "gold" ? "active" : "") + '" onclick="setAccentMode(\'gold\')">Золото</button><button type="button" class="seg-opt ' + (appSettings.accent === "orange" ? "active" : "") + '" onclick="setAccentMode(\'orange\')">Оранжевый</button></div></div>' +
-    '<div class="row2"><div class="fg"><label>Стиль</label><div class="seg-sw seg-2"><button type="button" class="seg-opt ' + (appSettings.uiStyle !== "minimal" ? "active" : "") + '" onclick="setUiStyle(\'glass\')">Стекло</button><button type="button" class="seg-opt ' + (appSettings.uiStyle === "minimal" ? "active" : "") + '" onclick="setUiStyle(\'minimal\')">Минимал</button></div></div><div class="fg"><label>Плотность</label><div class="seg-sw seg-2"><button type="button" class="seg-opt ' + (appSettings.density !== "compact" ? "active" : "") + '" onclick="setDensityMode(\'normal\')">Обычная</button><button type="button" class="seg-opt ' + (appSettings.density === "compact" ? "active" : "") + '" onclick="setDensityMode(\'compact\')">Компактная</button></div></div></div>' +
     '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)") + '</div></div></div>' +
     '<div class="card settings-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="settings-note">Обновлено: ' + esc(lastUpdTxt) + ' · версия ' + esc(APP_VER) + '</div><button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
   updateTaskStatusNote();
@@ -2896,8 +2895,32 @@ function toggleTaskDayMenu(targetId) {
   var m = document.getElementById("dayMenu_" + targetId); if (!m) return;
   var was = m.classList.contains("open");
   document.querySelectorAll(".day-pick-menu.open").forEach(function(x) { x.classList.remove("open"); });
-  if (!was) m.classList.add("open");
+  if (!was) {
+    m.classList.add("open");
+    var fg = m.closest(".fg");
+    var chip = fg ? Array.from(fg.querySelectorAll(".qd-chip")).filter(function(b) { return b.textContent === "На день"; })[0] : null;
+    if (chip) {
+      var r = chip.getBoundingClientRect();
+      var mh = Math.min(260, (m.scrollHeight || 240));
+      var top = r.bottom + 6;
+      if (top + mh > window.innerHeight - 10) top = Math.max(10, r.top - mh - 6);
+      var left = Math.max(8, Math.min(r.left, window.innerWidth - Math.min(240, window.innerWidth - 16) - 8));
+      var modalEl = m.closest(".modal");
+      var mr = modalEl ? modalEl.getBoundingClientRect() : { left: 0, top: 0 };
+      var cs = modalEl ? getComputedStyle(modalEl) : null;
+      var hasTf = !!(cs && cs.transform && cs.transform !== "none");
+      m.style.top = (hasTf ? top - mr.top : top) + "px";
+      m.style.left = (hasTf ? left - mr.left : left) + "px";
+    }
+  }
 }
+document.addEventListener("pointerdown", function(e) {
+  if (!e.target || !e.target.closest) return;
+  if (e.target.closest(".day-pick-menu")) return;
+  var chip = e.target.closest(".qd-chip");
+  if (chip && chip.textContent === "На день") return;
+  document.querySelectorAll(".day-pick-menu.open").forEach(function(x) { x.classList.remove("open"); });
+}, true);
 function pickTaskQuickDay(targetId, val) {
   var el = document.getElementById(targetId || "f_d"); if (!el) return;
   el.value = val + "T00:00";
@@ -3912,8 +3935,12 @@ function updateBuyRowSelUI() {
 }
 function toggleBuyRowSelectionForWrap(wrap, uid) {
   var stackEl = wrap && wrap.closest ? wrap.closest(".card-stack") : null;
+  if (!stackEl || stackEl.classList.contains("expanded")) {
+    if (buyRowSel.has(uid)) buyRowSel.delete(uid); else if (uid) buyRowSel.add(uid);
+    updateBuyRowSelUI(); return;
+  }
   var ids = [];
-  if (stackEl) stackEl.querySelectorAll(".buy-row-wrap[data-buid]").forEach(function(x) { var id = x.getAttribute("data-buid"); if (id) ids.push(id); });
+  stackEl.querySelectorAll(".buy-row-wrap[data-buid]").forEach(function(x) { var id = x.getAttribute("data-buid"); if (id) ids.push(id); });
   if (!ids.length && uid) ids.push(uid);
   var allSel = ids.length && ids.every(function(id) { return buyRowSel.has(id); });
   ids.forEach(function(id) { if (allSel) buyRowSel.delete(id); else buyRowSel.add(id); });
@@ -3965,7 +3992,8 @@ function bindBuyRows() {
         if (w.classList.contains("buy-pending-wrap")) return;
         var wid = w.getAttribute("data-buid"); if (!wid) return;
         var st = w.closest(".card-stack");
-        var gk = st ? (st.getAttribute("data-stack-key") || ("st_" + wid)) : ("i_" + wid);
+        var collapsedGroup = st && st.classList.contains("collapsed");
+        var gk = collapsedGroup ? (st.getAttribute("data-stack-key") || ("st_" + wid)) : ("i_" + wid);
         if (!groups[gk]) { groups[gk] = []; gOrder.push(gk); }
         var r = w.getBoundingClientRect();
         var inter = !(r.bottom < top || r.top > bottom || r.right < left || r.left > right);
@@ -3999,7 +4027,7 @@ function bindBuyRows() {
           lpFired = true; lastY = sy;
           if (navigator.vibrate) navigator.vibrate(25);
           var selIds = [];
-          if (stackEl) stackEl.querySelectorAll(".buy-row-wrap[data-buid]").forEach(function(x) { var id = x.getAttribute("data-buid"); if (id) selIds.push(id); });
+          if (stackEl && !stackEl.classList.contains("expanded")) stackEl.querySelectorAll(".buy-row-wrap[data-buid]").forEach(function(x) { var id = x.getAttribute("data-buid"); if (id) selIds.push(id); });
           if (!selIds.length && uid) selIds.push(uid);
           buyPaintOrig = new Set(buyRowSel);
           buyPaintAnchor = row.getBoundingClientRect();

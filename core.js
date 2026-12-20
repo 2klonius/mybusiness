@@ -41,9 +41,10 @@ var appSettings = Object.assign({
   accent: "blue", uiStyle: "glass", density: "normal",
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
-if (!appSettings.accent || ["blue","gold","orange"].indexOf(appSettings.accent) === -1) appSettings.accent = "blue";
-if (appSettings.uiStyle !== "minimal") appSettings.uiStyle = "glass";
-if (appSettings.density !== "compact") appSettings.density = "normal";
+if (!appSettings.accent || ["blue","gold","orange"].indexOf(appSettings.accent) === -1) appSettings.accent = "orange";
+appSettings.accent = "orange";
+appSettings.uiStyle = "glass";
+appSettings.density = "normal";
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
 if (appSettings.dataMode) { delete appSettings.dataMode; }
@@ -69,7 +70,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221c";
+var APP_VER = "20261221d";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -176,9 +177,9 @@ function resolveEffectiveTheme() {
 }
 function applyUiPrefs() {
   var root = document.documentElement;
-  root.setAttribute("data-accent", appSettings.accent || "blue");
-  root.setAttribute("data-ui", appSettings.uiStyle === "minimal" ? "minimal" : "glass");
-  root.setAttribute("data-density", appSettings.density === "compact" ? "compact" : "normal");
+  root.setAttribute("data-accent", "orange");
+  root.setAttribute("data-ui", "glass");
+  root.setAttribute("data-density", "normal");
 }
 function applyThemeDynamic(showMsg) {
   var eff = resolveEffectiveTheme();
