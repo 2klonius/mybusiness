@@ -16,16 +16,68 @@ try {
   var __st = JSON.parse(localStorage.getItem("md_stack_open") || "[]") || [];
   if (Array.isArray(__st)) __st.forEach(function(k) { if (k) expandedStacks.add(String(k)); });
 } catch (e) {}
+(function normalizeExpandedStacks() {
+  var seen = {};
+  Array.from(expandedStacks).forEach(function(k) {
+    var p = stackGroupPrefix(k);
+    if (seen[p]) expandedStacks.delete(k); else seen[p] = 1;
+  });
+})();
 function saveExpandedStacks() { try { localStorage.setItem("md_stack_open", JSON.stringify(Array.from(expandedStacks))); } catch (e) {} }
+function stackGroupPrefix(key) {
+  key = String(key || "");
+  var parts = key.split("|");
+  if (parts[0] === "All") return "All|";
+  if (parts[0] === "Exp") return "Exp|";
+  if (parts[0] === "Buy") return "Buy|" + (parts[1] || "") + "|";
+  return parts[0] ? parts[0] + "|" : "";
+}
+var STACK_PALETTE = ["#4da3ff", "#ff8a1a", "#30d158", "#af7aff", "#ff5f8f", "#2dd4bf", "#facc15", "#94a3b8"];
+function stackAccentColor(title) {
+  var s = String(title || ""), h = 0;
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return STACK_PALETTE[h % STACK_PALETTE.length];
+}
+function markStackHintSeen() {
+  try { localStorage.setItem("md_stack_hint_seen", "1"); } catch (e) {}
+  document.querySelectorAll(".stack-hint-chip").forEach(function(el) { el.remove(); });
+  document.querySelectorAll(".card-stack.show-hint").forEach(function(el) { el.classList.remove("show-hint"); });
+}
+function maybeShowStackHint() {
+  try { if (localStorage.getItem("md_stack_hint_seen")) return; } catch (e) {}
+  var st = document.querySelector(".card-stack.collapsed.stack-n2, .card-stack.collapsed.stack-n3");
+  if (!st) return;
+  st.classList.add("show-hint");
+  if (!st.querySelector(".stack-hint-chip")) {
+    var h = st.querySelector(".stack-head"), arrow = h && h.querySelector(".stack-arrow");
+    if (h && arrow) {
+      var chip = document.createElement("span");
+      chip.className = "stack-hint-chip"; chip.textContent = "↓ свайп вниз";
+      h.insertBefore(chip, arrow);
+    }
+  }
+}
 function setStackExpanded(key, on) {
   if (!key) return;
-  if (on) expandedStacks.add(key); else expandedStacks.delete(key);
+  var pref = stackGroupPrefix(key);
+  var prev = expandedStacks.has(key);
+  if (on) {
+    if (pref) Array.from(expandedStacks).forEach(function(k) { if (k !== key && k.indexOf(pref) === 0) expandedStacks.delete(k); });
+    expandedStacks.add(key);
+    markStackHintSeen();
+  } else {
+    expandedStacks.delete(key);
+  }
+  if (prev !== !!on) {
+    try { if (navigator.vibrate) navigator.vibrate(on ? 10 : 6); } catch (e) {}
+  }
   saveExpandedStacks();
   document.querySelectorAll(".card-stack").forEach(function(el) {
-    if (el.getAttribute("data-stack-key") !== key) return;
-    el.classList.toggle("expanded", !!on);
-    el.classList.toggle("collapsed", !on);
-    var h = el.querySelector(".stack-head"); if (h) h.setAttribute("aria-expanded", on ? "true" : "false");
+    var k = el.getAttribute("data-stack-key") || "";
+    var open = expandedStacks.has(k);
+    el.classList.toggle("expanded", open);
+    el.classList.toggle("collapsed", !open);
+    var h = el.querySelector(".stack-head"); if (h) h.setAttribute("aria-expanded", open ? "true" : "false");
   });
 }
 function toggleStackEl(el, ev) {
@@ -37,19 +89,23 @@ function addStackItemClass(html, idx) {
   var cls = "stack-item" + (idx === 0 ? " stack-top" : "");
   return String(html).replace(/^<div class="([^"]*)"/, function(m, c) { return '<div class="' + c + ' ' + cls + '"'; });
 }
-function cardStackHtml(key, title, count, itemHtmlList, extraCls) {
+function cardStackHtml(key, title, count, itemHtmlList, extraCls, summary) {
+  var list = itemHtmlList || [];
+  var n = list.length;
+  if (n <= 1) return n ? addStackItemClass(list[0], 0) : "";
   var open = expandedStacks.has(key);
-  var n = (itemHtmlList || []).length;
   var cls = "card-stack " + (open ? "expanded" : "collapsed") + " stack-n" + Math.min(3, n);
   if (extraCls) cls += " " + extraCls;
   if (stackRiseKey && stackRiseKey === key) { cls += " stack-rise"; stackRiseKey = ""; }
-  return '<div class="' + cls + '" data-stack-key="' + esc(key) + '">' +
+  var accent = stackAccentColor(title || key);
+  return '<div class="' + cls + '" data-stack-key="' + esc(key) + '" style="--stack-c:' + accent + '">' +
     '<div class="stack-head" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" onclick="toggleStackEl(this,event)">' +
       '<span class="stack-head-title">' + esc(title || "") + '</span>' +
       '<span class="stack-head-count">' + count + '</span>' +
+      (summary ? '<span class="stack-head-sum">' + esc(summary) + '</span>' : '') +
       '<span class="stack-arrow"></span>' +
     '</div>' +
-    '<div class="stack-body">' + (itemHtmlList || []).map(addStackItemClass).join("") + '</div>' +
+    '<div class="stack-body">' + list.map(addStackItemClass).join("") + '</div>' +
   '</div>';
 }
 var stackTouch = null;
@@ -604,6 +660,7 @@ function renderCurrentTab() {
   bindCards();
   restorePendingRows();
   stackRiseKey = "";
+  maybeShowStackHint();
   if (currentTab === "All") requestAnimationFrame(function() { maybeLoadMoreAllList(); });
 }
 var SW_ICONS = {
@@ -746,9 +803,10 @@ function renderExpenseStacks(items, keyPrefix, dailyTotals, hideTodayWord) {
   });
   order.sort(function(a, b) { return a.localeCompare(b, "ru"); });
   return order.map(function(t) {
-    var arr = map[t];
+    var arr = map[t], sum = 0;
+    arr.forEach(function(it) { sum += expenseTotal(it); });
     var itemsHtml = arr.map(function(it) { return cardExp(it, dailyTotals, hideTodayWord); });
-    return cardStackHtml(keyPrefix + "|" + t, t, arr.length, itemsHtml, "exp-stack");
+    return cardStackHtml(keyPrefix + "|" + t, t, arr.length, itemsHtml, "exp-stack", fmtMoney(round2(sum)));
   }).join("");
 }
 function renderExpensesList(list) {
@@ -2917,10 +2975,14 @@ function renderBuyListModal(animate, focusQuick) {
   var data = buySortedGroups(buyCtx.draft);
   var rowsHtml = "";
   var listKey = String((buyCtx.draft && buyCtx.draft.Идентификатор) || "");
+  var allDraftGoods = (buyCtx.draft && buyCtx.draft.Товары) || [];
   data.groups.forEach(function(g) {
     var key = "Buy|" + listKey + "|" + g.place;
     var itemsHtml = g.items.map(function(r) { return buyRowHtml(r.x, r.i); });
-    rowsHtml += cardStackHtml(key, g.place, g.items.length, itemsHtml, "buy-stack");
+    var placeItems = allDraftGoods.filter(function(x) { return (String(x.Место || "").trim() || "Нет группы") === g.place; });
+    var boughtCnt = placeItems.filter(function(x) { return x && x.Куплено && !x.Отменено; }).length;
+    var summary = "Куплено " + boughtCnt + " из " + placeItems.length;
+    rowsHtml += cardStackHtml(key, g.place, g.items.length, itemsHtml, "buy-stack", summary);
   });
   if (data.bought.length) rowsHtml += '<div class="buy-group-hdr bought-hdr"><span>Куплено</span><span class="exp-group-count">' + data.bought.length + '</span></div>' + data.bought.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
   if (data.canceled.length) rowsHtml += '<div class="buy-group-hdr canceled-hdr"><span>Отменено</span><span class="exp-group-count">' + data.canceled.length + '</span></div>' + data.canceled.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
@@ -2958,6 +3020,7 @@ function renderBuyListModal(animate, focusQuick) {
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyList()">Сохранить</button></div>';
   stackRiseKey = "";
   bindBuyRows();
+  maybeShowStackHint();
   var sc = document.getElementById("buyScrollWrap");
   if (sc) sc.scrollTop = keepScroll;
   if (animate) {
