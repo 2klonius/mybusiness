@@ -69,7 +69,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221a";
+var APP_VER = "20261221c";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -1332,7 +1332,12 @@ async function syncSheetData(manual) {
     if (!all.length) throw new Error("в листе All нет данных");
     var rem = {};
     (appData.All || []).forEach(function(t) { if (t && t.Идентификатор && t.Напоминание) rem[t.Идентификатор] = { Напоминание: t.Напоминание, НапоминаниеОтправлено: !!t.НапоминаниеОтправлено }; });
-    all.forEach(function(t) { if (rem[t.Идентификатор]) { t.Напоминание = rem[t.Идентификатор].Напоминание; t.НапоминаниеОтправлено = rem[t.Идентификатор].НапоминаниеОтправлено; } });
+    all.forEach(function(t) {
+      var r = rem[t.Идентификатор]; if (!r) return;
+      var newRem = t.ДатаВыполнения || r.Напоминание;
+      t.Напоминание = newRem;
+      t.НапоминаниеОтправлено = (newRem === r.Напоминание) ? r.НапоминаниеОтправлено : false;
+    });
     appData.All = all;
     appData.Notes = notes;
     appData.Vacations = vacs;
@@ -1346,10 +1351,10 @@ async function syncSheetData(manual) {
     if (bu && bu.ok) {
       var newBuy = bu.list || [];
       newBuy.forEach(function(l) {
-        if (l && buyRem[l.Идентификатор]) {
-          l.Напоминание = buyRem[l.Идентификатор].Напоминание;
-          l.НапоминаниеОтправлено = buyRem[l.Идентификатор].НапоминаниеОтправлено;
-        }
+        var r = l && buyRem[l.Идентификатор]; if (!r) return;
+        var newRem = l.Дата || r.Напоминание;
+        l.Напоминание = newRem;
+        l.НапоминаниеОтправлено = (newRem === r.Напоминание) ? r.НапоминаниеОтправлено : false;
       });
       appData.Buy = newBuy;
     }
@@ -1431,10 +1436,18 @@ function reminderDateStr(v) {
   var d = parseRuDate(v); if (!d) return "";
   return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
 }
+function reminderTargetActive(t, kind) {
+  if (!t || t.Удалена) return false;
+  if (kind === "Buy") {
+    var st = t.Статус && t.Статус !== "Черновик" ? t.Статус : "В работе";
+    return st !== "Завершен" && st !== "Отменен";
+  }
+  return t.СтатусДела !== "Выполнено" && t.СтатусДела !== "Отменено";
+}
 function todayReminderCount() {
   var now = getTZNow(), today = now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate()), n = 0;
-  (appData.All || []).forEach(function(t) { if (t && t.Напоминание && reminderDateStr(t.Напоминание) === today && !t.Удалена) n++; });
-  (appData.Buy || []).forEach(function(l) { if (l && l.Напоминание && reminderDateStr(l.Напоминание) === today && !l.Удалена) n++; });
+  (appData.All || []).forEach(function(t) { if (reminderTargetActive(t, "All") && t.Напоминание && reminderDateStr(t.Напоминание) === today) n++; });
+  (appData.Buy || []).forEach(function(l) { if (reminderTargetActive(l, "Buy") && l.Напоминание && reminderDateStr(l.Напоминание) === today) n++; });
   return n;
 }
 function updateReminderBadge() {
@@ -1526,6 +1539,7 @@ function checkDueReminders() {
   function checkRemList(list, kind) {
     (list || []).forEach(function(t) {
       if (!t || !t.Напоминание || t.НапоминаниеОтправлено) return;
+      if (!reminderTargetActive(t, kind)) return;
       var d = parseRuDate(t.Напоминание);
       if (d && d.getTime() <= now) {
         fireTaskReminder(t, kind);

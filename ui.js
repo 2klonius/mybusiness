@@ -257,7 +257,7 @@ function renderQuickBar() {
     return;
   }
   if (currentTab === "Buy") {
-    var buyNotifyCnt = (appData.Buy || []).filter(function(l) { return l && !l.Удалена && l.Напоминание; }).length;
+    var buyNotifyCnt = (appData.Buy || []).filter(function(l) { return l && !l.Удалена && l.Напоминание && l.Статус !== "Завершен" && l.Статус !== "Отменен"; }).length;
     if (quickFilter.indexOf("notify") !== -1 && buyNotifyCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "notify"; });
     qb.innerHTML = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notify") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notify\')" title="С напоминанием: ' + buyNotifyCnt + '" aria-label="Только с уведомлениями"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>' + (buyNotifyCnt > 0 ? '<span class="q-cnt-badge">' + buyNotifyCnt + '</span>' : '') + '</button>';
     updateHeaderHeight();
@@ -1251,6 +1251,7 @@ function bindExpRows() {
     if (!row) return;
     var copyBtn = wrap.querySelector(".exp-row-btn.copy"), delBtn = wrap.querySelector(".exp-row-btn.del");
     var base = 0, sx = 0, sy = 0, dragging = false, moved = false, lpTimer = null, pressTimer = null, lpFired = false, dx = 0, side = 0, hotSide = 0, lastY = 0, paintState = false;
+    var expPaintOrig = null, expPaintAnchor = null;
     function clearHot() {
       hotSide = 0;
       [copyBtn, delBtn].forEach(function(b) { if (b) { b.classList.remove("hot"); b.style.removeProperty("--hot-w"); } });
@@ -1272,15 +1273,19 @@ function bindExpRows() {
       clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot();
       if (base !== 0) { row.style.transition = "transform 0.26s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); }
     };
-    function paintRange(x, y1, y2) {
-      var lo = Math.min(y1, y2) - 2, hi = Math.max(y1, y2) + 2, changed = false;
+    function paintRange(x, y) {
+      if (!expPaintAnchor) return;
+      var pad = 24;
+      var left = Math.min(expPaintAnchor.left, x - pad), right = Math.max(expPaintAnchor.right, x + pad);
+      var top = Math.min(expPaintAnchor.top, y - pad), bottom = Math.max(expPaintAnchor.bottom, y + pad);
+      var changed = false;
       document.querySelectorAll("#expRowsList .exp-row-wrap").forEach(function(w) {
         var r = w.getBoundingClientRect();
-        if (r.bottom >= lo && r.top <= hi && x >= r.left - 30 && x <= r.right + 30) {
-          var wi = Number(w.dataset.erow);
-          if (paintState && !expRowSel.has(wi)) { expRowSel.add(wi); changed = true; }
-          else if (!paintState && expRowSel.has(wi)) { expRowSel.delete(wi); changed = true; }
-        }
+        var inter = !(r.bottom < top || r.top > bottom || r.right < left || r.left > right);
+        var wi = Number(w.dataset.erow);
+        var desire = inter ? paintState : !!(expPaintOrig && expPaintOrig.has(wi));
+        if (desire && !expRowSel.has(wi)) { expRowSel.add(wi); changed = true; }
+        else if (!desire && expRowSel.has(wi)) { expRowSel.delete(wi); changed = true; }
       });
       if (changed) refreshExpRowSelectionUI();
     }
@@ -1325,6 +1330,8 @@ function bindExpRows() {
           clearTimeout(pressTimer); row.classList.remove("sel-pressing");
           lpFired = true; lastY = sy;
           if (navigator.vibrate) navigator.vibrate(25);
+          expPaintOrig = new Set(expRowSel);
+          expPaintAnchor = row.getBoundingClientRect();
           paintState = !expRowSel.has(idx);
           if (paintState) expRowSel.add(idx); else expRowSel.delete(idx);
           refreshExpRowSelectionUI();
@@ -1337,7 +1344,7 @@ function bindExpRows() {
       if (sx === 0 && sy === 0) return;
       if (lpFired) {
         if (e.cancelable) e.preventDefault();
-        paintRange(e.clientX, lastY, e.clientY);
+        paintRange(e.clientX, e.clientY);
         lastY = e.clientY;
         return;
       }
@@ -1901,6 +1908,7 @@ function bindCards(root) {
     var leftAct = wrap.querySelector(".sw-left"), rightAct = wrap.querySelector(".sw-right");
     var openShift = (tab === "All" || tab === "Buy") ? 136 : 84;
     var sx = 0, sy = 0, lastY = 0, dx = 0, baseOffset = 0, startOffset = 0, swipeSide = 0, dragging = false, moved = false, lpTimer = null, pressTimer = null, lpFired = false, hotAction = "", paintState = false;
+    var paintAnchorRect = null, paintOrig = null;
     function setStackDx(d) { if (isStackTopWrap && stackEl && stackEl.classList.contains("collapsed")) stackEl.style.setProperty("--stack-dx", d + "px"); }
     function stackSelectTargets() {
       if (!stackEl) return [{ idx: idx, card: card }];
@@ -1953,18 +1961,33 @@ function bindCards(root) {
         setCardOffset(0);
       } else setStackDx(0);
     };
-    function paintRange(x, y1, y2) {
-      var lo = Math.min(y1, y2) - 2, hi = Math.max(y1, y2) + 2;
+    function paintMarquee(x, y) {
+      if (!paintAnchorRect) return;
+      var pad = 24;
+      var left = Math.min(paintAnchorRect.left, x - pad), right = Math.max(paintAnchorRect.right, x + pad);
+      var top = Math.min(paintAnchorRect.top, y - pad), bottom = Math.max(paintAnchorRect.bottom, y + pad);
+      var groups = {}, gOrder = [];
       document.querySelectorAll('.sw-wrap[data-tab="' + tab + '"]').forEach(function(w) {
         if (w.classList.contains("removing")) return;
-        var r = w.getBoundingClientRect();
-        if (r.bottom >= lo && r.top <= hi && x >= r.left - 30 && x <= r.right + 30) {
-          var wi = Number(w.dataset.idx), c = w.querySelector(".card");
-          if (!c) return;
-          if (paintState && !selectedSet.has(wi)) { selectedSet.add(wi); c.classList.add("selected"); updateSelBar(); }
-          else if (!paintState && selectedSet.has(wi)) { selectedSet.delete(wi); c.classList.remove("selected"); updateSelBar(); }
-        }
+        var wi = Number(w.dataset.idx), c = w.querySelector(".card"); if (!c) return;
+        var st = w.closest(".card-stack");
+        var gk = st ? (st.getAttribute("data-stack-key") || ("st_" + tab + "_" + wi)) : ("i_" + wi);
+        if (!groups[gk]) { groups[gk] = []; gOrder.push(gk); }
+        var r = c.getBoundingClientRect();
+        var inter = !(r.bottom < top || r.top > bottom || r.right < left || r.left > right);
+        groups[gk].push({ i: wi, c: c, inter: inter });
       });
+      var changed = false;
+      gOrder.forEach(function(gk) {
+        var arr = groups[gk], any = arr.some(function(o) { return o.inter; });
+        arr.forEach(function(o) {
+          var desire = any ? paintState : (paintOrig ? paintOrig.has(o.i) : false);
+          var has = selectedSet.has(o.i);
+          if (desire && !has) { selectedSet.add(o.i); o.c.classList.add("selected"); changed = true; }
+          else if (!desire && has) { selectedSet.delete(o.i); o.c.classList.remove("selected"); changed = true; }
+        });
+      });
+      if (changed) updateSelBar();
     }
     card.addEventListener("pointerdown", function(e) {
       if (edgeNavPid !== null && e.pointerId === edgeNavPid) return;
@@ -1990,6 +2013,8 @@ function bindCards(root) {
           lpFired = true;
           if (navigator.vibrate) navigator.vibrate(25);
           var selTargets = stackSelectTargets();
+          paintOrig = new Set(selectedSet);
+          paintAnchorRect = card.getBoundingClientRect();
           paintState = !selTargets.every(function(t) { return selectedSet.has(t.idx); });
           selTargets.forEach(function(t) {
             if (paintState) { selectedSet.add(t.idx); t.card.classList.add("selected"); }
@@ -2004,7 +2029,7 @@ function bindCards(root) {
       if (sx === 0 && sy === 0) return;
       if (lpFired) {
         if (e.cancelable) e.preventDefault();
-        paintRange(e.clientX, lastY, e.clientY);
+        paintMarquee(e.clientX, e.clientY);
         lastY = e.clientY;
         return;
       }
@@ -2691,9 +2716,8 @@ function refreshFormSummary() {
     var st = val("f_s"), pr = val("f_p"), cat = val("f_c"), emp = val("f_e"), dt = val("f_d");
     if (dt) parts.push(fmtDateCompact(fromInDT(dt), true));
     if (cat) parts.push(cat); if (emp) parts.push(emp); if (pr) parts.push(pr); if (st) parts.push(st);
-    var remOn = val("f_rem_on");
     var remCb = document.getElementById("f_rem_on");
-    if (remCb && remCb.checked) { var rv = val("f_rem"); if (rv) parts.push("🔔 " + fmtDateCompact(fromInDT(rv), true)); }
+    if (remCb && remCb.checked) { var rv = val("f_d"); if (rv) parts.push("🔔 " + fmtDateCompact(fromInDT(rv), true)); }
   } else if (modalCtx.sh === "Notes") {
     var nd = val("f_nd"); if (nd) parts.push(fmtDateCompact(fromInDT(nd), true));
   } else if (modalCtx.sh === "Vacations") {
@@ -2824,8 +2848,7 @@ function openEdit(sh, idx, isNewFlag) {
       '<div class="fg"><label>Категория</label>' + buildSelect("f_c", appendNewOpt(d.categories, "Новая категория"), it.Категория || "Общее", "onTaskCategorySelect(value)") + '</div>' +
       '<div class="fg"><label>Исполнитель</label>' + buildSelect("f_e", appendNewOpt(d.employees, "Новый исполнитель"), it.Исполнитель, "onTaskEmpSelect(value)") + '</div>' +
       '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" oninput="cardDirty=true;refreshFormSummary()" />' + taskQuickDateRowHtml("f_d") + '</div>' +
-      '<div class="fg"><label class="chk-row rem-chk"><input type="checkbox" id="f_rem_on" ' + (it.Напоминание ? 'checked' : '') + ' onchange="toggleRemField(this.checked);cardDirty=true;refreshFormSummary()" /> 🔔 Уведомление</label>' +
-      '<div id="f_rem_wrap" style="display:' + (it.Напоминание ? '' : 'none') + '"><input type="datetime-local" class="fc" id="f_rem" value="' + toInDT(it.Напоминание || fmtRuDT(getTZNow())) + '" oninput="cardDirty=true;refreshFormSummary()" />' + taskQuickDateRowHtml("f_rem") + '</div></div>' +
+      '<div class="fg"><label class="chk-row rem-chk"><input type="checkbox" id="f_rem_on" ' + (it.Напоминание ? 'checked' : '') + ' onchange="toggleRemField(this.checked);cardDirty=true;refreshFormSummary()" /> 🔔 Уведомление в дату и время выполнения</label></div></div>' +
       panelCloseTag + '</div>' +
       '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveTask(' + idx + ')">Сохранить</button></div>';
   } else if (sh === "Notes") {
@@ -2853,9 +2876,8 @@ function openEdit(sh, idx, isNewFlag) {
   openModalSheet();
 }
 function toggleRemField(on) {
-  var w = document.getElementById("f_rem_wrap");
-  if (w) w.style.display = on ? "" : "none";
   if (on) notifyPermissionRequest();
+  refreshFormSummary();
 }
 function taskQuickDateRowHtml(targetId) {
   var now = getTZNow(), tid = String(targetId || "f_d");
@@ -2905,8 +2927,8 @@ function saveTask(i) {
   var it = appData.All[i];
   var remCb = document.getElementById("f_rem_on");
   var remOn = !!(remCb && remCb.checked);
-  var remEl = document.getElementById("f_rem");
-  var remVal = remOn && remEl && remEl.value ? fromInDT(remEl.value) : "";
+  var execVal = fromInDT(document.getElementById("f_d").value);
+  var remVal = remOn ? execVal : "";
   if (remOn) notifyPermissionRequest();
   if (remVal !== (it.Напоминание || "")) {
     it.Напоминание = remVal;
@@ -2914,7 +2936,7 @@ function saveTask(i) {
   } else if (!remVal) {
     it.Напоминание = ""; it.НапоминаниеОтправлено = false;
   }
-  Object.assign(it, { ДатаВыполнения: fromInDT(document.getElementById("f_d").value), Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim().slice(0, 1000), Приоритет: document.getElementById("f_p").value, СтатусДела: document.getElementById("f_s").value, Идентификатор: it.Идентификатор || genUUID() });
+  Object.assign(it, { ДатаВыполнения: execVal, Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim().slice(0, 1000), Приоритет: document.getElementById("f_p").value, СтатусДела: document.getElementById("f_s").value, Идентификатор: it.Идентификатор || genUUID() });
   var deletedNotes = [];
   if (modalCtx.fromNotes) {
     modalCtx.fromNotes.forEach(function(ni) {
@@ -3291,6 +3313,9 @@ function renderBuyListModal(animate, focusQuick) {
   document.body.classList.add("form-open");
   m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-item-modal");
   m.classList.add("form-modal", "buy-modal");
+  var bRemOn = !!d.Напоминание;
+  var bDateVal = d.Дата ? toInD(d.Дата) : "";
+  var bDtVal = bRemOn ? toInDT(d.Напоминание || d.Дата || fmtRuDT(getTZNow())) : ((bDateVal || toInD(getTZNow())) + "T09:00");
   m.innerHTML = '<div class="m-head"><h2 class="buy-title-edit" onclick="renameBuyListFromTitle()" title="Нажмите, чтобы изменить название">' + esc(d.Название || "Список покупок") + '</h2><div class="m-head-acts">' +
       selBtn + delBtn +
       '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" onclick="toggleAdvPanel()">' + advIco + '</button>' +
@@ -3306,10 +3331,12 @@ function renderBuyListModal(animate, focusQuick) {
         '<div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>' +
         '<div class="adv-body">' +
           '<div class="fg"><label>Название списка</label><input type="text" class="fc" id="b_name" value="' + esc(d.Название || "") + '" oninput="buyDraftField(\'Название\',this.value)" /></div>' +
-          '<div class="fg"><label>Дата покупок</label><input type="date" class="fc" id="b_date" value="' + (d.Дата ? toInD(d.Дата) : "") + '" onchange="buyDraftField(\'Дата\', this.value ? fromInD(this.value) : \'\')" /></div>' +
+          '<div class="fg"><label>Дата покупок</label>' +
+            '<input type="date" class="fc" id="b_date" style="' + (bRemOn ? "display:none" : "") + '" value="' + bDateVal + '" onchange="buyDateFieldChange(false)" />' +
+            '<input type="datetime-local" class="fc" id="b_date_dt" style="' + (bRemOn ? "" : "display:none") + '" value="' + bDtVal + '" onchange="buyDateFieldChange(true)" />' +
+          '</div>' +
           '<div class="fg"><label>Состояние</label>' + buildSelect("b_status", ENUMS.СтатусыПокупок, d.Статус && d.Статус !== "Черновик" ? d.Статус : "В работе", "buyDraftField('Статус',value)") + '</div>' +
-          '<div class="fg"><label class="chk-row rem-chk"><input type="checkbox" id="b_rem_on" ' + (d.Напоминание ? 'checked' : '') + ' onchange="toggleBuyRemField(this.checked)" /> 🔔 Уведомление</label></div>' +
-          '<div id="b_rem_wrap" style="display:' + (d.Напоминание ? '' : 'none') + '"><input type="datetime-local" class="fc" id="b_rem" value="' + toInDT(d.Напоминание || fmtRuDT(getTZNow())) + '" oninput="buyRemFieldChange(this.value)" /></div>' +
+          '<div class="fg"><label class="chk-row rem-chk"><input type="checkbox" id="b_rem_on" ' + (bRemOn ? 'checked' : '') + ' onchange="toggleBuyRemField(this.checked)" /> 🔔 Уведомление в дату и время покупок</label></div>' +
         '</div>' +
       '</div>' +
     '</div>' +
@@ -3359,18 +3386,57 @@ function buyDraftField(key, val) {
   }
 }
 function toggleBuyRemField(on) {
-  var w = document.getElementById("b_rem_wrap");
-  if (w) w.style.display = on ? "" : "none";
   if (on) notifyPermissionRequest();
   if (!buyCtx.draft) return;
-  var el = document.getElementById("b_rem");
-  var val = on && el && el.value ? fromInDT(el.value) : "";
-  if (val !== (buyCtx.draft.Напоминание || "")) buyCtx.draft.НапоминаниеОтправлено = false;
-  purchaseRemSetDraft(val);
+  var d = buyCtx.draft;
+  var dEl = document.getElementById("b_date"), dtEl = document.getElementById("b_date_dt");
+  if (on) {
+    if (dtEl) {
+      if (!dtEl.value) {
+        var base = dEl && dEl.value ? (dEl.value + "T09:00") : toInDT(d.Дата || fmtRuDT(getTZNow()));
+        dtEl.value = base;
+      }
+      dtEl.style.display = "";
+      var val = dtEl.value ? fromInDT(dtEl.value) : "";
+      if (val !== (d.Напоминание || "")) d.НапоминаниеОтправлено = false;
+      d.Напоминание = val; if (val) d.Дата = val;
+    }
+    if (dEl) dEl.style.display = "none";
+  } else {
+    if (d.Напоминание) d.НапоминаниеОтправлено = false;
+    d.Напоминание = "";
+    if (dEl) {
+      if (!dEl.value && d.Дата) dEl.value = toInD(d.Дата);
+      dEl.style.display = "";
+      if (dEl.value) d.Дата = fromInD(dEl.value);
+    }
+    if (dtEl) dtEl.style.display = "none";
+  }
+  cardDirty = true;
+}
+function buyDateFieldChange(isDT) {
+  if (!buyCtx.draft) return;
+  var d = buyCtx.draft;
+  var cb = document.getElementById("b_rem_on"), remOn = !!(cb && cb.checked);
+  var dEl = document.getElementById("b_date"), dtEl = document.getElementById("b_date_dt");
+  if (isDT || remOn) {
+    var val = dtEl && dtEl.value ? fromInDT(dtEl.value) : "";
+    if (val !== (d.Напоминание || "")) d.НапоминаниеОтправлено = false;
+    d.Дата = val; d.Напоминание = val;
+    if (dEl && val) dEl.value = toInD(val);
+    if (dtEl && val) dtEl.value = toInDT(val);
+  } else {
+    var val2 = dEl && dEl.value ? fromInD(dEl.value) : "";
+    if (d.Напоминание) d.НапоминаниеОтправлено = false;
+    d.Дата = val2; d.Напоминание = "";
+    if (dtEl && val2) dtEl.value = toInDT(val2);
+  }
+  cardDirty = true;
 }
 function purchaseRemSetDraft(val) {
   if (!buyCtx.draft) return;
   buyCtx.draft.Напоминание = val || "";
+  if (val) buyCtx.draft.Дата = val;
   if (!val) buyCtx.draft.НапоминаниеОтправлено = false;
   cardDirty = true;
 }
@@ -3397,14 +3463,23 @@ function syncBuyDraftFields() {
   if (!buyCtx.draft) return;
   var d = buyCtx.draft;
   var nameEl = document.getElementById("b_name"); if (nameEl) d.Название = nameEl.value;
-  var dateEl = document.getElementById("b_date"); if (dateEl) d.Дата = dateEl.value ? fromInD(dateEl.value) : "";
   var stEl = document.getElementById("b_status"); if (stEl && stEl.value) d.Статус = stEl.value;
-  var remCb = document.getElementById("b_rem_on"), remEl = document.getElementById("b_rem");
+  var remCb = document.getElementById("b_rem_on");
+  var dEl = document.getElementById("b_date"), dtEl = document.getElementById("b_date_dt");
   if (remCb) {
     var remOn = !!remCb.checked;
-    var remVal = remOn && remEl && remEl.value ? fromInDT(remEl.value) : "";
-    if (remVal !== (d.Напоминание || "")) { d.Напоминание = remVal; d.НапоминаниеОтправлено = false; }
-    else if (!remVal) { d.Напоминание = ""; d.НапоминаниеОтправлено = false; }
+    if (remOn) {
+      var dtVal = dtEl && dtEl.value ? fromInDT(dtEl.value) : "";
+      if (dtVal !== (d.Напоминание || "")) d.НапоминаниеОтправлено = false;
+      d.Напоминание = dtVal;
+      if (dtVal) d.Дата = dtVal;
+    } else {
+      if (d.Напоминание) d.НапоминаниеОтправлено = false;
+      d.Напоминание = "";
+      if (dEl && dEl.value) d.Дата = fromInD(dEl.value);
+    }
+  } else {
+    var dateEl = document.getElementById("b_date"); if (dateEl) d.Дата = dateEl.value ? fromInD(dateEl.value) : "";
   }
 }
 function normalizeBuyDraft(d) {
@@ -3412,6 +3487,7 @@ function normalizeBuyDraft(d) {
   if (!d.Идентификатор) d.Идентификатор = genUUID();
   d.Название = String(d.Название || "").trim() || "Список покупок";
   if (!d.Статус || d.Статус === "Черновик" || ENUMS.СтатусыПокупок.indexOf(d.Статус) === -1) d.Статус = "В работе";
+  if (d.Напоминание) d.Дата = d.Напоминание;
   if (!Array.isArray(d.Товары)) d.Товары = [];
   d.Товары.forEach(function(x) {
     if (!x.Идентификатор) x.Идентификатор = genUUID();
@@ -3860,6 +3936,7 @@ function bindBuyRows() {
     var allBtns = [cancelBtn, delBtn, copyBtn, boughtBtn];
     var base = 0, sx = 0, sy = 0, dragging = false, moved = false, dx = 0, side = 0, hotSide = 0, skipTap = false;
     var lpTimer = null, pressTimer = null, lpFired = false, lastY = 0, paintState = false;
+    var buyPaintOrig = null, buyPaintAnchor = null;
     function clearHot() {
       hotSide = 0;
       allBtns.forEach(function(b) { if (b) { b.classList.remove("hot"); b.style.removeProperty("--hot-w"); } });
@@ -3878,17 +3955,31 @@ function bindBuyRows() {
     }
     function setOffset(off) { base = off; row.style.transform = off ? "translateX(" + off + "px)" : ""; setBuyStackDx(off); wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8); }
     wrap._resetBuyRow = function() { clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); if (stackEl && isStackTopWrap) stackEl.classList.remove("stack-swiping"); if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); } else setBuyStackDx(0); };
-    function paintRange(x, y1, y2) {
-      var lo = Math.min(y1, y2) - 2, hi = Math.max(y1, y2) + 2, changed = false;
+    function paintRange(x, y) {
+      if (!buyPaintAnchor) return;
+      var pad = 24;
+      var left = Math.min(buyPaintAnchor.left, x - pad), right = Math.max(buyPaintAnchor.right, x + pad);
+      var top = Math.min(buyPaintAnchor.top, y - pad), bottom = Math.max(buyPaintAnchor.bottom, y + pad);
+      var groups = {}, gOrder = [];
       document.querySelectorAll("#buyRowsList .buy-row-wrap").forEach(function(w) {
         if (w.classList.contains("buy-pending-wrap")) return;
+        var wid = w.getAttribute("data-buid"); if (!wid) return;
+        var st = w.closest(".card-stack");
+        var gk = st ? (st.getAttribute("data-stack-key") || ("st_" + wid)) : ("i_" + wid);
+        if (!groups[gk]) { groups[gk] = []; gOrder.push(gk); }
         var r = w.getBoundingClientRect();
-        if (r.bottom >= lo && r.top <= hi && x >= r.left - 30 && x <= r.right + 30) {
-          var wid = w.getAttribute("data-buid");
-          if (!wid) return;
-          if (paintState && !buyRowSel.has(wid)) { buyRowSel.add(wid); changed = true; }
-          else if (!paintState && buyRowSel.has(wid)) { buyRowSel.delete(wid); changed = true; }
-        }
+        var inter = !(r.bottom < top || r.top > bottom || r.right < left || r.left > right);
+        groups[gk].push({ id: wid, inter: inter });
+      });
+      var changed = false;
+      gOrder.forEach(function(gk) {
+        var arr = groups[gk], any = arr.some(function(o) { return o.inter; });
+        arr.forEach(function(o) {
+          var desire = any ? paintState : !!(buyPaintOrig && buyPaintOrig.has(o.id));
+          var has = buyRowSel.has(o.id);
+          if (desire && !has) { buyRowSel.add(o.id); changed = true; }
+          else if (!desire && has) { buyRowSel.delete(o.id); changed = true; }
+        });
       });
       if (changed) updateBuyRowSelUI();
     }
@@ -3910,6 +4001,8 @@ function bindBuyRows() {
           var selIds = [];
           if (stackEl) stackEl.querySelectorAll(".buy-row-wrap[data-buid]").forEach(function(x) { var id = x.getAttribute("data-buid"); if (id) selIds.push(id); });
           if (!selIds.length && uid) selIds.push(uid);
+          buyPaintOrig = new Set(buyRowSel);
+          buyPaintAnchor = row.getBoundingClientRect();
           paintState = !selIds.every(function(id) { return buyRowSel.has(id); });
           selIds.forEach(function(id) { if (paintState) buyRowSel.add(id); else buyRowSel.delete(id); });
           updateBuyRowSelUI();
@@ -3922,7 +4015,7 @@ function bindBuyRows() {
       if (sx === 0 && sy === 0) return;
       if (lpFired) {
         if (e.cancelable) e.preventDefault();
-        paintRange(e.clientX, lastY, e.clientY);
+        paintRange(e.clientX, e.clientY);
         lastY = e.clientY;
         return;
       }
@@ -4647,18 +4740,19 @@ function reminderCommit(action, dateVal) {
     var p = String(dateVal || "").split("-");
     if (p.length !== 3) { closeReminderCard(); return; }
     var y = Number(p[0]), mo = Number(p[1]) - 1, day = Number(p[2]);
-    var oldRem = parseRuDate(item.Напоминание);
-    var hh = oldRem ? oldRem.getHours() : 9, mm = oldRem ? oldRem.getMinutes() : 0;
-    var newRem = fmtRuDT(new Date(y, mo, day, hh, mm, 0));
     if (kind === "Buy") {
-      item.Дата = fmtRuDT(new Date(y, mo, day, 0, 0, 0));
-      item.Напоминание = newRem; item.НапоминаниеОтправлено = false;
+      var oldBuyDate = parseRuDate(item.Дата) || parseRuDate(item.Напоминание);
+      var bh = oldBuyDate ? oldBuyDate.getHours() : 9, bm = oldBuyDate ? oldBuyDate.getMinutes() : 0;
+      var newBuyVal = fmtRuDT(new Date(y, mo, day, bh, bm, 0));
+      item.Дата = newBuyVal;
+      item.Напоминание = newBuyVal; item.НапоминаниеОтправлено = false;
       queueSheetUpsert("Buy", item);
     } else {
-      var oldExec = parseRuDate(item.ДатаВыполнения);
+      var oldExec = parseRuDate(item.ДатаВыполнения) || parseRuDate(item.Напоминание);
       var eh = oldExec ? oldExec.getHours() : 9, em = oldExec ? oldExec.getMinutes() : 0;
-      item.ДатаВыполнения = fmtRuDT(new Date(y, mo, day, eh, em, 0));
-      item.Напоминание = newRem; item.НапоминаниеОтправлено = false;
+      var newTaskVal = fmtRuDT(new Date(y, mo, day, eh, em, 0));
+      item.ДатаВыполнения = newTaskVal;
+      item.Напоминание = newTaskVal; item.НапоминаниеОтправлено = false;
       queueSheetUpsert("All", item);
     }
   } else {
