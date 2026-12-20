@@ -1956,3 +1956,13 @@ body.search-focused .bottom-fade { display: none !important; }
     rgba(var(--bg-rgb), 0.02) 72%,
     rgba(var(--bg-rgb), 0) 84%);
 }
+
+/* Cover the area behind the iOS keyboard/accessory bar with the modal (card) background while typing */
+body.kb-open .modal-ov::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 100%;
+  height: 240px;
+  background: var(--modal-bg);
+  pointer-events: none;
+}
