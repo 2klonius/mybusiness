@@ -1245,12 +1245,71 @@ function renderExpenseRowModal() {
     '<div class="exp-row-scroll">' +
       '<div class="fg"><label>Быстрый ввод</label><div class="exp-quick-field" id="wrap_er_qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="er_qi" placeholder="Вид расхода или описание..." autocomplete="off" oninput="onExpQuickInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_qi\')" aria-label="Очистить">' + X_SVG + '</button></div><div id="erQiSugg"></div></div>' +
       '<div class="fg"><label>Вид расхода</label><div id="wrap_er_type">' + buildSelect("er_type", appendNewOpt(getExpenseTypeList(typeVal), "Новый вид расхода"), typeVal, "onExpenseTypeSelect(value)") + '</div><div class="exp-chips" id="erTypeChips"></div></div>' +
-      '<div class="fg"><label>Описание</label><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erDescChips"></div></div>' +
+      '<div class="fg"><label>Описание</label><div class="desc-picker"><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button><button type="button" class="desc-drop-btn" onclick="toggleDescDropdown(event)" title="Сохранённые описания" aria-label="Сохранённые описания"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><div class="desc-menu" id="erDescMenu">' + renderExpDescMenuHtml() + '</div></div><div class="exp-chips" id="erDescChips"></div></div>' +
       '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
     '</div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseRow()">Сохранить</button></div>';
   syncExpRowClears(); renderExpTypeChips(); renderExpDescChips(); renderExpSumChips();
 }
+function getExpenseDescList() {
+  var seen = {}, out = [];
+  function add(v) { v = String(v || "").trim(); if (!v) return; var k = v.toLowerCase().replace(/ё/g, "е"); if (seen[k]) return; seen[k] = 1; out.push(v); }
+  (appData.Expenses || []).forEach(function(doc) { (doc.Расходы || []).forEach(function(r) { add(r.Описание); }); });
+  if (expDraft) (expDraft.Расходы || []).forEach(function(r) { add(r.Описание); });
+  out.sort(function(a, b) { return a.localeCompare(b, "ru"); });
+  return out;
+}
+function renderExpDescMenuHtml() {
+  var list = getExpenseDescList();
+  if (!list.length) return '<div class="desc-empty">Нет сохранённых описаний</div>';
+  return list.map(function(v) {
+    return '<div class="desc-opt" data-v="' + esc(v) + '">' +
+      '<span class="desc-opt-txt" onclick="setExpDescValue(this)">' + esc(v) + '</span>' +
+      '<button type="button" class="desc-opt-btn plus" title="Добавить через запятую" aria-label="Добавить через запятую" onclick="appendExpDescValue(this,event)">' + PLUS_SVG + '</button>' +
+      '<button type="button" class="desc-opt-btn chk" title="Установить значение" aria-label="Установить значение" onclick="setExpDescValue(this,event)">' + SW_ICONS.done + '</button>' +
+    '</div>';
+  }).join("");
+}
+function toggleDescDropdown(ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var menu = document.getElementById("erDescMenu"); if (!menu) return;
+  var open = !menu.classList.contains("open");
+  if (open) { menu.innerHTML = renderExpDescMenuHtml(); menu.classList.add("open"); }
+  else menu.classList.remove("open");
+}
+function closeDescDropdown() {
+  var menu = document.getElementById("erDescMenu"); if (menu) menu.classList.remove("open");
+}
+function setExpDescValue(el, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var row = el && el.closest ? el.closest(".desc-opt") : null;
+  var val = row ? (row.getAttribute("data-v") || "") : "";
+  var f = document.getElementById("er_desc"); if (!f) return;
+  f.value = val;
+  syncExpClearOnly("er_desc");
+  refreshTransportDefaultAmount();
+  closeDescDropdown();
+}
+function appendExpDescValue(el, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var row = el && el.closest ? el.closest(".desc-opt") : null;
+  var val = row ? String(row.getAttribute("data-v") || "").trim() : "";
+  if (!val) return;
+  var f = document.getElementById("er_desc"); if (!f) return;
+  var cur = String(f.value || "").trim();
+  if (!cur) cur = val;
+  else {
+    var has = cur.split(/\s*,\s*/).some(function(x) { return x.toLowerCase().replace(/ё/g, "е") === val.toLowerCase().replace(/ё/g, "е"); });
+    if (!has) cur = cur.replace(/[\s,]+$/, "") + ", " + val;
+  }
+  f.value = cur;
+  syncExpClearOnly("er_desc");
+  refreshTransportDefaultAmount();
+}
+document.addEventListener("pointerdown", function(e) {
+  if (e.target && e.target.closest && e.target.closest(".desc-picker")) return;
+  closeDescDropdown();
+}, true);
 function syncExpClearOnly(id) { var el = document.getElementById(id), w = document.getElementById("wrap_" + id); if (el && w) w.classList.toggle("has-val", !!el.value); }
 function syncExpRowClears() { ["er_qi", "er_desc", "er_sum"].forEach(syncExpClearOnly); }
 function clearExpField(id) {
@@ -3937,7 +3996,7 @@ function initModalSwipe() {
   m.addEventListener("pointerdown", function(e) {
     if (edgeBackPid !== null && e.pointerId === edgeBackPid) return;
     if (!m.classList.contains("form-modal")) return;
-    var stageScroll = e.target.closest(".vac-stats-body, .stats-body");
+    var stageScroll = e.target.closest(".vac-stats-body, .vac-grid-wrap, .stats-body");
     if (stageScroll && stageScroll.scrollTop > 1) return;
     if (e.target.closest("button,input,textarea,select,label.chk-row,.csel,.adv-panel,.m-foot,.adv-bar,.exp-rows-scroll,.exp-doc-scroll,.exp-row-scroll,.modal-body,.ta-wrap")) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;

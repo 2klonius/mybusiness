@@ -1194,3 +1194,46 @@ body.tab-settings .grid { gap: 6px; }
 .settings-card .chk-row { font-size: 12.5px; }
 .settings-card > div:last-child.settings-note, .settings-card .settings-note { font-size: 11px; }
 .lazy-sentinel { height: 1px; width: 100%; }
+
+/* ---------- График отпусков: тонкие строки и фиксированные шапка/даты ---------- */
+.vac-stats-body { overflow: hidden; }
+.vac-chart-box { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.vac-grid-wrap { flex: 1 1 auto; min-height: 0; width: 100%; overflow: auto; position: relative; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.vac-grid { --vac-head-h: 44px; }
+.vac-grid.many-cols { --vac-head-h: 82px; }
+.vac-grid-corner { position: sticky; top: 0; left: 0; z-index: 9; background: var(--panel-2); height: 44px; }
+.vac-emp-head { position: sticky; top: 0; z-index: 6; background: var(--panel-2); height: 44px; }
+.vac-grid.many-cols .vac-grid-corner, .vac-grid.many-cols .vac-emp-head { height: 82px; }
+.vac-month-sep { position: sticky; top: var(--vac-head-h); left: 0; z-index: 5; background: var(--panel-2); }
+.vac-day-lbl { position: sticky; left: 0; z-index: 4; background: var(--panel-2); height: 15px; font-size: 8px; gap: 1px; }
+.vac-day-lbl.weekend { background: var(--panel-2); }
+.vac-day-lbl.today { background: var(--acc-s); }
+.vac-day-lbl.overlap { background: rgba(240, 68, 56, 0.14); }
+.vac-day-wd { font-size: 6.5px; }
+.vac-day-cnt { font-size: 7px; }
+.vac-cell { height: 15px; border-radius: 3px; }
+.vac-grid { gap: 1px 1px; }
+.vac-chart-meta { flex-shrink: 0; }
+
+/* ---------- Описание расхода: выпадающий список сохранённых описаний ---------- */
+.desc-picker { position: relative; }
+.desc-picker .exp-inp-wrap .fc { padding-right: 82px; }
+.desc-picker .exp-inp-wrap .exp-clear { right: 44px; }
+.desc-drop-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; border: none; padding: 0; background: var(--pill-bg); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-family: inherit; transition: background 0.16s, color 0.16s, transform 0.12s; }
+.desc-drop-btn svg { width: 17px; height: 17px; transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.desc-drop-btn:active { transform: translateY(-50%) scale(0.9); }
+.desc-menu { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 95; background: var(--dd-bg); border: 1px solid var(--card-brd); border-radius: 16px; padding: 5px; max-height: 210px; overflow-y: auto; flex-direction: column; gap: 2px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.desc-menu.open { display: flex; animation: cselIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.desc-opt { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 11px; min-height: 38px; }
+.desc-opt:active { background: var(--acc-s); }
+.desc-opt-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 650; cursor: pointer; padding: 6px 0; }
+.desc-opt-btn { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; border: none; padding: 0; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-family: inherit; transition: transform 0.14s ease; }
+.desc-opt-btn:active { transform: scale(0.9); }
+.desc-opt-btn svg { width: 15px; height: 15px; }
+.desc-opt-btn.plus { background: var(--acc); }
+.desc-opt-btn.chk { background: var(--ok); }
+.desc-empty { padding: 10px 8px; font-size: 12.5px; color: var(--muted); text-align: center; }
+
+.vac-chart-box { flex: 1 1 0; }
+.vac-grid-wrap { flex: 1 1 0; }
+.vac-stats-body { gap: 4px; }
