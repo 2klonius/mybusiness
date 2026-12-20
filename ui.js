@@ -11,6 +11,99 @@ function getTaskDayState(it) {
   return "future";
 }
 var suppressClickUntil = 0, lastListScrollTs = 0;
+var expandedStacks = new Set(), stackRiseKey = "";
+try {
+  var __st = JSON.parse(localStorage.getItem("md_stack_open") || "[]") || [];
+  if (Array.isArray(__st)) __st.forEach(function(k) { if (k) expandedStacks.add(String(k)); });
+} catch (e) {}
+function saveExpandedStacks() { try { localStorage.setItem("md_stack_open", JSON.stringify(Array.from(expandedStacks))); } catch (e) {} }
+function setStackExpanded(key, on) {
+  if (!key) return;
+  if (on) expandedStacks.add(key); else expandedStacks.delete(key);
+  saveExpandedStacks();
+  document.querySelectorAll(".card-stack").forEach(function(el) {
+    if (el.getAttribute("data-stack-key") !== key) return;
+    el.classList.toggle("expanded", !!on);
+    el.classList.toggle("collapsed", !on);
+    var h = el.querySelector(".stack-head"); if (h) h.setAttribute("aria-expanded", on ? "true" : "false");
+  });
+}
+function toggleStackEl(el, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var st = el && el.closest ? el.closest(".card-stack") : null; if (!st) return;
+  setStackExpanded(st.getAttribute("data-stack-key") || "", !st.classList.contains("expanded"));
+}
+function addStackItemClass(html, idx) {
+  var cls = "stack-item" + (idx === 0 ? " stack-top" : "");
+  return String(html).replace(/^<div class="([^"]*)"/, function(m, c) { return '<div class="' + c + ' ' + cls + '"'; });
+}
+function cardStackHtml(key, title, count, itemHtmlList, extraCls) {
+  var open = expandedStacks.has(key);
+  var n = (itemHtmlList || []).length;
+  var cls = "card-stack " + (open ? "expanded" : "collapsed") + " stack-n" + Math.min(3, n);
+  if (extraCls) cls += " " + extraCls;
+  if (stackRiseKey && stackRiseKey === key) { cls += " stack-rise"; stackRiseKey = ""; }
+  return '<div class="' + cls + '" data-stack-key="' + esc(key) + '">' +
+    '<div class="stack-head" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" onclick="toggleStackEl(this,event)">' +
+      '<span class="stack-head-title">' + esc(title || "") + '</span>' +
+      '<span class="stack-head-count">' + count + '</span>' +
+      '<span class="stack-arrow"></span>' +
+    '</div>' +
+    '<div class="stack-body">' + (itemHtmlList || []).map(addStackItemClass).join("") + '</div>' +
+  '</div>';
+}
+var stackTouch = null;
+function stackTopCardVisual(top) {
+  if (!top) return null;
+  if (top.classList.contains("sw-wrap")) return top.querySelector(".card");
+  if (top.classList.contains("buy-row-wrap")) return top.querySelector(".buy-row");
+  return top.querySelector(".card, .buy-row");
+}
+document.addEventListener("touchstart", function(e) {
+  stackTouch = null;
+  if (!e.touches || e.touches.length !== 1) return;
+  var t = e.target; if (!t || !t.closest) return;
+  var top = t.closest(".card-stack.collapsed .stack-top");
+  if (!top) return;
+  var stack = top.closest(".card-stack"); if (!stack) return;
+  var card = stackTopCardVisual(top); if (!card) return;
+  stackTouch = { top: top, stack: stack, card: card, x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, active: false };
+}, { passive: true, capture: true });
+document.addEventListener("touchmove", function(e) {
+  if (!stackTouch || !e.touches || e.touches.length !== 1) return;
+  var dx = e.touches[0].clientX - stackTouch.x, dy = e.touches[0].clientY - stackTouch.y;
+  if (!stackTouch.active) {
+    if (dy > 12 && dy > Math.abs(dx) * 1.25) {
+      stackTouch.active = true; stackTouch.stack.classList.add("stack-dragging");
+      stackTouch.card.style.transition = "none";
+      window.__stackTouchUntil = Date.now() + 700;
+    } else if (Math.abs(dx) > 10 || dy < -10) {
+      if (Math.abs(dx) > Math.abs(dy) * 1.2 || dy < -10) stackTouch = null;
+      return;
+    }
+  }
+  if (stackTouch && stackTouch.active) {
+    if (e.cancelable) e.preventDefault();
+    if (e.stopPropagation) e.stopPropagation();
+    stackTouch.dy = dy;
+    var ty = Math.min(64, Math.max(0, dy * 0.55));
+    stackTouch.card.style.transform = "translateY(" + ty + "px)";
+  }
+}, { passive: false, capture: true });
+function finishStackTouch() {
+  if (!stackTouch) return;
+  var st = stackTouch; stackTouch = null;
+  if (!st.active) return;
+  window.__stackTouchUntil = Date.now() + 500;
+  suppressClickUntil = Date.now() + 450;
+  st.card.style.transition = "transform 0.26s cubic-bezier(0.22,1,0.36,1)";
+  st.card.style.transform = "";
+  st.stack.classList.remove("stack-dragging");
+  var key = st.stack.getAttribute("data-stack-key");
+  if (st.dy > 42 && key) setStackExpanded(key, true);
+}
+document.addEventListener("touchend", finishStackTouch, { passive: true, capture: true });
+document.addEventListener("touchcancel", finishStackTouch, { passive: true, capture: true });
 document.addEventListener("scroll", function() { lastListScrollTs = Date.now(); }, true);
 var FLAME_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.4c.9 3.5-1.7 5.4-2.9 7.4-1.3 2.2-.9 4.8.9 6.4 1.8 1.6 4.5 1.6 6.2-.1 1.9-1.8 2-4.7.4-6.9-.6.8-1.3 1.2-2 1.4.5-3.1-.4-6-2.6-8.2Z"/></svg>';
 var CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>';
@@ -371,7 +464,19 @@ function allDateGroupHtml(gk) {
   g.eOrder.sort(function(a, b) { if (allLazy.de && a === allLazy.de) return -1; if (allLazy.de && b === allLazy.de) return 1; return a.localeCompare(b, "ru"); });
   var empHtml = g.eOrder.map(function(emp) {
     var ek = "e:" + gk + ":" + emp, eCol = collapsedGroups.has(ek);
-    var cards = '<div class="grp-body ' + (eCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + g.emps[emp].map(cardTask).join("") + '</div></div></div>';
+    var byCat = {}, catOrder = [];
+    (g.emps[emp] || []).forEach(function(it) {
+      var cat = String(it.Категория || "").trim() || "Без категории";
+      if (!byCat[cat]) { byCat[cat] = []; catOrder.push(cat); }
+      byCat[cat].push(it);
+    });
+    catOrder.sort(function(a, b) { return a.localeCompare(b, "ru"); });
+    var stacksHtml = catOrder.map(function(cat) {
+      var key = "All|" + gk + "|" + emp + "|" + cat;
+      var itemsHtml = byCat[cat].map(function(it) { return cardTask(it); });
+      return cardStackHtml(key, cat, byCat[cat].length, itemsHtml, "task-stack");
+    }).join("");
+    var cards = '<div class="grp-body ' + (eCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + stacksHtml + '</div></div></div>';
     return '<div class="grp-emp-wrap"><div class="grp-emp ' + (eCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div>' + cards + '</div>';
   }).join("");
   return '<div class="grp-date-wrap" data-gk="' + esc(gk) + '"><div class="grp-date ' + (gk === "overdue" ? "overdue " : "") + (dCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'d:' + gk + '\',this)"><span class="grp-date-title">' + esc(g.label) + '</span></div><div class="grp-body ' + (dCol ? "collapsed" : "") + '"><div class="grp-body-in">' + empHtml + '</div></div></div>';
@@ -498,6 +603,7 @@ function renderCurrentTab() {
   updateHeaderHeight();
   bindCards();
   restorePendingRows();
+  stackRiseKey = "";
   if (currentTab === "All") requestAnimationFrame(function() { maybeLoadMoreAllList(); });
 }
 var SW_ICONS = {
@@ -631,6 +737,20 @@ function cardExp(it, dailyTotals, hideTodayWord) {
   return wrapSwipe(html, "Expenses", it._i, false, selectedSet.has(it._i), "exp-item " + lvl);
 }
 var MONTHS_NOM_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+function renderExpenseStacks(items, keyPrefix, dailyTotals, hideTodayWord) {
+  var map = {}, order = [];
+  (items || []).forEach(function(it) {
+    var t = expDocTypeNames(it) || "Без вида";
+    if (!map[t]) { map[t] = []; order.push(t); }
+    map[t].push(it);
+  });
+  order.sort(function(a, b) { return a.localeCompare(b, "ru"); });
+  return order.map(function(t) {
+    var arr = map[t];
+    var itemsHtml = arr.map(function(it) { return cardExp(it, dailyTotals, hideTodayWord); });
+    return cardStackHtml(keyPrefix + "|" + t, t, arr.length, itemsHtml, "exp-stack");
+  }).join("");
+}
 function renderExpensesList(list) {
   var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   var today = [], future = [], past = [];
@@ -649,7 +769,7 @@ function renderExpensesList(list) {
   });
   function periodSumText(total) { return fmtMoney(total || 0); }
   var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">Сегодня</div></div><div class="exp-today-head-r"><div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div>' + (today.length ? '' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div></div>';
-  if (today.length) html += '<div class="grid exp-today-grid">' + today.map(function(x) { return cardExp(x, dailyTotals, true); }).join("") + '</div>';
+  if (today.length) html += '<div class="grid exp-today-grid">' + renderExpenseStacks(today, "Exp|today", dailyTotals, true) + '</div>';
   html += '</section>';
   function renderPeriodGroups(items, extraItems) {
     if (!items.length) return "";
@@ -687,7 +807,8 @@ function renderExpensesList(list) {
         var mTotal = mg.month >= 0 ? (monthGroupTotals[ym] || 0) : (monthGroupTotals.nodate || 0);
         var mKey = "epm:" + ym, mCol = collapsedGroups.has(mKey);
         var mSumTxt = periodSumText(mTotal);
-        return '<div class="exp-period-month-grp"><div class="exp-period-row month' + (mCol ? " collapsed" : "") + '" onclick="toggleExpPeriod(\'' + mKey + '\',this)"><span class="exp-period-title">' + esc(mTitle) + '</span><span class="exp-period-sum">' + esc(mSumTxt) + '</span></div><div class="grp-body ' + (mCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + mg.items.map(function(x) { return cardExp(x, dailyTotals); }).join("") + '</div></div></div></div>';
+        var expStackPrefix = "Exp|" + (yg.year !== null ? yg.year : "nodate") + "-" + (mg.month >= 0 ? pad2(mg.month + 1) : "00");
+        return '<div class="exp-period-month-grp"><div class="exp-period-row month' + (mCol ? " collapsed" : "") + '" onclick="toggleExpPeriod(\'' + mKey + '\',this)"><span class="exp-period-title">' + esc(mTitle) + '</span><span class="exp-period-sum">' + esc(mSumTxt) + '</span></div><div class="grp-body ' + (mCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + renderExpenseStacks(mg.items, expStackPrefix, dailyTotals, false) + '</div></div></div></div>';
       }).join("");
       return out + '</div></div></div>';
     }).join("");
@@ -1684,6 +1805,10 @@ function bindCards(root) {
     function endGesture(e) {
       clearTimeout(lpTimer); clearTimeout(pressTimer);
       card.classList.remove("sw-dragging", "sel-pressing");
+      if (window.__stackTouchUntil && Date.now() < window.__stackTouchUntil) {
+        sx = 0; sy = 0; dragging = false; moved = false; lpFired = false; clearHot();
+        card.style.transition = ""; card.style.transform = ""; return;
+      }
       if (card.classList.contains("sw-result")) { sx = 0; sy = 0; dragging = false; return; }
       if (lpFired) {
         lpFired = false; sx = 0; sy = 0; dragging = false;
@@ -1896,6 +2021,14 @@ function commitPendingSwipe(rec) {
   });
   if (currentTab !== rec.tabAt) return;
   if (document.body.classList.contains("modal-open")) { pendingRenderDeferred = true; return; }
+  var sk = "";
+  (rec.wraps || []).forEach(function(w) { if (sk) return; var st = w && w.closest ? w.closest(".card-stack") : null; if (st) sk = st.getAttribute("data-stack-key") || ""; });
+  if (!sk && rec.targets && rec.targets.length) {
+    var tEl = document.querySelector('.sw-wrap[data-tab="' + rec.tabAt + '"][data-idx="' + rec.targets[0] + '"]');
+    var tSt = tEl && tEl.closest ? tEl.closest(".card-stack") : null;
+    if (tSt) sk = tSt.getAttribute("data-stack-key") || "";
+  }
+  if (sk) stackRiseKey = sk;
   var done = function() { if (currentTab === rec.tabAt) renderCurrentTab(); };
   if (rec.remove) animateRemoveWraps(rec.wraps, done); else animateListChange(done);
 }
@@ -2783,8 +2916,11 @@ function renderBuyListModal(animate, focusQuick) {
   var activeWasQuick = !!(qEl && document.activeElement === qEl);
   var data = buySortedGroups(buyCtx.draft);
   var rowsHtml = "";
+  var listKey = String((buyCtx.draft && buyCtx.draft.Идентификатор) || "");
   data.groups.forEach(function(g) {
-    rowsHtml += '<div class="buy-group-hdr"><span>' + esc(g.place) + '</span><span class="exp-group-count">' + g.items.length + '</span></div>' + g.items.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
+    var key = "Buy|" + listKey + "|" + g.place;
+    var itemsHtml = g.items.map(function(r) { return buyRowHtml(r.x, r.i); });
+    rowsHtml += cardStackHtml(key, g.place, g.items.length, itemsHtml, "buy-stack");
   });
   if (data.bought.length) rowsHtml += '<div class="buy-group-hdr bought-hdr"><span>Куплено</span><span class="exp-group-count">' + data.bought.length + '</span></div>' + data.bought.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
   if (data.canceled.length) rowsHtml += '<div class="buy-group-hdr canceled-hdr"><span>Отменено</span><span class="exp-group-count">' + data.canceled.length + '</span></div>' + data.canceled.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
@@ -2820,6 +2956,7 @@ function renderBuyListModal(animate, focusQuick) {
       '</div>' +
     '</div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyList()">Сохранить</button></div>';
+  stackRiseKey = "";
   bindBuyRows();
   var sc = document.getElementById("buyScrollWrap");
   if (sc) sc.scrollTop = keepScroll;
@@ -3166,6 +3303,9 @@ function commitBuyPending(id) {
   var rec = buyPending[id]; if (!rec) return;
   clearTimeout(rec.timer); clearInterval(rec.tick);
   delete buyPending[id];
+  var bw = buyFindWrap(id);
+  var bst = bw && bw.closest ? bw.closest(".card-stack") : null;
+  if (bst) stackRiseKey = bst.getAttribute("data-stack-key") || "";
   if (rec.type === "delete") {
     if (buyCtx.draft && Array.isArray(buyCtx.draft.Товары)) buyCtx.draft.Товары = buyCtx.draft.Товары.filter(function(x) { return x.Идентификатор !== id; });
     cardDirty = true;
@@ -3418,6 +3558,10 @@ function bindBuyRows() {
     function finishRow(e) {
       if (sx === 0 && sy === 0) return;
       clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing");
+      if (window.__stackTouchUntil && Date.now() < window.__stackTouchUntil) {
+        sx = 0; sy = 0; dragging = false; moved = false; lpFired = false; clearHot();
+        row.style.transition = ""; row.style.transform = ""; return;
+      }
       if (lpFired) { lpFired = false; sx = 0; sy = 0; dragging = false; moved = false; clearHot(); return; }
       var wasDrag = dragging, hs = hotSide, startBase = base;
       dragging = false; clearHot();

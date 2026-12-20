@@ -1237,3 +1237,30 @@ body.tab-settings .grid { gap: 6px; }
 .vac-chart-box { flex: 1 1 0; }
 .vac-grid-wrap { flex: 1 1 0; }
 .vac-stats-body { gap: 4px; }
+
+/* ---------- Стопки карточек ---------- */
+.card-stack { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.stack-head { display: flex; align-items: center; gap: 6px; min-height: 22px; padding: 2px 4px 4px; font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.3px; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.stack-head-title { color: var(--txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.stack-head-count { flex: 0 0 auto; font-size: 10px; font-weight: 800; background: var(--pill-bg); color: var(--muted); border-radius: 999px; padding: 1px 7px; }
+.stack-arrow { margin-left: auto; width: 8px; height: 8px; border-right: 2.2px solid var(--muted); border-bottom: 2.2px solid var(--muted); transform: rotate(45deg) translateY(-2px); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); opacity: 0.7; flex-shrink: 0; }
+.card-stack.expanded .stack-arrow { transform: rotate(-135deg) translateY(-1px); }
+.card-stack.expanded .stack-head-title { color: var(--acc); }
+.stack-body { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.buy-stack .stack-body { gap: 6px; }
+.card-stack.collapsed { padding-bottom: 0; }
+.card-stack.collapsed.stack-n2 { padding-bottom: 10px; }
+.card-stack.collapsed.stack-n3 { padding-bottom: 15px; }
+.card-stack.collapsed .stack-body { gap: 0; }
+.card-stack.collapsed .stack-item { transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease; }
+.card-stack.collapsed .stack-item:nth-child(n+4) { display: none; }
+.card-stack.collapsed .stack-item.stack-top { position: relative; z-index: 3; }
+.card-stack.collapsed .stack-item:not(.stack-top) { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 2; transform-origin: 50% 100%; transform: translateY(7px) scale(0.965); opacity: 0.92; pointer-events: none; }
+.card-stack.collapsed .stack-item:nth-child(3) { transform: translateY(13px) scale(0.93); opacity: 0.8; z-index: 1; }
+.card-stack.collapsed .stack-item:not(.stack-top) .card,
+.card-stack.collapsed .stack-item:not(.stack-top) .buy-row { height: 100%; overflow: hidden; }
+.card-stack.collapsed .stack-item:not(.stack-top) .card > *,
+.card-stack.collapsed .stack-item:not(.stack-top) .buy-row > * { opacity: 0; }
+.card-stack.stack-rise .stack-top { animation: stackRise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes stackRise { from { transform: translateY(15px) scale(0.94); opacity: 0.55; } to { transform: none; opacity: 1; } }
+.card-stack.stack-dragging .stack-top { will-change: transform; }
