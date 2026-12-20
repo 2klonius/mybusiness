@@ -1037,9 +1037,6 @@ html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
 .buy-row.canceled .buy-row-qty { color: var(--muted); }
 .buy-check.canceled { border-color: var(--err); color: var(--err); }
 .buy-check.canceled svg { opacity: 1; transform: scale(1); width: 14px; height: 14px; }
-.buy-row-more { width: 30px; height: 30px; flex: 0 0 30px; border: none; border-radius: 50%; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
-.buy-row-more svg { width: 18px; height: 18px; }
-.buy-row-more:active { background: var(--pill-bg); color: var(--txt); }
 .buy-row-btn { transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
 .buy-row-btn span { transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
 .buy-row-btn.hot { width: var(--hot-w, 54px); }
@@ -1056,8 +1053,29 @@ html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
   .buy-quick-add { grid-template-columns: minmax(0, 1fr) 104px 38px; }
 }
 
-.del-round { color: var(--err); }
-.del-round svg { width: 19px; height: 19px; }
 
 .m-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
 .m-head-acts { margin-left: auto; }
+
+/* ---------- Правки интерфейса: группы, покупки, настройки ---------- */
+.buy-check.canceled { background: var(--err); border-color: var(--err); color: #fff; }
+.buy-check.canceled svg { opacity: 1; transform: scale(1); width: 14px; height: 14px; color: #fff; }
+.buy-row { overflow: hidden; isolation: isolate; }
+.buy-row::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 96px; pointer-events: none; opacity: 0; z-index: 0; }
+.buy-row.bought::before { opacity: 1; background: radial-gradient(circle at 100% 50%, rgba(18, 183, 106, 0.34), rgba(18, 183, 106, 0) 72%); }
+.buy-row.canceled::before { opacity: 1; background: radial-gradient(circle at 100% 50%, rgba(240, 68, 56, 0.30), rgba(240, 68, 56, 0) 72%); }
+.buy-row > * { position: relative; z-index: 1; }
+.buy-quick-panel { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; padding: 8px; border-radius: 16px; background: var(--panel); border: 1px solid var(--card-brd); }
+.buy-quick-title { font-size: 10.5px; font-weight: 850; color: var(--muted); text-transform: uppercase; letter-spacing: 0.35px; padding-left: 2px; }
+.buy-quick-row { display: grid; grid-template-columns: minmax(0, 1fr) 62px 112px; gap: 6px; align-items: center; }
+.buy-quick-panel .buy-quick-name { padding: 8px 10px !important; font-size: 14px !important; border-radius: 12px !important; }
+.buy-quick-panel .buy-quick-qty { padding: 8px 8px !important; font-size: 14px !important; border-radius: 12px !important; text-align: center; }
+.buy-quick-panel .csel-btn { padding: 8px 8px !important; font-size: 12px !important; border-radius: 12px !important; min-height: 36px; }
+.buy-quick-panel .csel-val { max-width: 100%; }
+.buy-quick-btn.btn { width: 100%; padding: 8px 12px; font-size: 13.5px; border-radius: 12px; }
+.tbl-tag { align-self: flex-start; font-size: 10.5px; font-weight: 850; letter-spacing: 0.35px; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; background: var(--acc-s); color: var(--acc); }
+@media (max-width: 370px) {
+  .buy-quick-row { grid-template-columns: minmax(0, 1fr) 54px 96px; }
+}
+
+.buy-quick-btn.btn { height: 36px; min-height: 36px; }

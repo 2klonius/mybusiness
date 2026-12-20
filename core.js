@@ -36,8 +36,11 @@ var GSHEET_BUY_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1N6maU51Dt2
 var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
-  gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL
+  gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
+  dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [] }
 }, storedCfg);
+if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
+["employees", "categories", "expenseTypes", "buyPlaces"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 (function cleanupOldCfg() {
   var dirty = false;
@@ -60,7 +63,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220g";
+var APP_VER = "20261220h";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -488,18 +491,60 @@ function toggleCSel(btn, ev) {
 function pickCSel(opt, ev) {
   ev.stopPropagation();
   var box = opt.closest(".csel"), inp = box.querySelector("input[type=hidden]"), val = opt.getAttribute("data-v");
-  inp.value = val;
+  if (inp) inp.setAttribute("data-prev", inp.value);
+  if (inp) inp.value = val;
   box.querySelector(".csel-val").textContent = opt.querySelector("span").textContent;
   box.querySelectorAll(".csel-opt").forEach(function(o) { o.classList.remove("sel"); var c = o.querySelector(".csel-chk"); if (c) c.remove(); });
   opt.classList.add("sel");
   opt.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>');
   box.classList.remove("open", "drop-up");
-  var fn = inp.getAttribute("data-chg");
+  var fn = inp ? inp.getAttribute("data-chg") : "";
   if (fn) (new Function("value", fn))(val);
+}
+function setSelectValue(id, val) {
+  var inp = document.getElementById(id); if (!inp) return;
+  val = String(val == null ? "" : val);
+  inp.value = val;
+  var box = inp.closest(".csel"); if (!box) return;
+  var found = false, firstLabel = "";
+  box.querySelectorAll(".csel-opt").forEach(function(o) {
+    if (!firstLabel) { var fs = o.querySelector("span"); if (fs) firstLabel = fs.textContent; }
+    var isS = String(o.getAttribute("data-v")) === val;
+    o.classList.toggle("sel", isS);
+    var chk = o.querySelector(".csel-chk");
+    if (isS) { if (!chk) o.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>'); found = true; }
+    else if (chk) chk.remove();
+  });
+  if (!found && val !== "") {
+    var list = box.querySelector(".csel-list");
+    if (list) {
+      var opt = document.createElement("div");
+      opt.className = "csel-opt sel"; opt.setAttribute("data-v", val); opt.setAttribute("onclick", "pickCSel(this,event)");
+      var sp = document.createElement("span"); sp.textContent = val; opt.appendChild(sp);
+      var ck = document.createElement("span"); ck.className = "csel-chk"; ck.textContent = "✓"; opt.appendChild(ck);
+      list.appendChild(opt);
+      found = true;
+    }
+  }
+  var lbl = box.querySelector(".csel-val");
+  if (lbl) lbl.textContent = val !== "" ? val : firstLabel;
+}
+function addDictValue(kind, value) {
+  value = String(value || "").trim();
+  if (!kind || !value) return "";
+  if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
+  if (!Array.isArray(appSettings.dicts[kind])) appSettings.dicts[kind] = [];
+  var key = value.toLowerCase().replace(/ё/g, "е");
+  var exists = appSettings.dicts[kind].some(function(x) { return String(x || "").trim().toLowerCase().replace(/ё/g, "е") === key; });
+  if (!exists) appSettings.dicts[kind].push(value);
+  if (typeof saveCfg === "function") saveCfg();
+  return value;
 }
 function getDicts() {
   var cats = new Set(["Общее"]), emps = new Set();
   if (appSettings.defEmp) emps.add(appSettings.defEmp);
+  ((appSettings.dicts && appSettings.dicts.categories) || []).forEach(function(v) { if (v) cats.add(String(v)); });
+  ((appSettings.dicts && appSettings.dicts.employees) || []).forEach(function(v) { if (v) emps.add(String(v)); });
   (appData.All || []).forEach(function(r) { if (r.Категория) cats.add(r.Категория); if (r.Исполнитель) emps.add(r.Исполнитель); });
   (appData.Vacations || []).forEach(function(r) { if (r.Сотрудник) emps.add(r.Сотрудник); });
   function sortRu(a, b) { return String(a).localeCompare(String(b), "ru"); }
