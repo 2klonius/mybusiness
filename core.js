@@ -37,10 +37,10 @@ var appSettings = Object.assign({
   tz: 3, defEmp: "", faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
-  dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [] }
+  dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
-["employees", "categories", "expenseTypes", "buyPlaces"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
+["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 (function cleanupOldCfg() {
   var dirty = false;
@@ -63,7 +63,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220h";
+var APP_VER = "20261220i";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -465,8 +465,9 @@ function buildSelect(id, items, curVal, onChg, styleStr) {
   var chAttr = onChg ? ' data-chg="' + esc(onChg) + '"' : '';
   var stAttr = styleStr ? ' style="' + styleStr + '"' : '';
   var optsHtml = list.map(function(o) {
-    var isS = String(o.v) === String(cur.v);
-    return '<div class="csel-opt' + (isS ? ' sel' : '') + '" data-v="' + esc(o.v) + '" onclick="pickCSel(this,event)"><span>' + esc(o.l) + '</span>' + (isS ? '<span class="csel-chk">✓</span>' : '') + '</div>';
+    var isNew = String(o.v) === "__new__";
+    var isS = !isNew && String(o.v) === String(cur.v);
+    return '<div class="csel-opt' + (isNew ? ' csel-new' : '') + (isS ? ' sel' : '') + '" data-v="' + esc(o.v) + '" onclick="pickCSel(this,event)"><span>' + esc(o.l) + '</span>' + (isNew ? '<span class="csel-plus">+</span>' : (isS ? '<span class="csel-chk">✓</span>' : '')) + '</div>';
   }).join("");
   return '<div class="csel"' + stAttr + '><input type="hidden"' + idAttr + ' value="' + esc(cur.v) + '"' + chAttr + ' /><button type="button" class="csel-btn" onclick="toggleCSel(this,event)"><span class="csel-val">' + esc(cur.l) + '</span><svg class="csel-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button><div class="csel-list">' + optsHtml + '</div></div>';
 }
@@ -495,8 +496,10 @@ function pickCSel(opt, ev) {
   if (inp) inp.value = val;
   box.querySelector(".csel-val").textContent = opt.querySelector("span").textContent;
   box.querySelectorAll(".csel-opt").forEach(function(o) { o.classList.remove("sel"); var c = o.querySelector(".csel-chk"); if (c) c.remove(); });
-  opt.classList.add("sel");
-  opt.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>');
+  if (val !== "__new__") {
+    opt.classList.add("sel");
+    opt.insertAdjacentHTML("beforeend", '<span class="csel-chk">✓</span>');
+  }
   box.classList.remove("open", "drop-up");
   var fn = inp ? inp.getAttribute("data-chg") : "";
   if (fn) (new Function("value", fn))(val);
@@ -894,7 +897,7 @@ function fetchGSheetTable(id, sheetName, timeoutMs, gid) {
     script.onerror = function() { finish(new Error("не удалось загрузить лист " + sheetName + " (проверьте доступ и интернет)")); };
     var url = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(id) +
       "/gviz/tq?" + (gid ? "gid=" + encodeURIComponent(gid) : "sheet=" + encodeURIComponent(sheetName)) +
-      "&tqx=out:json;responseHandler:" + cb + "&_=" + Date.now();
+      "&headers=0&tqx=out:json;responseHandler:" + cb + "&_=" + Date.now();
     script.src = url;
     document.head.appendChild(script);
   });
@@ -1151,7 +1154,7 @@ async function syncSheetData(manual) {
     var expPromise = expId ? fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid).then(function(t) { return { ok: true, list: mapGSheetExpenses(t) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
     var buyPromise = buyId ? fetchGSheetTable(buyId, GSHEET_BUY_SHEET, 30000, buyGid).then(function(t) { return { ok: true, list: mapGSheetBuy(t) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
     var tables = await Promise.all([
-      fetchGSheetTable(id, "All", 30000),
+      fetchGSheetTable(id, "All", 45000),
       fetchGSheetTable(id, "Notes", 20000),
       fetchGSheetTable(id, "Vacations", 20000)
     ]);
@@ -1167,8 +1170,21 @@ async function syncSheetData(manual) {
     appData.Vacations = vacs;
     var ex = await expPromise;
     if (ex && ex.ok && ex.list && ex.list.length) appData.Expenses = ex.list;
+    var buyRem = {};
+    (appData.Buy || []).forEach(function(l) {
+      if (l && l.Идентификатор && l.Напоминание) buyRem[l.Идентификатор] = { Напоминание: l.Напоминание, НапоминаниеОтправлено: !!l.НапоминаниеОтправлено };
+    });
     var bu = await buyPromise;
-    if (bu && bu.ok) appData.Buy = bu.list || [];
+    if (bu && bu.ok) {
+      var newBuy = bu.list || [];
+      newBuy.forEach(function(l) {
+        if (l && buyRem[l.Идентификатор]) {
+          l.Напоминание = buyRem[l.Идентификатор].Напоминание;
+          l.НапоминаниеОтправлено = buyRem[l.Идентификатор].НапоминаниеОтправлено;
+        }
+      });
+      appData.Buy = newBuy;
+    }
     saveSt();
     var now = Date.now();
     localStorage.setItem("md_sheet_ts", String(now));
@@ -1241,6 +1257,7 @@ function reminderDateStr(v) {
 function todayReminderCount() {
   var now = getTZNow(), today = now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate()), n = 0;
   (appData.All || []).forEach(function(t) { if (t && t.Напоминание && reminderDateStr(t.Напоминание) === today && !t.Удалена) n++; });
+  (appData.Buy || []).forEach(function(l) { if (l && l.Напоминание && reminderDateStr(l.Напоминание) === today && !l.Удалена) n++; });
   return n;
 }
 function updateReminderBadge() {
@@ -1292,10 +1309,13 @@ function notifyPermissionRequest() {
     return Notification.requestPermission().then(function(p) { return p === "granted"; }).catch(function() { return false; });
   } catch (e) { return Promise.resolve(false); }
 }
-function fireTaskReminder(t) {
+function fireTaskReminder(t, kind) {
+  kind = kind || "All";
+  var mainText = kind === "Buy" ? ("Список покупок: " + (t.Название || "Список покупок")) : (t.ТекстДела || "Событие");
+  var sub = kind === "Buy" ? (t.Статус ? " · " + t.Статус : "") : (t.Категория ? " · " + t.Категория : "");
   var title = "Мои дела — напоминание";
-  var body = (t.ТекстДела || "Событие") + (t.Категория ? " · " + t.Категория : "") + (t.Напоминание ? " · " + fmtDate(t.Напоминание, true) : "");
-  var opts = { body: body, icon: "icon-192.png", badge: "icon-192.png", tag: "rem-" + t.Идентификатор, renotify: true, data: { id: t.Идентификатор } };
+  var body = mainText + sub + (t.Напоминание ? " · " + fmtDate(t.Напоминание, true) : "");
+  var opts = { body: body, icon: "icon-192.png", badge: "icon-192.png", tag: "rem-" + kind + "-" + t.Идентификатор, renotify: true, data: { id: t.Идентификатор } };
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.ready) {
       navigator.serviceWorker.ready.then(function(reg) {
@@ -1306,19 +1326,26 @@ function fireTaskReminder(t) {
     }
   } catch (e) {}
   playReminderSound();
-  try { if (typeof showToast === "function") showToast("🔔 " + (t.ТекстДела || "Напоминание")); } catch (e) {}
+  try { if (typeof showToast === "function") showToast("🔔 " + mainText); } catch (e) {}
 }
 function checkDueReminders() {
-  if (!appData || !appData.All) return;
+  if (!appData) return;
   var now = Date.now(), changed = false;
-  appData.All.forEach(function(t) {
-    if (!t || !t.Напоминание || t.НапоминаниеОтправлено) return;
-    var d = parseRuDate(t.Напоминание);
-    if (d && d.getTime() <= now) {
-      fireTaskReminder(t);
-      t.НапоминаниеОтправлено = true;
-      changed = true;
-    }
-  });
-  if (changed) { saveSt(); updateReminderBadge(); if (typeof currentTab !== "undefined" && currentTab === "All" && typeof renderQuickBar === "function") renderQuickBar(); }
+  function checkRemList(list, kind) {
+    (list || []).forEach(function(t) {
+      if (!t || !t.Напоминание || t.НапоминаниеОтправлено) return;
+      var d = parseRuDate(t.Напоминание);
+      if (d && d.getTime() <= now) {
+        fireTaskReminder(t, kind);
+        t.НапоминаниеОтправлено = true;
+        changed = true;
+      }
+    });
+  }
+  checkRemList(appData.All, "All");
+  checkRemList(appData.Buy, "Buy");
+  if (changed) {
+    saveSt(); updateReminderBadge();
+    if (typeof currentTab !== "undefined" && (currentTab === "All" || currentTab === "Buy") && typeof renderQuickBar === "function") renderQuickBar();
+  }
 }
