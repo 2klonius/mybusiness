@@ -38,25 +38,8 @@ function stackAccentColor(title) {
   for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return STACK_PALETTE[h % STACK_PALETTE.length];
 }
-function markStackHintSeen() {
-  try { localStorage.setItem("md_stack_hint_seen", "1"); } catch (e) {}
-  document.querySelectorAll(".stack-hint-chip").forEach(function(el) { el.remove(); });
-  document.querySelectorAll(".card-stack.show-hint").forEach(function(el) { el.classList.remove("show-hint"); });
-}
-function maybeShowStackHint() {
-  try { if (localStorage.getItem("md_stack_hint_seen")) return; } catch (e) {}
-  var st = document.querySelector(".card-stack.collapsed.stack-n2, .card-stack.collapsed.stack-n3");
-  if (!st) return;
-  st.classList.add("show-hint");
-  if (!st.querySelector(".stack-hint-chip")) {
-    var h = st.querySelector(".stack-head"), arrow = h && h.querySelector(".stack-arrow");
-    if (h && arrow) {
-      var chip = document.createElement("span");
-      chip.className = "stack-hint-chip"; chip.textContent = "↓ свайп вниз";
-      h.insertBefore(chip, arrow);
-    }
-  }
-}
+function markStackHintSeen() {}
+function maybeShowStackHint() {}
 function setStackExpanded(key, on) {
   if (!key) return;
   var pref = stackGroupPrefix(key);
@@ -97,71 +80,12 @@ function cardStackHtml(key, title, count, itemHtmlList, extraCls, summary) {
   var cls = "card-stack " + (open ? "expanded" : "collapsed") + " stack-n" + Math.min(3, n);
   if (extraCls) cls += " " + extraCls;
   if (stackRiseKey && stackRiseKey === key) { cls += " stack-rise"; stackRiseKey = ""; }
-  var accent = stackAccentColor(title || key);
-  var dotsHtml = '<span class="stack-dots">' + new Array(Math.min(3, n) + 1).join("<i></i>") + '</span>';
-  return '<div class="' + cls + '" data-stack-key="' + esc(key) + '" style="--stack-c:' + accent + '">' +
-    '<div class="stack-head" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" onclick="toggleStackEl(this,event)">' +
-      '<span class="stack-head-title">' + esc(title || "") + '</span>' +
-      '<span class="stack-head-count">' + count + '</span>' +
-      dotsHtml +
-      (summary ? '<span class="stack-head-sum">' + esc(summary) + '</span>' : '') +
-      '<span class="stack-arrow"></span>' +
-    '</div>' +
-    '<div class="stack-body">' + list.map(addStackItemClass).join("") + '</div>' +
+  var items = list.map(addStackItemClass);
+  if (items.length) items[0] = items[0].replace(/^<div class="([^"]*stack-top[^"]*)"/, '<div class="$1" data-stack-count="' + n + '"');
+  return '<div class="' + cls + '" data-stack-key="' + esc(key) + '">' +
+    '<div class="stack-body">' + items.join("") + '</div>' +
   '</div>';
 }
-var stackTouch = null;
-function stackTopCardVisual(top) {
-  if (!top) return null;
-  if (top.classList.contains("sw-wrap")) return top.querySelector(".card");
-  if (top.classList.contains("buy-row-wrap")) return top.querySelector(".buy-row");
-  return top.querySelector(".card, .buy-row");
-}
-document.addEventListener("touchstart", function(e) {
-  stackTouch = null;
-  if (!e.touches || e.touches.length !== 1) return;
-  var t = e.target; if (!t || !t.closest) return;
-  var top = t.closest(".card-stack.collapsed .stack-top");
-  if (!top) return;
-  var stack = top.closest(".card-stack"); if (!stack) return;
-  var card = stackTopCardVisual(top); if (!card) return;
-  stackTouch = { top: top, stack: stack, card: card, x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, active: false };
-}, { passive: true, capture: true });
-document.addEventListener("touchmove", function(e) {
-  if (!stackTouch || !e.touches || e.touches.length !== 1) return;
-  var dx = e.touches[0].clientX - stackTouch.x, dy = e.touches[0].clientY - stackTouch.y;
-  if (!stackTouch.active) {
-    if (dy > 12 && dy > Math.abs(dx) * 1.25) {
-      stackTouch.active = true; stackTouch.stack.classList.add("stack-dragging");
-      stackTouch.card.style.transition = "none";
-      window.__stackTouchUntil = Date.now() + 700;
-    } else if (Math.abs(dx) > 10 || dy < -10) {
-      if (Math.abs(dx) > Math.abs(dy) * 1.2 || dy < -10) stackTouch = null;
-      return;
-    }
-  }
-  if (stackTouch && stackTouch.active) {
-    if (e.cancelable) e.preventDefault();
-    if (e.stopPropagation) e.stopPropagation();
-    stackTouch.dy = dy;
-    var ty = Math.min(64, Math.max(0, dy * 0.55));
-    stackTouch.card.style.transform = "translateY(" + ty + "px)";
-  }
-}, { passive: false, capture: true });
-function finishStackTouch() {
-  if (!stackTouch) return;
-  var st = stackTouch; stackTouch = null;
-  if (!st.active) return;
-  window.__stackTouchUntil = Date.now() + 500;
-  suppressClickUntil = Date.now() + 450;
-  st.card.style.transition = "transform 0.26s cubic-bezier(0.22,1,0.36,1)";
-  st.card.style.transform = "";
-  st.stack.classList.remove("stack-dragging");
-  var key = st.stack.getAttribute("data-stack-key");
-  if (st.dy > 42 && key) setStackExpanded(key, true);
-}
-document.addEventListener("touchend", finishStackTouch, { passive: true, capture: true });
-document.addEventListener("touchcancel", finishStackTouch, { passive: true, capture: true });
 document.addEventListener("scroll", function() { lastListScrollTs = Date.now(); }, true);
 var FLAME_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.4c.9 3.5-1.7 5.4-2.9 7.4-1.3 2.2-.9 4.8.9 6.4 1.8 1.6 4.5 1.6 6.2-.1 1.9-1.8 2-4.7.4-6.9-.6.8-1.3 1.2-2 1.4.5-3.1-.4-6-2.6-8.2Z"/></svg>';
 var CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>';
@@ -549,8 +473,12 @@ function allDateGroupHtml(gk) {
     catOrder.sort(function(a, b) { return a.localeCompare(b, "ru"); });
     var stacksHtml = catOrder.map(function(cat) {
       var key = "All|" + gk + "|" + emp + "|" + cat;
-      var itemsHtml = byCat[cat].map(function(it) { return cardTask(it); });
-      return cardStackHtml(key, cat, byCat[cat].length, itemsHtml, "task-stack");
+      var arr = byCat[cat] || [];
+      var working = [], rest = [];
+      arr.forEach(function(it) { if (it.СтатусДела === "В работе") working.push(it); else rest.push(it); });
+      var ordered = working.concat(rest);
+      var itemsHtml = ordered.map(function(it) { return cardTask(it); });
+      return cardStackHtml(key, cat, ordered.length, itemsHtml, "task-stack");
     }).join("");
     var cards = '<div class="grp-body ' + (eCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + stacksHtml + '</div></div></div>';
     return '<div class="grp-emp-wrap"><div class="grp-emp ' + (eCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div>' + cards + '</div>';
@@ -604,6 +532,7 @@ function collectFilterRules(node, path, out) {
   }
 }
 var FILTER_OP_SHORT = { contains: "содержит", not_contains: "не содержит", eq: "=", neq: "≠", gt: ">", lt: "<" };
+var FILTER_FIELD_SHORT = { "СтатусДела": "Статус", "Наименование": "Название" };
 function renderActiveFilterChips() {
   var box = document.getElementById("activeFilters"); if (!box) return;
   if (currentTab === "Settings") { box.innerHTML = ""; box.style.display = "none"; return; }
@@ -611,7 +540,7 @@ function renderActiveFilterChips() {
   if (!rules.length) { box.innerHTML = ""; box.style.display = "none"; return; }
   box.style.display = "flex";
   box.innerHTML = rules.map(function(r) {
-    var txt = (r.field || "") + " " + (FILTER_OP_SHORT[r.op] || r.op || "") + " " + r.val;
+    var txt = (FILTER_FIELD_SHORT[r.field] || r.field || "") + " " + (FILTER_OP_SHORT[r.op] || r.op || "") + " " + r.val;
     return '<button type="button" class="af-chip" onclick="removeFilterChipAt(' + JSON.stringify(r.path).replace(/"/g, "&quot;") + ')" title="Убрать фильтр"><span>' + esc(txt) + '</span>' + X_SVG + '</button>';
   }).join("") + '<button type="button" class="af-reset" onclick="resetCurrentTabFilters()">Сбросить</button>';
 }
@@ -623,7 +552,7 @@ function removeFilterChipAt(path) {
   animateListChange(function() { renderCurrentTab(); });
 }
 function resetCurrentTabFilters() {
-  filterTree[currentTab] = { type: "group", op: "AND", children: [] };
+  filterTree[currentTab] = JSON.parse(JSON.stringify(DEFAULT_FILTERS[currentTab] || { type: "group", op: "AND", children: [] }));
   searchQuery = ""; quickFilter = [];
   var si = document.getElementById("searchIn"); if (si) si.value = "";
   var sc = document.getElementById("searchClr"); if (sc) sc.style.display = "none";
@@ -655,7 +584,7 @@ function maybeShowGestureHint() {
   if (document.getElementById("gestureHint")) return;
   var el = document.createElement("div");
   el.className = "gesture-hint"; el.id = "gestureHint";
-  el.innerHTML = '<div class="gh-txt">Свайп влево/вправо — действия, долгое нажатие — выделение, свайп вниз по стопке — раскрыть</div><button type="button" class="gh-close" onclick="dismissGestureHint(event)" aria-label="Закрыть">' + X_SVG + '</button>';
+  el.innerHTML = '<div class="gh-txt">Свайп влево/вправо — действия, долгое нажатие — выделение всей стопки, нажатие на стопке — раскрыть</div><button type="button" class="gh-close" onclick="dismissGestureHint(event)" aria-label="Закрыть">' + X_SVG + '</button>';
   area.insertBefore(el, area.firstChild);
   try { localStorage.setItem("md_gesture_hint_seen", "1"); } catch (e) {}
 }
@@ -1042,6 +971,35 @@ function copyExpenseDoc(idx) {
   (cp.Расходы || []).forEach(function(r) { r.Идентификатор = genUUID(); });
   recalcExpenseDraftTotal(cp);
   openExpenseDocDraft(cp, true, -1, true);
+}
+function copyExpenseDocs(targets) {
+  targets = (targets || []).slice(); if (!targets.length) return;
+  if (targets.length === 1) { copyExpenseDoc(targets[0]); return; }
+  var copies = [];
+  targets.forEach(function(i) {
+    var src = appData.Expenses && appData.Expenses[i]; if (!src) return;
+    var cp = deepCloneExp(src);
+    cp.Идентификатор = genUUID(); cp.Номер = "";
+    (cp.Расходы || []).forEach(function(r) { r.Идентификатор = genUUID(); });
+    recalcExpenseDraftTotal(cp);
+    copies.push(cp);
+  });
+  if (!copies.length) return;
+  copies.forEach(function(cp) { appData.Expenses.unshift(cp); queueSheetUpsert("Expenses", cp); });
+  saveSt(); clearSelection(); closeAllSwipes();
+  animateListChange(function() { if (currentTab === "Expenses") renderCurrentTab(); });
+  showToast("Скопировано (" + copies.length + ")");
+}
+function swipeTargetsFor(idx) {
+  if (selectedSet.size) return Array.from(selectedSet);
+  var w = document.querySelector('.sw-wrap[data-tab="' + currentTab + '"][data-idx="' + idx + '"]');
+  var st = w && w.closest ? w.closest(".card-stack.collapsed") : null;
+  if (st) {
+    var arr = [];
+    st.querySelectorAll(".sw-wrap").forEach(function(x) { var i = Number(x.dataset.idx); if (!isNaN(i)) arr.push(i); });
+    if (arr.length > 1) return arr;
+  }
+  return [idx];
 }
 function discardExpenseDoc() {
   expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; cardDirty = false;
@@ -1831,10 +1789,20 @@ function bindCards(root) {
     if (wrap._swBound) return;
     wrap._swBound = true;
     var card = wrap.querySelector(".card"), tab = wrap.dataset.tab, idx = Number(wrap.dataset.idx);
+    var stackEl = wrap.closest(".card-stack"), isStackTopWrap = wrap.classList.contains("stack-top"), groupStack = null;
     var edgeL = wrap.querySelector('[data-edge="left"]'), edgeR = wrap.querySelector('[data-edge="right"]');
     var leftAct = wrap.querySelector(".sw-left"), rightAct = wrap.querySelector(".sw-right");
     var openShift = (tab === "All" || tab === "Buy") ? 136 : 84;
     var sx = 0, sy = 0, lastY = 0, dx = 0, baseOffset = 0, startOffset = 0, swipeSide = 0, dragging = false, moved = false, lpTimer = null, pressTimer = null, lpFired = false, hotAction = "", paintState = false;
+    function setStackDx(d) { if (isStackTopWrap && stackEl && stackEl.classList.contains("collapsed")) stackEl.style.setProperty("--stack-dx", d + "px"); }
+    function stackSelectTargets() {
+      if (!stackEl) return [{ idx: idx, card: card }];
+      var out = [];
+      stackEl.querySelectorAll(".sw-wrap").forEach(function(w) {
+        var c = w.querySelector(".card"); if (c) out.push({ idx: Number(w.dataset.idx), card: c });
+      });
+      return out.length ? out : [{ idx: idx, card: card }];
+    }
     function applyActionFit(off) {
       var n = Math.max(0, Math.floor((Math.abs(off) - 8) / 60));
       if (leftAct) leftAct.querySelectorAll(".sw-btn").forEach(function(b, i) { b.classList.toggle("sw-nofit", off <= 8 || i >= n); });
@@ -1845,6 +1813,7 @@ function bindCards(root) {
     }
     function setCardOffset(off) {
       baseOffset = off; card.style.transform = "translateX(" + off + "px)";
+      setStackDx(off);
       wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8);
       if (off !== 0) wrap.classList.remove("sw-closing");
       applyActionFit(off);
@@ -1870,11 +1839,12 @@ function bindCards(root) {
     wrap._resetOffset = function() {
       clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot();
       card.classList.remove("sw-dragging", "sel-pressing");
+      if (stackEl && isStackTopWrap) stackEl.classList.remove("stack-swiping");
       if (baseOffset !== 0) {
         wrap.classList.add("sw-closing");
         card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
         setCardOffset(0);
-      }
+      } else setStackDx(0);
     };
     function paintRange(x, y1, y2) {
       var lo = Math.min(y1, y2) - 2, hi = Math.max(y1, y2) + 2;
@@ -1895,6 +1865,7 @@ function bindCards(root) {
       if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; dx = baseOffset; startOffset = baseOffset;
+      groupStack = (stackEl && isStackTopWrap && stackEl.classList.contains("collapsed")) ? stackEl : null;
       dragging = false; moved = false; lpFired = false; clearHot();
       swipeSide = baseOffset > 0 ? 1 : (baseOffset < 0 ? -1 : 0);
       clearTimeout(lpTimer); clearTimeout(pressTimer);
@@ -1911,9 +1882,12 @@ function bindCards(root) {
           card.classList.remove("sel-pressing");
           lpFired = true;
           if (navigator.vibrate) navigator.vibrate(25);
-          paintState = !selectedSet.has(idx);
-          if (paintState) { selectedSet.add(idx); card.classList.add("selected"); }
-          else { selectedSet.delete(idx); card.classList.remove("selected"); }
+          var selTargets = stackSelectTargets();
+          paintState = !selTargets.every(function(t) { return selectedSet.has(t.idx); });
+          selTargets.forEach(function(t) {
+            if (paintState) { selectedSet.add(t.idx); t.card.classList.add("selected"); }
+            else { selectedSet.delete(t.idx); t.card.classList.remove("selected"); }
+          });
           updateSelBar();
           if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
         }, 480);
@@ -1938,6 +1912,7 @@ function bindCards(root) {
         dragging = true; clearTimeout(lpTimer); clearTimeout(pressTimer);
         card.classList.remove("sel-pressing");
         card.style.transition = "none";
+        if (groupStack) groupStack.classList.add("stack-swiping");
         card.classList.add("sw-dragging");
         if (swipeSide === 0) swipeSide = mx > 0 ? 1 : -1;
       }
@@ -1949,6 +1924,7 @@ function bindCards(root) {
         var maxDrag = Math.max(openShift, wrap.offsetWidth - 12);
         dx = Math.max(-maxDrag, Math.min(maxDrag, rawNext));
         card.style.transform = "translateX(" + dx + "px)";
+        setStackDx(dx);
         wrap.classList.toggle("sw-open-r", dx > 8); wrap.classList.toggle("sw-open-l", dx < -8);
         applyActionFit(dx);
         var movingBack = startOffset !== 0 && ((startOffset > 0 && dx < startOffset - 2) || (startOffset < 0 && dx > startOffset + 2));
@@ -1973,11 +1949,12 @@ function bindCards(root) {
         return;
       }
       if (dragging) {
+        if (groupStack) groupStack.classList.remove("stack-swiping");
         card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
         if (hotAction) {
           var actToRun = hotAction; clearHot(); setCardOffset(0);
           if (e && e.cancelable) e.preventDefault();
-          sx = 0; sy = 0; dragging = false;
+          sx = 0; sy = 0; dragging = false; groupStack = null;
           execSwipe(actToRun, idx);
           return;
         }
@@ -1992,27 +1969,52 @@ function bindCards(root) {
         if (baseOffset !== 0) {
           card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
           setCardOffset(0);
+          setStackDx(0);
         } else if (selectedSet.size > 0) toggleSelectIdx(idx, card);
         else if (moved || Date.now() - lastListScrollTs < 350) {
           if (e) { if (e.cancelable) e.preventDefault(); }
         } else {
           if (e) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
-          if (tab === "Expenses") openExpenseDoc(idx, false); else if (tab === "Buy") openBuyList(idx, false); else openEdit(tab, idx);
+          var stCol = wrap.closest(".card-stack.collapsed");
+          if (stCol && isStackTopWrap) {
+            setStackExpanded(stCol.getAttribute("data-stack-key") || "", true);
+          } else if (tab === "Expenses") openExpenseDoc(idx, false);
+          else if (tab === "Buy") openBuyList(idx, false);
+          else openEdit(tab, idx);
         }
       }
+      groupStack = null;
       sx = 0; sy = 0; dragging = false; moved = false;
     }
     card.addEventListener("pointerup", endGesture);
     card.addEventListener("pointercancel", function() {
       clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot(); sx = 0; sy = 0; dragging = false; moved = false; lpFired = false;
       card.classList.remove("sw-dragging", "sel-pressing");
+      if (groupStack) groupStack.classList.remove("stack-swiping");
       card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
-      setCardOffset(0);
+      setCardOffset(0); groupStack = null;
+    });
+    wrap.addEventListener("click", function(e) {
+      if (e.target !== wrap) return;
+      if (Date.now() < suppressClickUntil) return;
+      var st = wrap.closest(".card-stack"); if (!st || !isStackTopWrap) return;
+      e.preventDefault(); e.stopPropagation();
+      setStackExpanded(st.getAttribute("data-stack-key") || "", !st.classList.contains("expanded"));
     });
     card.addEventListener("contextmenu", function(e) { e.preventDefault(); });
     card.addEventListener("selectstart", function(e) { e.preventDefault(); });
     card.addEventListener("dragstart", function(e) { e.preventDefault(); });
     applyActionFit(0);
+  });
+  (root || document).querySelectorAll(".card-stack").forEach(function(st) {
+    if (st._stkTapBound) return; st._stkTapBound = true;
+    st.addEventListener("click", function(e) {
+      if (e.target !== st && !e.target.classList.contains("stack-body")) return;
+      if (Date.now() < suppressClickUntil) return;
+      if (!st.classList.contains("collapsed")) return;
+      e.preventDefault(); e.stopPropagation();
+      setStackExpanded(st.getAttribute("data-stack-key") || "", true);
+    });
   });
 }
 function getOpenSwipeWrap() { return document.querySelector(".sw-wrap.sw-open-l, .sw-wrap.sw-open-r"); }
@@ -2251,9 +2253,9 @@ function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
 function execSwipe(act, idx, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
   closeAllSwipes();
-  var targets = selectedSet.size > 0 ? Array.from(selectedSet) : [idx];
+  var targets = swipeTargetsFor(idx);
   if (act === "resched") { openReschedModal(targets, "All"); return; }
-  if (act === "copyExp") { copyExpenseDoc(idx); return; }
+  if (act === "copyExp") { copyExpenseDocs(targets); return; }
   if (act === "reschedExp") { openReschedModal(targets, "Expenses"); return; }
   if (act === "copyBuy") { copyBuyList(idx); return; }
   if (act === "reschedBuy") { openReschedModal(targets, "Buy"); return; }
@@ -3367,7 +3369,7 @@ function saveBuyItem() {
   cardDirty = true;
   returnToBuyList();
 }
-function buyTargetsFor(idx) {
+function buyTargetsFor(idx, noStack) {
   var items = (buyCtx.draft && buyCtx.draft.Товары) || [];
   if (buyRowSel.size) {
     var ids = [];
@@ -3375,6 +3377,15 @@ function buyTargetsFor(idx) {
       for (var i = 0; i < items.length; i++) if (items[i].Идентификатор === id) { ids.push(id); break; }
     });
     if (ids.length) return ids;
+  }
+  if (!noStack) {
+    var w = document.querySelector('#buyRowsList .buy-row-wrap[data-brow="' + idx + '"]');
+    var st = w && w.closest ? w.closest(".card-stack.collapsed") : null;
+    if (st && w.classList.contains("stack-top")) {
+      var sids = [];
+      st.querySelectorAll(".buy-row-wrap[data-buid]").forEach(function(x) { var id = x.getAttribute("data-buid"); if (id) sids.push(id); });
+      if (sids.length > 1) return sids;
+    }
   }
   var it = items[idx];
   return it && it.Идентификатор ? [it.Идентификатор] : [];
@@ -3505,7 +3516,7 @@ function toggleBuyItem(idx, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
   var items = (buyCtx.draft && buyCtx.draft.Товары) || [], it = items[idx]; if (!it) return;
   if (buyPending[it.Идентификатор]) return;
-  var targets = buyTargetsFor(idx);
+  var targets = buyTargetsFor(idx, true);
   var type = it.Отменено ? "restore" : it.Куплено ? "unbought" : "bought";
   startBuyPending(type, targets, ev);
 }
@@ -3638,6 +3649,8 @@ function bindBuyRows() {
     var row = wrap.querySelector(".buy-row"), idx = Number(wrap.dataset.brow);
     if (!row) return;
     if (row.classList.contains("buy-result")) return;
+    var stackEl = wrap.closest(".card-stack"), isStackTopWrap = wrap.classList.contains("stack-top"), groupStack = null;
+    function setBuyStackDx(d) { if (isStackTopWrap && stackEl && stackEl.classList.contains("collapsed")) stackEl.style.setProperty("--stack-dx", d + "px"); }
     var uid = wrap.getAttribute("data-buid") || "";
     var cancelBtn = wrap.querySelector(".buy-row-btn.cancel"), delBtn = wrap.querySelector(".buy-row-btn.del");
     var copyBtn = wrap.querySelector(".buy-row-btn.copy"), boughtBtn = wrap.querySelector(".buy-row-btn.bought");
@@ -3660,8 +3673,8 @@ function bindBuyRows() {
         }
       } else clearHot();
     }
-    function setOffset(off) { base = off; row.style.transform = off ? "translateX(" + off + "px)" : ""; wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8); }
-    wrap._resetBuyRow = function() { clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); } };
+    function setOffset(off) { base = off; row.style.transform = off ? "translateX(" + off + "px)" : ""; setBuyStackDx(off); wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8); }
+    wrap._resetBuyRow = function() { clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); if (stackEl && isStackTopWrap) stackEl.classList.remove("stack-swiping"); if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); } else setBuyStackDx(0); };
     function paintRange(x, y1, y2) {
       var lo = Math.min(y1, y2) - 2, hi = Math.max(y1, y2) + 2, changed = false;
       document.querySelectorAll("#buyRowsList .buy-row-wrap").forEach(function(w) {
@@ -3681,6 +3694,7 @@ function bindBuyRows() {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       initBuyRowSwipes(wrap); clearHot();
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; dx = base; dragging = false; moved = false; skipTap = false; lpFired = false;
+      groupStack = (stackEl && isStackTopWrap && stackEl.classList.contains("collapsed")) ? stackEl : null;
       side = base > 0 ? 1 : (base < 0 ? -1 : 0);
       clearTimeout(lpTimer); clearTimeout(pressTimer);
       if (base === 0) {
@@ -3690,8 +3704,11 @@ function bindBuyRows() {
           clearTimeout(pressTimer); row.classList.remove("sel-pressing");
           lpFired = true; lastY = sy;
           if (navigator.vibrate) navigator.vibrate(25);
-          paintState = !buyRowSel.has(uid);
-          if (paintState) buyRowSel.add(uid); else buyRowSel.delete(uid);
+          var selIds = [];
+          if (stackEl) stackEl.querySelectorAll(".buy-row-wrap[data-buid]").forEach(function(x) { var id = x.getAttribute("data-buid"); if (id) selIds.push(id); });
+          if (!selIds.length && uid) selIds.push(uid);
+          paintState = !selIds.every(function(id) { return buyRowSel.has(id); });
+          selIds.forEach(function(id) { if (paintState) buyRowSel.add(id); else buyRowSel.delete(id); });
           updateBuyRowSelUI();
           if (row.setPointerCapture) { try { row.setPointerCapture(e.pointerId); } catch (err) {} }
           if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
@@ -3710,6 +3727,7 @@ function bindBuyRows() {
       if (!dragging && (Math.abs(mx) > 8 || Math.abs(my) > 8)) { moved = true; clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); }
       if (!dragging && Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.15) {
         dragging = true; clearTimeout(lpTimer); clearTimeout(pressTimer); row.style.transition = "none";
+        if (groupStack) groupStack.classList.add("stack-swiping");
         if (side === 0) side = mx > 0 ? 1 : -1;
         if (row.setPointerCapture) { try { row.setPointerCapture(e.pointerId); } catch (err) {} }
       }
@@ -3721,6 +3739,7 @@ function bindBuyRows() {
         var maxDrag = Math.max(BUY_OPEN_SHIFT, wrap.offsetWidth - 12);
         dx = Math.max(-maxDrag, Math.min(maxDrag, next));
         row.style.transform = "translateX(" + dx + "px)";
+        if (groupStack) groupStack.style.setProperty("--stack-dx", dx + "px");
         wrap.classList.toggle("sw-open-r", dx > 8); wrap.classList.toggle("sw-open-l", dx < -8);
         applyHot(dx);
       }
@@ -3735,6 +3754,7 @@ function bindBuyRows() {
       if (lpFired) { lpFired = false; sx = 0; sy = 0; dragging = false; moved = false; clearHot(); return; }
       var wasDrag = dragging, hs = hotSide, startBase = base;
       dragging = false; clearHot();
+      if (groupStack) groupStack.classList.remove("stack-swiping");
       row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)";
       if (wasDrag) {
         skipTap = true;
@@ -3750,17 +3770,29 @@ function bindBuyRows() {
         if (buyRowSel.size > 0) {
           if (buyRowSel.has(uid)) buyRowSel.delete(uid); else buyRowSel.add(uid);
           updateBuyRowSelUI();
+        } else if (stackEl && isStackTopWrap && stackEl.classList.contains("collapsed")) {
+          setStackExpanded(stackEl.getAttribute("data-stack-key") || "", true);
         } else openBuyItemModal(idx, false);
       } else if (startBase !== 0) {
         setOffset(0);
       }
+      groupStack = null;
       sx = 0; sy = 0; moved = false;
     }
     row.addEventListener("pointerup", finishRow);
     row.addEventListener("pointercancel", function() {
       if (sx === 0 && sy === 0) return;
       clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); sx = 0; sy = 0; dragging = false; moved = false; lpFired = false;
-      if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); }
+      if (groupStack) groupStack.classList.remove("stack-swiping");
+      if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); } else setBuyStackDx(0);
+      groupStack = null;
+    });
+    wrap.addEventListener("click", function(e) {
+      if (e.target !== wrap) return;
+      if (Date.now() < suppressClickUntil) return;
+      var st = wrap.closest(".card-stack"); if (!st || !isStackTopWrap) return;
+      e.preventDefault(); e.stopPropagation();
+      setStackExpanded(st.getAttribute("data-stack-key") || "", !st.classList.contains("expanded"));
     });
     row.addEventListener("contextmenu", function(e) { e.preventDefault(); });
     row.addEventListener("selectstart", function(e) { e.preventDefault(); });
@@ -3768,6 +3800,16 @@ function bindBuyRows() {
       if (!el) return;
       el.addEventListener("pointerdown", function(e) { e.stopPropagation(); });
       el.addEventListener("pointerup", function(e) { e.stopPropagation(); });
+    });
+  });
+  document.querySelectorAll("#buyRowsList .card-stack").forEach(function(st) {
+    if (st._stkTapBound) return; st._stkTapBound = true;
+    st.addEventListener("click", function(e) {
+      if (e.target !== st && !e.target.classList.contains("stack-body")) return;
+      if (Date.now() < suppressClickUntil) return;
+      if (!st.classList.contains("collapsed")) return;
+      e.preventDefault(); e.stopPropagation();
+      setStackExpanded(st.getAttribute("data-stack-key") || "", true);
     });
   });
 }
@@ -4191,8 +4233,9 @@ function vacChartHtml(data) {
       (d.overlap ? '<span class="vac-day-cnt">∩' + d.count + '</span>' : '') + '</div>';
     data.emps.forEach(function(e) {
       var c = d.cells[e];
-      if (c) html += '<div class="vac-cell filled" style="background:' + c.color + '" title="' + esc(e + ": " + vacFmtRange(c.v.s, c.v.e)) + '"></div>';
-      else html += '<div class="vac-cell"></div>';
+      var cellCls = "vac-cell" + (d.isWeekend ? " weekend" : "") + (d.ts === todayTs ? " today" : "");
+      if (c) html += '<div class="' + cellCls + ' filled" style="background:' + c.color + '" title="' + esc(e + ": " + vacFmtRange(c.v.s, c.v.e)) + '"></div>';
+      else html += '<div class="' + cellCls + '"></div>';
     });
   });
   html += '</div></div>';

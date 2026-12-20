@@ -65,7 +65,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261220q";
+var APP_VER = "20261220r";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -88,7 +88,10 @@ var OPS = [
   { id: "gt", name: "Больше (>)" }, { id: "lt", name: "Меньше (<)" }
 ];
 var DEFAULT_FILTERS = {
-  All: { type: "group", op: "AND", children: [] },
+  All: { type: "group", op: "AND", children: [
+    { type: "rule", field: "СтатусДела", op: "neq", val: "Выполнено" },
+    { type: "rule", field: "СтатусДела", op: "neq", val: "Отменено" }
+  ]},
   Notes: { type: "group", op: "AND", children: [] },
   Vacations: { type: "group", op: "AND", children: [] },
   Expenses: { type: "group", op: "AND", children: [] },
@@ -106,10 +109,10 @@ var DEFAULT_SORTS = {
 };
 var filterTree = JSON.parse(localStorage.getItem("md_flt") || "null") || JSON.parse(JSON.stringify(DEFAULT_FILTERS));
 var sortRules = JSON.parse(localStorage.getItem("md_srt") || "null") || JSON.parse(JSON.stringify(DEFAULT_SORTS));
-if (localStorage.getItem("md_flt_ver") !== "20261220f") {
+if (localStorage.getItem("md_flt_ver") !== "20261220r") {
   filterTree = JSON.parse(JSON.stringify(DEFAULT_FILTERS));
   sortRules = JSON.parse(JSON.stringify(DEFAULT_SORTS));
-  try { localStorage.setItem("md_flt_ver", "20261220f"); localStorage.setItem("md_flt", JSON.stringify(filterTree)); localStorage.setItem("md_srt", JSON.stringify(sortRules)); } catch (e) {}
+  try { localStorage.setItem("md_flt_ver", "20261220r"); localStorage.setItem("md_flt", JSON.stringify(filterTree)); localStorage.setItem("md_srt", JSON.stringify(sortRules)); } catch (e) {}
 }
 ["All", "Notes", "Vacations", "Expenses", "Buy"].forEach(function(k) {
   if (!filterTree[k]) filterTree[k] = JSON.parse(JSON.stringify(DEFAULT_FILTERS[k]));
