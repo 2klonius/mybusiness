@@ -70,7 +70,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221d";
+var APP_VER = "20261221e";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -707,6 +707,8 @@ function addDictValue(kind, value) {
   var exists = appSettings.dicts[kind].some(function(x) { return String(x || "").trim().toLowerCase().replace(/ё/g, "е") === key; });
   if (!exists) appSettings.dicts[kind].push(value);
   if (typeof saveCfg === "function") saveCfg();
+  try { localStorage.setItem("md_dicts_dirty", "1"); } catch (e) {}
+  if (navigator.onLine && typeof pushDictsSnapshot === "function") { try { pushDictsSnapshot(); } catch (e) {} }
   return value;
 }
 function getDicts() {
@@ -858,6 +860,7 @@ function sheetItemFor(kind, it) {
       Название: it.Название || "Список покупок",
       Дата: it.Дата || "",
       Статус: it.Статус && it.Статус !== "Черновик" ? it.Статус : "В работе",
+      Напоминание: it.Напоминание || "",
       Товары: (it.Товары || []).map(function(x) {
         x = x || {};
         return {
@@ -897,7 +900,9 @@ function sheetItemFor(kind, it) {
     Исполнитель: it.Исполнитель || "",
     ТекстДела: String(it.ТекстДела || "").slice(0, 1000),
     Приоритет: it.Приоритет || "Средний",
-    СтатусДела: it.СтатусДела || "Не начато"
+    СтатусДела: it.СтатусДела || "Не начато",
+    Напоминание: it.Напоминание || "",
+    Дата: it.Дата || fmtRuDT(getTZNow())
   };
 }
 function queueSheetChange(kind, action, data) {
@@ -1086,6 +1091,13 @@ function sheetHasHeader(rows, names) {
   for (var i = 0; i < names.length; i++) if (first.indexOf(names[i]) >= 0) return true;
   return false;
 }
+function sheetTableHasColumn(table, name) {
+  var rows = sheetTableRows(table);
+  if (!rows.length) return false;
+  var first = rows[0] || [];
+  for (var i = 0; i < first.length; i++) if (String(first[i] || "").trim() === name) return true;
+  return false;
+}
 function sheetIndexer(rows, hasHeader) {
   var head = hasHeader ? (rows[0] || []) : [];
   return function(name, def) {
@@ -1099,7 +1111,8 @@ function mapGSheetAll(table) {
   var hasHeader = sheetHasHeader(rows, ["ДатаВыполнения", "ТекстДела", "СтатусДела", "Идентификатор"]);
   var col = sheetIndexer(rows, hasHeader);
   var iDate = col("ДатаВыполнения", 0), iCat = col("Категория", 1), iEmp = col("Исполнитель", 2),
-      iTxt = col("ТекстДела", 3), iPrio = col("Приоритет", 4), iStat = col("СтатусДела", 5), iId = col("Идентификатор", 6);
+      iTxt = col("ТекстДела", 3), iPrio = col("Приоритет", 4), iStat = col("СтатусДела", 5), iId = col("Идентификатор", 6),
+      iRem = col("Напоминание", -1), iCreated = col("Дата", -1);
   var out = [], seen = {};
   for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
@@ -1117,9 +1130,19 @@ function mapGSheetAll(table) {
     var prio = row[iPrio] || "Средний";
     if (ENUMS.СтатусыДела.indexOf(status) === -1) status = "Не начато";
     if (ENUMS.ПриоритетыДела.indexOf(prio) === -1) prio = "Средний";
+    var remVal = "";
+    if (iRem >= 0) {
+      var rr = String(row[iRem] || "").trim();
+      if (rr && !/^(false|0|нет|no|f)$/i.test(rr)) {
+        if (/^(true|1|да|yes|t)$/i.test(rr)) remVal = dateStr;
+        else { var rd = parseRuDate(rr); remVal = rd ? fmtRuDT(rd) : rr; }
+      }
+    }
+    var createdStr = dateStr;
+    if (iCreated >= 0 && row[iCreated]) { var cd = parseRuDate(row[iCreated]); createdStr = cd ? fmtRuDT(cd) : row[iCreated]; }
     out.push({
       Идентификатор: id,
-      Дата: dateStr,
+      Дата: createdStr,
       Номер: "",
       Категория: row[iCat] || "Общее",
       КатегорияИд: "",
@@ -1130,7 +1153,9 @@ function mapGSheetAll(table) {
       Приоритет: prio,
       СтатусДела: status,
       ДляВсех: false,
-      Выполнено: status === "Выполнено"
+      Выполнено: status === "Выполнено",
+      Напоминание: remVal,
+      НапоминаниеОтправлено: false
     });
   }
   return out;
@@ -1213,7 +1238,7 @@ function mapGSheetExpenses(table) {
   var hasHeader = sheetHasHeader(rows, ["Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор"]);
   var col = sheetIndexer(rows, hasHeader);
   var iDate = col("Дата", 0), iNum = col("Номер", 1), iType = col("ВидРасхода", 2), iSum = col("СуммаРасхода", 3),
-      iDesc = col("Описание", 4), iDoc = col("Идентификатор", 5), iRow = col("ИдентификаторСтроки", 6);
+      iDesc = col("Описание", 4), iDoc = col("Идентификатор", 5), iRow = col("ИдентификаторСтроки", 6), iTypeId = col("ВидРасходаИд", -1);
   var docs = {}, order = [];
   for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
@@ -1233,7 +1258,7 @@ function mapGSheetExpenses(table) {
     }
     var doc = docs[docId];
     doc.Расходы.push({
-      ВидРасхода: "",
+      ВидРасхода: iTypeId >= 0 ? (row[iTypeId] || "") : "",
       ВидРасходаНаименование: type,
       СуммаРасхода: sum,
       ДатаПлановаяОплаты: dateStr,
@@ -1262,7 +1287,7 @@ function mapGSheetBuy(table) {
   var col = sheetIndexer(rows, hasHeader);
   var iName = col("Название", 0), iDate = col("Дата", 1), iStat = col("Статус", 2), iItem = col("Товар", 3),
       iQty = col("Количество", 4), iUnit = col("Единица", 5), iPlace = col("Место", 6), iBought = col("Куплено", 7),
-      iId = col("Идентификатор", 8), iRow = col("ИдентификаторСтроки", 9), iCancel = col("Отменено", 10);
+      iId = col("Идентификатор", 8), iRow = col("ИдентификаторСтроки", 9), iCancel = col("Отменено", 10), iRem = col("Напоминание", -1);
   var lists = {}, order = [];
   for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
@@ -1275,7 +1300,15 @@ function mapGSheetBuy(table) {
       var d = parseRuDate(row[iDate] || "");
       var st = row[iStat] || "В работе";
       if (st === "Черновик" || ENUMS.СтатусыПокупок.indexOf(st) === -1) st = "В работе";
-      lists[id] = { Идентификатор: id, Название: row[iName] || "Список покупок", Дата: d ? fmtRuDT(d) : (row[iDate] || ""), Статус: st, Товары: [] };
+      var remVal = "";
+      if (iRem >= 0) {
+        var rrB = String(row[iRem] || "").trim();
+        if (rrB && !/^(false|0|нет|no|f)$/i.test(rrB)) {
+          if (/^(true|1|да|yes|t)$/i.test(rrB)) remVal = d ? fmtRuDT(d) : (row[iDate] || "");
+          else { var rdB = parseRuDate(rrB); remVal = rdB ? fmtRuDT(rdB) : rrB; }
+        }
+      }
+      lists[id] = { Идентификатор: id, Название: row[iName] || "Список покупок", Дата: d ? fmtRuDT(d) : (row[iDate] || ""), Статус: st, Напоминание: remVal, НапоминаниеОтправлено: false, Товары: [] };
       order.push(id);
     }
     var itemName = String(row[iItem] || "").trim();
@@ -1297,6 +1330,54 @@ function mapGSheetBuy(table) {
     });
   }
   return order.map(function(k) { return lists[k]; });
+}
+var DICT_KINDS = ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"];
+function dictLocalItems() {
+  var out = [];
+  DICT_KINDS.forEach(function(kind) {
+    ((appSettings.dicts && appSettings.dicts[kind]) || []).forEach(function(v) {
+      v = String(v || "").trim();
+      if (v && v !== "__new__") out.push({ kind: kind, value: v });
+    });
+  });
+  return out;
+}
+function dictTableHasValues(table) {
+  var rows = sheetTableRows(table);
+  if (!rows.length) return false;
+  var start = 0;
+  if (String((rows[0] || [])[0] || "").trim() === "Вид") start = 1;
+  for (var i = start; i < rows.length; i++) if (String((rows[i] || [])[0] || "").trim() && String((rows[i] || [])[1] || "").trim()) return true;
+  return false;
+}
+function mergeDictsFromTable(table) {
+  var rows = sheetTableRows(table);
+  if (!rows.length) return 0;
+  var start = 0;
+  if (String((rows[0] || [])[0] || "").trim() === "Вид") start = 1;
+  var changed = false, count = 0;
+  if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
+  for (var i = start; i < rows.length; i++) {
+    var row = rows[i] || [];
+    var kind = String(row[0] || "").trim(), val = String(row[1] || "").trim();
+    if (!kind || !val || val === "__new__" || DICT_KINDS.indexOf(kind) === -1) continue;
+    if (!Array.isArray(appSettings.dicts[kind])) appSettings.dicts[kind] = [];
+    var key = val.toLowerCase().replace(/ё/g, "е");
+    var exists = appSettings.dicts[kind].some(function(x) { return String(x || "").trim().toLowerCase().replace(/ё/g, "е") === key; });
+    if (!exists) { appSettings.dicts[kind].push(val); changed = true; count++; }
+  }
+  if (changed) saveCfg();
+  return count;
+}
+async function pushDictsSnapshot() {
+  try {
+    if (!navigator.onLine) return false;
+    var url = String(appSettings.gsheetWriteUrl || "").trim();
+    if (!url) return false;
+    await sendGsPayload(url, { action: "replace", sheet: "Dictionaries", items: dictLocalItems() });
+    try { localStorage.removeItem("md_dicts_dirty"); } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 async function syncSheetData(manual) {
   if (syncBusy) return false;
@@ -1321,12 +1402,16 @@ async function syncSheetData(manual) {
   try {
     if (readGsQueue().length) await flushGsQueue();
     var expPromise = expId ? fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid).then(function(t) { return { ok: true, list: mapGSheetExpenses(t) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
-    var buyPromise = buyId ? fetchGSheetTable(buyId, GSHEET_BUY_SHEET, 30000, buyGid).then(function(t) { return { ok: true, list: mapGSheetBuy(t) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
+    var buyPromise = buyId ? fetchGSheetTable(buyId, GSHEET_BUY_SHEET, 30000, buyGid).then(function(t) { return { ok: true, list: mapGSheetBuy(t), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
+    var dictPromise = fetchGSheetTable(id, "Dictionaries", 20000).then(function(t) { return { ok: true, table: t }; }, function() { return { ok: false }; });
     var tables = await Promise.all([
       fetchGSheetTable(id, "All", 45000),
       fetchGSheetTable(id, "Notes", 20000),
       fetchGSheetTable(id, "Vacations", 20000)
     ]);
+    var allHasRemCol = sheetTableHasColumn(tables[0], "Напоминание");
+    var remSchemaMigrated = false;
+    try { remSchemaMigrated = localStorage.getItem("md_rem_schema_ver") === "20261221"; } catch (e) {}
     var all = mapGSheetAll(tables[0]);
     var notes = mapGSheetNotes(tables[1]);
     var vacs = mapGSheetVacations(tables[2]);
@@ -1334,10 +1419,18 @@ async function syncSheetData(manual) {
     var rem = {};
     (appData.All || []).forEach(function(t) { if (t && t.Идентификатор && t.Напоминание) rem[t.Идентификатор] = { Напоминание: t.Напоминание, НапоминаниеОтправлено: !!t.НапоминаниеОтправлено }; });
     all.forEach(function(t) {
-      var r = rem[t.Идентификатор]; if (!r) return;
-      var newRem = t.ДатаВыполнения || r.Напоминание;
-      t.Напоминание = newRem;
-      t.НапоминаниеОтправлено = (newRem === r.Напоминание) ? r.НапоминаниеОтправлено : false;
+      var r = rem[t.Идентификатор];
+      var sheetRem = String(t.Напоминание || "");
+      if (sheetRem) {
+        t.Напоминание = sheetRem;
+        t.НапоминаниеОтправлено = (r && r.Напоминание === sheetRem) ? r.НапоминаниеОтправлено : false;
+      } else if (r && (!allHasRemCol || !remSchemaMigrated)) {
+        var newRem = t.ДатаВыполнения || r.Напоминание;
+        t.Напоминание = newRem;
+        t.НапоминаниеОтправлено = (newRem === r.Напоминание) ? r.НапоминаниеОтправлено : false;
+      } else {
+        t.Напоминание = ""; t.НапоминаниеОтправлено = false;
+      }
     });
     appData.All = all;
     appData.Notes = notes;
@@ -1351,14 +1444,35 @@ async function syncSheetData(manual) {
     var bu = await buyPromise;
     if (bu && bu.ok) {
       var newBuy = bu.list || [];
+      var buyHasRemCol = sheetTableHasColumn(bu.table, "Напоминание");
       newBuy.forEach(function(l) {
-        var r = l && buyRem[l.Идентификатор]; if (!r) return;
-        var newRem = l.Дата || r.Напоминание;
-        l.Напоминание = newRem;
-        l.НапоминаниеОтправлено = (newRem === r.Напоминание) ? r.НапоминаниеОтправлено : false;
+        var r = l && buyRem[l.Идентификатор];
+        var sheetRem = String(l.Напоминание || "");
+        if (sheetRem) {
+          l.Напоминание = sheetRem;
+          l.НапоминаниеОтправлено = (r && r.Напоминание === sheetRem) ? r.НапоминаниеОтправлено : false;
+        } else if (r && (!buyHasRemCol || !remSchemaMigrated)) {
+          var newRem = l.Дата || r.Напоминание;
+          l.Напоминание = newRem;
+          l.НапоминаниеОтправлено = (newRem === r.Напоминание) ? r.НапоминаниеОтправлено : false;
+        } else {
+          l.Напоминание = ""; l.НапоминаниеОтправлено = false;
+        }
       });
+      if (buyHasRemCol) buyHasRemCol = true;
       appData.Buy = newBuy;
     }
+    if (allHasRemCol && !remSchemaMigrated) { try { localStorage.setItem("md_rem_schema_ver", "20261221"); } catch (e) {} }
+    var dictRes = await dictPromise;
+    var dictHas = false, dictMerged = 0;
+    if (dictRes && dictRes.ok && dictRes.table) {
+      dictHas = dictTableHasValues(dictRes.table);
+      if (dictHas) dictMerged = mergeDictsFromTable(dictRes.table);
+    }
+    var localDictItems = dictLocalItems();
+    var dictsDirty = false;
+    try { dictsDirty = localStorage.getItem("md_dicts_dirty") === "1"; } catch (e) {}
+    if (localDictItems.length && (dictsDirty || !dictHas)) await pushDictsSnapshot();
     saveSt();
     var now = Date.now();
     localStorage.setItem("md_sheet_ts", String(now));

@@ -22,8 +22,9 @@ var CONFIG = {
   All: {
     name: "All",
     idCol: 7,
-    fields: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела"],
-    header: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Идентификатор"]
+    legacyFields: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела"],
+    fields: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Напоминание", "Дата"],
+    header: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Идентификатор", "Напоминание", "Дата"]
   },
   Notes: {
     name: "Notes",
@@ -49,6 +50,10 @@ var CONFIG = {
     spreadsheetId: "1N6maU51Dt24FokoyJYFBDNtHFCS2_iB7",
     sheetGid: 738684742,
     buy: true
+  },
+  Dictionaries: {
+    name: "Dictionaries",
+    dicts: true
   }
 };
 
@@ -107,11 +112,16 @@ function handlePayload(payload) {
     if (!sh && allSh.length) sh = allSh[0];
   }
   if (!sh) sh = ss.getSheetByName(cfg.name);
+  if (!sh && cfg.dicts) sh = ss.insertSheet(cfg.name);
   if (!sh) return jsonOut({ ok: false, error: "no sheet " + cfg.name });
   var action = String(payload.action || "");
   var tz = ss.getSpreadsheetTimeZone() || "GMT+3";
   var itemList = payload.items || (payload.item ? [payload.item] : []);
   var idList = normalizeIds(payload.ids && payload.ids.length ? payload.ids : itemList.map(function(x) { return x && x.Идентификатор; }).concat(payload.id ? [payload.id] : []));
+  if (cfg.dicts) {
+    if (action === "replace" || action === "upsert") return replaceDicts(sh, itemList);
+    return jsonOut({ ok: false, error: "unknown action" });
+  }
   if (cfg.expenses) {
     if (action === "upsert") return upsertExpenses(sh, itemList, tz);
     if (action === "delete") return deleteExpenses(ss, sh, idList, itemList, tz);
@@ -158,7 +168,9 @@ function ensureDeletedSheet(ss, header) {
     sh.getRange(1, 1, 1, header.length).setValues([header]);
   } else {
     var first = sh.getRange(1, 1, 1, header.length).getValues()[0];
-    if (!String(first[0] || "").trim()) sh.getRange(1, 1, 1, header.length).setValues([header]);
+    var need = false;
+    for (var i = 0; i < header.length; i++) if (String(first[i] || "").trim() !== header[i]) { need = true; break; }
+    if (need) sh.getRange(1, 1, 1, header.length).setValues([header]);
   }
   return sh;
 }
@@ -167,7 +179,7 @@ function appendDeletedRows(sh, rows) {
   var start = sh.getLastRow() + 1;
   sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
 }
-var MAIN_DELETED_HEADER = ["ДатаУдаления", "Лист", "Идентификатор", "ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Период", "ТекстЗаписи", "ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"];
+var MAIN_DELETED_HEADER = ["ДатаУдаления", "Лист", "Идентификатор", "ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Период", "ТекстЗаписи", "ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий", "Напоминание", "Дата"];
 function rowObjectsForIds(sh, cfg, ids) {
   var out = {};
   var lastRow = sh.getLastRow();
@@ -256,7 +268,8 @@ function writeTaskView(ss, name, rows) {
   if (sh.getLastRow() < 1 || !String(sh.getRange(1, 1).getValue() || "").trim()) sh.getRange(1, 1, 1, 7).setValues([header]);
   if (rows.length) sh.getRange(2, 1, rows.length, 7).setValues(rows);
 }
-var BUY_DELETED_HEADER = ["ДатаУдаления", "Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено"];
+var BUY_HEADER = ["Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено", "Напоминание"];
+var BUY_DELETED_HEADER = ["ДатаУдаления", "Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено", "Напоминание"];
 function buyListsFromSheet(sh, ids) {
   var out = {};
   var info = buyRowsMap(sh);
@@ -264,27 +277,31 @@ function buyListsFromSheet(sh, ids) {
   if (lastRow >= info.start) {
     var lastCol = Math.max(sh.getLastColumn(), 11);
     var vals = sh.getRange(info.start, 1, lastRow - info.start + 1, lastCol).getValues();
+    var head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function(x) { return String(x || "").trim(); });
+    function ci(n, def) { var k = head.indexOf(n); return k >= 0 ? k : def; }
+    var cName = ci("Название", 0), cDate = ci("Дата", 1), cStat = ci("Статус", 2), cItem = ci("Товар", 3), cQty = ci("Количество", 4), cUnit = ci("Единица", 5), cPlace = ci("Место", 6), cBought = ci("Куплено", 7), cRow = ci("ИдентификаторСтроки", 9), cCancel = ci("Отменено", 10), cRem = ci("Напоминание", -1);
     (ids || []).forEach(function(id) {
       var rows = info.map[id];
       if (!rows || !rows.length) return;
-      var list = { Идентификатор: id, Название: "", Дата: "", Статус: "", Товары: [] };
+      var list = { Идентификатор: id, Название: "", Дата: "", Статус: "", Напоминание: "", Товары: [] };
       rows.forEach(function(rr) {
         var row = vals[rr - info.start] || [];
-        if (!list.Название) list.Название = row[0] || "";
-        if (!list.Дата) list.Дата = row[1] || "";
-        if (!list.Статус) list.Статус = row[2] || "";
-        var itemName = String(row[3] || "").trim();
-        var rowId = String(row[9] || "").trim();
+        if (!list.Название) list.Название = row[cName] || "";
+        if (!list.Дата) list.Дата = row[cDate] || "";
+        if (!list.Статус) list.Статус = row[cStat] || "";
+        if (!list.Напоминание && cRem >= 0) list.Напоминание = row[cRem] || "";
+        var itemName = String(row[cItem] || "").trim();
+        var rowId = String(row[cRow] || "").trim();
         if (!itemName && (!rowId || rowId === id + "-meta")) return;
-        var bought = /^(true|1|да|yes|куплено|✓|☑|x|х)$/i.test(String(row[7] || "").trim());
-        var canceled = /^(true|1|да|yes|куплено|✓|☑|x|х)$/i.test(String(row[10] || "").trim());
+        var bought = /^(true|1|да|yes|куплено|✓|☑|x|х)$/i.test(String(row[cBought] || "").trim());
+        var canceled = /^(true|1|да|yes|куплено|✓|☑|x|х)$/i.test(String(row[cCancel] || "").trim());
         if (canceled) bought = false;
         list.Товары.push({
           Идентификатор: rowId || (id + "-r" + list.Товары.length),
           Товар: itemName,
-          Количество: Number(row[4]) || 0,
-          Единица: String(row[5] || "шт"),
-          Место: row[6] || "",
+          Количество: Number(row[cQty]) || 0,
+          Единица: String(row[cUnit] || "шт"),
+          Место: row[cPlace] || "",
           Куплено: bought,
           Отменено: canceled
         });
@@ -312,14 +329,14 @@ function archiveBuyDeleted(ss, sh, ids, items, tz) {
     var dateVal = list.Дата ? appDateVal(list.Дата, tz) : "";
     var goods = list.Товары || [];
     if (!goods.length) {
-      rows.push([delTs, name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", ""]);
+      rows.push([delTs, name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", "", deletedValText(list.Напоминание, tz)]);
     } else {
       goods.forEach(function(g, idx) {
         g = g || {};
         var rowId = String(g.Идентификатор || (listId + "-r" + idx)).trim();
         var canceled = !!g.Отменено;
         var bought = !canceled && !!g.Куплено;
-        rows.push([delTs, name, dateVal, status, g.Товар || "", Number(g.Количество) || 0, g.Единица || "шт", g.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE"]);
+        rows.push([delTs, name, dateVal, status, g.Товар || "", Number(g.Количество) || 0, g.Единица || "шт", g.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", deletedValText(list.Напоминание, tz)]);
       });
     }
   });
@@ -355,15 +372,15 @@ function buyRowsMap(sh) {
   return { start: start, map: map };
 }
 function upsertBuy(sh, items, tz) {
-  var header = ["Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено"];
-  var lastRow = sh.getLastRow();
-  if (lastRow < 1 || !/Название/i.test(String(sh.getRange(1, 1).getValue() || ""))) {
-    sh.getRange(1, 1, 1, 11).setValues([header]);
-  } else {
-    var headVals = sh.getRange(1, 1, 1, 11).getValues()[0];
-    if (!String(headVals[10] || "").trim()) sh.getRange(1, 11, 1, 1).setValues([["Отменено"]]);
-  }
+  var layout = ensureHeaderCols(sh, BUY_HEADER);
   var info = buyRowsMap(sh);
+  function mkRow(name, dateVal, status, itemName, qty, unit, place, bought, listId, rowId, canceled, remVal) {
+    var arr = [];
+    for (var z = 0; z < layout.width; z++) arr.push("");
+    function set(n, v) { var c = layout.col[n]; if (c) arr[c - 1] = v; }
+    set("Название", name); set("Дата", dateVal); set("Статус", status); set("Товар", itemName); set("Количество", qty); set("Единица", unit); set("Место", place); set("Куплено", bought); set("Идентификатор", listId); set("ИдентификаторСтроки", rowId); set("Отменено", canceled); set("Напоминание", remVal);
+    return arr;
+  }
   var deleteSet = {}, appended = [], updated = 0;
   for (var n = 0; n < items.length; n++) {
     var list = items[n]; if (!list) continue;
@@ -371,10 +388,11 @@ function upsertBuy(sh, items, tz) {
     var existing = (info.map[listId] || []).slice();
     var goods = list.Товары || [];
     var dateVal = list.Дата ? appDateVal(list.Дата, tz) : "";
+    var remVal = list.Напоминание ? appDateVal(list.Напоминание, tz) : "";
     var name = list.Название || "Список покупок", status = list.Статус || "Черновик";
     if (!goods.length) {
-      var metaRow = [name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", ""];
-      if (existing.length) { var mr = existing.shift(); sh.getRange(mr, 1, 1, 11).setValues([metaRow]); updated++; }
+      var metaRow = mkRow(name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", "", remVal);
+      if (existing.length) { var mr = existing.shift(); sh.getRange(mr, 1, 1, layout.width).setValues([metaRow]); updated++; }
       else appended.push(metaRow);
     } else {
       for (var g = 0; g < goods.length; g++) {
@@ -382,8 +400,8 @@ function upsertBuy(sh, items, tz) {
         var rowId = String(it.Идентификатор || (listId + "-r" + g)).trim();
         var canceled = !!it.Отменено;
         var bought = !canceled && !!it.Куплено;
-        var vals = [name, dateVal, status, it.Товар || "", Number(it.Количество) || 0, it.Единица || "шт", it.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE"];
-        if (existing.length) { var tr = existing.shift(); sh.getRange(tr, 1, 1, 11).setValues([vals]); updated++; }
+        var vals = mkRow(name, dateVal, status, it.Товар || "", Number(it.Количество) || 0, it.Единица || "шт", it.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", remVal);
+        if (existing.length) { var tr = existing.shift(); sh.getRange(tr, 1, 1, layout.width).setValues([vals]); updated++; }
         else appended.push(vals);
       }
     }
@@ -391,7 +409,7 @@ function upsertBuy(sh, items, tz) {
   }
   var dels = Object.keys(deleteSet).map(Number).sort(function(a, b) { return b - a; });
   dels.forEach(function(rr) { sh.deleteRow(rr); });
-  if (appended.length) sh.getRange(sh.getLastRow() + 1, 1, appended.length, 11).setValues(appended);
+  if (appended.length) sh.getRange(sh.getLastRow() + 1, 1, appended.length, layout.width).setValues(appended);
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: dels.length });
 }
@@ -428,7 +446,15 @@ function expensesRowsMap(sh) {
   return { start: start, map: map };
 }
 function upsertExpenses(sh, items, tz) {
+  var layout = ensureHeaderCols(sh, EXP_HEADER);
   var info = expensesRowsMap(sh);
+  function mkRow(dateVal, num, typeName, sum, desc, docId, rowId, typeId) {
+    var arr = [];
+    for (var z = 0; z < layout.width; z++) arr.push("");
+    function set(n, v) { var c = layout.col[n]; if (c) arr[c - 1] = v; }
+    set("Дата", dateVal); set("Номер", num); set("ВидРасхода", typeName); set("СуммаРасхода", sum); set("Описание", desc); set("Идентификатор", docId); set("ИдентификаторСтроки", rowId); set("ВидРасходаИд", typeId);
+    return arr;
+  }
   var deleteSet = {};
   var appended = [];
   var updated = 0;
@@ -444,10 +470,10 @@ function upsertExpenses(sh, items, tz) {
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r] || {};
       var rowId = String(row.Идентификатор || (docId + "-r" + r)).trim();
-      var vals = [dateVal, num, row.ВидРасходаНаименование || "", Number(row.СуммаРасхода) || 0, row.Описание || "", docId, rowId];
+      var vals = mkRow(dateVal, num, row.ВидРасходаНаименование || "", Number(row.СуммаРасхода) || 0, row.Описание || "", docId, rowId, row.ВидРасхода || "");
       if (existing.length) {
         var targetRow = existing.shift();
-        sh.getRange(targetRow, 1, 1, 7).setValues([vals]);
+        sh.getRange(targetRow, 1, 1, layout.width).setValues([vals]);
         updated++;
       } else {
         appended.push(vals);
@@ -457,30 +483,33 @@ function upsertExpenses(sh, items, tz) {
   }
   var dels = Object.keys(deleteSet).map(Number).sort(function(a, b) { return b - a; });
   dels.forEach(function(rr) { sh.deleteRow(rr); });
-  if (appended.length) {
-    sh.getRange(sh.getLastRow() + 1, 1, appended.length, 7).setValues(appended);
-  }
+  if (appended.length) sh.getRange(sh.getLastRow() + 1, 1, appended.length, layout.width).setValues(appended);
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: dels.length });
 }
-var EXP_DELETED_HEADER = ["ДатаУдаления", "Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор", "ИдентификаторСтроки"];
+var EXP_HEADER = ["Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор", "ИдентификаторСтроки", "ВидРасходаИд"];
+var EXP_DELETED_HEADER = ["ДатаУдаления", "Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор", "ИдентификаторСтроки", "ВидРасходаИд"];
 function expenseDocsFromSheet(sh, ids) {
   var out = {};
   var info = expensesRowsMap(sh);
   var lastRow = sh.getLastRow();
   if (lastRow >= info.start) {
-    var vals = sh.getRange(info.start, 1, lastRow - info.start + 1, 7).getValues();
+    var lastCol = Math.max(sh.getLastColumn(), 7);
+    var vals = sh.getRange(info.start, 1, lastRow - info.start + 1, lastCol).getValues();
+    var head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function(x) { return String(x || "").trim(); });
+    function ci(n, def) { var k = head.indexOf(n); return k >= 0 ? k : def; }
+    var cDate = ci("Дата", 0), cNum = ci("Номер", 1), cType = ci("ВидРасхода", 2), cSum = ci("СуммаРасхода", 3), cDesc = ci("Описание", 4), cRow = ci("ИдентификаторСтроки", 6), cTypeId = ci("ВидРасходаИд", -1);
     (ids || []).forEach(function(id) {
       var rows = info.map[id];
       if (!rows || !rows.length) return;
       var doc = { Идентификатор: id, Дата: "", Номер: "", Содержание: "", Сумма: 0, Расходы: [] };
       rows.forEach(function(rr) {
         var row = vals[rr - info.start] || [];
-        if (!doc.Дата && row[0]) doc.Дата = row[0];
-        if (!doc.Номер && row[1]) doc.Номер = row[1];
-        var sum = Number(row[3]) || 0;
+        if (!doc.Дата && row[cDate]) doc.Дата = row[cDate];
+        if (!doc.Номер && row[cNum]) doc.Номер = row[cNum];
+        var sum = Number(row[cSum]) || 0;
         doc.Сумма += sum;
-        doc.Расходы.push({ Идентификатор: String(row[6] || ""), ВидРасходаНаименование: row[2] || "", СуммаРасхода: sum, Описание: row[4] || "" });
+        doc.Расходы.push({ Идентификатор: String(row[cRow] || ""), ВидРасхода: cTypeId >= 0 ? (row[cTypeId] || "") : "", ВидРасходаНаименование: row[cType] || "", СуммаРасхода: sum, Описание: row[cDesc] || "" });
       });
       out[id] = doc;
     });
@@ -504,11 +533,11 @@ function archiveExpensesDeleted(ss, sh, ids, items, tz) {
     var num = doc.Номер || "";
     var lines = doc.Расходы || [];
     if (!lines.length) {
-      rows.push([delTs, dateVal, num, "", Number(doc.Сумма) || 0, doc.Содержание || "", docId, docId + "-meta"]);
+      rows.push([delTs, dateVal, num, "", Number(doc.Сумма) || 0, doc.Содержание || "", docId, docId + "-meta", ""]);
     } else {
       lines.forEach(function(r, idx) {
         r = r || {};
-        rows.push([delTs, dateVal, num, r.ВидРасходаНаименование || "", Number(r.СуммаРасхода) || 0, r.Описание || "", docId, r.Идентификатор || (docId + "-r" + idx)]);
+        rows.push([delTs, dateVal, num, r.ВидРасходаНаименование || "", Number(r.СуммаРасхода) || 0, r.Описание || "", docId, r.Идентификатор || (docId + "-r" + idx), r.ВидРасхода || ""]);
       });
     }
   });
@@ -563,42 +592,129 @@ function buildIdMap(sh, cfg, hasHeader, idCol) {
   return map;
 }
 
+function ensureHeaderCols(sh, headerList) {
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow < 1) {
+    sh.getRange(1, 1, 1, headerList.length).setValues([headerList]);
+  } else {
+    var firstCell = String(sh.getRange(1, 1).getValue() || "").trim();
+    if (firstCell !== headerList[0]) {
+      sh.insertRowBefore(1);
+      var hdr0 = headerList.slice();
+      for (var z = hdr0.length; z < Math.max(lastCol, headerList.length); z++) hdr0.push("");
+      sh.getRange(1, 1, 1, hdr0.length).setValues([hdr0]);
+    }
+  }
+  var w2 = Math.max(1, sh.getLastColumn());
+  var h2 = sh.getRange(1, 1, 1, w2).getValues()[0].map(function(x) { return String(x || "").trim(); });
+  var changed2 = false;
+  headerList.forEach(function(name) {
+    if (!name || h2.indexOf(name) !== -1) return;
+    var blank = -1;
+    for (var bi = 0; bi < h2.length; bi++) if (!h2[bi]) { blank = bi; break; }
+    if (blank >= 0) h2[blank] = name; else h2.push(name);
+    changed2 = true;
+  });
+  if (changed2) sh.getRange(1, 1, 1, h2.length).setValues([h2]);
+  var map = {};
+  h2.forEach(function(n, i) { if (n && map[n] === undefined) map[n] = i + 1; });
+  return { header: h2, col: map, width: h2.length };
+}
+function ensureMainSheetLayout(sh, cfg) {
+  var header = (cfg.header || []).slice();
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  var has = sheetHasHeader(sh, cfg);
+  if (lastRow > 0 && !has) {
+    var legacy = cfg.legacyFields || cfg.fields || [];
+    var width = Math.max(lastCol, cfg.idCol || 1, header.length);
+    var hdr = [];
+    for (var i = 0; i < width; i++) {
+      var colNo = i + 1;
+      if (colNo === cfg.idCol) hdr.push("Идентификатор");
+      else if (i < legacy.length) hdr.push(legacy[i]);
+      else hdr.push("");
+    }
+    sh.insertRowBefore(1);
+    sh.getRange(1, 1, 1, width).setValues([hdr]);
+    lastRow = sh.getLastRow(); lastCol = sh.getLastColumn();
+  } else if (lastRow < 1) {
+    sh.getRange(1, 1, 1, header.length).setValues([header]);
+    lastRow = 1; lastCol = header.length;
+  }
+  var width2 = Math.max(1, sh.getLastColumn());
+  var head = sh.getRange(1, 1, 1, width2).getValues()[0].map(function(x) { return String(x || "").trim(); });
+  var changed = false;
+  header.forEach(function(name) {
+    if (!name || head.indexOf(name) !== -1) return;
+    var blank = -1;
+    for (var bi = 0; bi < head.length; bi++) if (!head[bi]) { blank = bi; break; }
+    if (blank >= 0) head[blank] = name; else head.push(name);
+    changed = true;
+  });
+  if (changed) sh.getRange(1, 1, 1, head.length).setValues([head]);
+  var map = {};
+  head.forEach(function(n, i) { if (n && map[n] === undefined) map[n] = i + 1; });
+  return { header: head, col: map, idCol: map["Идентификатор"] || cfg.idCol || 1, width: head.length };
+}
+function fieldValue(cfg, it, f) {
+  var v = it ? it[f] : "";
+  if (v === undefined || v === null) v = "";
+  if (f === "КоличествоДней") v = Number(v) || 0;
+  return v;
+}
 function rowValues(cfg, it) {
   var arr = [];
-  for (var i = 0; i < cfg.fields.length; i++) {
-    var f = cfg.fields[i];
-    var v = it ? it[f] : "";
-    if (v === undefined || v === null) v = "";
-    if (f === "КоличествоДней") v = Number(v) || 0;
-    arr.push(v);
-  }
+  for (var i = 0; i < cfg.fields.length; i++) arr.push(fieldValue(cfg, it, cfg.fields[i]));
   return arr;
+}
+function replaceDicts(sh, items) {
+  var layout = ensureHeaderCols(sh, ["Вид", "Значение"]);
+  var rows = [], seen = {};
+  (items || []).forEach(function(it) {
+    if (!it) return;
+    var kind = String(it.kind || it["Вид"] || "").trim();
+    var val = String(it.value || it["Значение"] || "").trim();
+    if (!kind || !val || val === "__new__") return;
+    var k = kind + "|" + val.toLowerCase().replace(/ё/g, "е");
+    if (seen[k]) return; seen[k] = 1;
+    rows.push([kind, val]);
+  });
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(sh.getLastColumn(), 2)).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, 2).setValues(rows);
+  SpreadsheetApp.flush();
+  return jsonOut({ ok: true, count: rows.length });
 }
 
 function upsert(sh, cfg, items) {
-  var hasHeader = sheetHasHeader(sh, cfg);
-  var idCol = findIdCol(sh, cfg, hasHeader);
-  var ids = buildIdMap(sh, cfg, hasHeader, idCol);
-  var appended = [];
-  var updated = 0;
+  var layout = ensureMainSheetLayout(sh, cfg);
+  var ids = buildIdMap(sh, cfg, true, layout.idCol);
+  var appended = [], updated = 0;
   for (var n = 0; n < items.length; n++) {
-    var it = items[n];
-    if (!it) continue;
-    var id = String(it.Идентификатор || "").trim();
-    if (!id) continue;
-    var vals = rowValues(cfg, it);
+    var it = items[n]; if (!it) continue;
+    var id = String(it.Идентификатор || "").trim(); if (!id) continue;
     var row = ids[id];
     if (row) {
-      sh.getRange(row, 1, 1, cfg.fields.length).setValues([vals]);
+      for (var f = 0; f < cfg.fields.length; f++) {
+        var name = cfg.fields[f], colNo = layout.col[name];
+        if (!colNo) continue;
+        sh.getRange(row, colNo, 1, 1).setValue(fieldValue(cfg, it, name));
+      }
       updated++;
     } else {
-      appended.push(vals.concat([id]));
-      ids[id] = -1;
+      var arr = [];
+      for (var k = 0; k < layout.width; k++) arr.push("");
+      for (var f2 = 0; f2 < cfg.fields.length; f2++) {
+        var nm = cfg.fields[f2], cNo = layout.col[nm];
+        if (cNo) arr[cNo - 1] = fieldValue(cfg, it, nm);
+      }
+      var idNo = layout.col["Идентификатор"] || layout.idCol;
+      arr[idNo - 1] = id;
+      appended.push(arr); ids[id] = -1;
     }
   }
   if (appended.length) {
     var startRow = sh.getLastRow() + 1;
-    sh.getRange(startRow, 1, appended.length, cfg.fields.length + 1).setValues(appended);
+    sh.getRange(startRow, 1, appended.length, layout.width).setValues(appended);
   }
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, updated: updated, appended: appended.length });

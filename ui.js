@@ -28,7 +28,63 @@ window.__mdTouchAxis = null;
   }, { passive: true, capture: true });
   document.addEventListener("touchend", reset, { passive: true, capture: true });
   document.addEventListener("touchcancel", reset, { passive: true, capture: true });
+  document.addEventListener("touchmove", function(e) {
+    if (window.__mdSelecting && e.cancelable) e.preventDefault();
+  }, { passive: false, capture: true });
 })();
+var __selAuto = null, __selAutoSeq = 0;
+function mdFindScrollHost(el) {
+  var p = el ? el.parentElement : null;
+  while (p && p !== document.body && p !== document.documentElement) {
+    if (p.nodeType === 1) {
+      var cs = getComputedStyle(p);
+      var oy = cs.overflowY || cs.overflow || "";
+      if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight + 2) return p;
+    }
+    p = p.parentElement;
+  }
+  return null;
+}
+function mdStopSelectionAutoScroll() {
+  if (__selAuto && __selAuto.raf) cancelAnimationFrame(__selAuto.raf);
+  __selAuto = null;
+  window.__mdSelecting = false;
+  try { document.body.classList.remove("sel-active"); } catch (e) {}
+}
+function mdStartSelectionAutoScroll(anchorEl, getPoint, repaint) {
+  if (__selAuto && __selAuto.raf) cancelAnimationFrame(__selAuto.raf);
+  var host = mdFindScrollHost(anchorEl);
+  var token = ++__selAutoSeq, lastT = 0;
+  window.__mdSelecting = true;
+  try { document.body.classList.add("sel-active"); } catch (e) {}
+  function step(ts) {
+    if (!__selAuto || __selAuto.token !== token) return;
+    var pt = getPoint(); if (!pt) { __selAuto.raf = requestAnimationFrame(step); return; }
+    var dt = lastT ? Math.min(2.4, Math.max(0.5, (ts - lastT) / 16.67)) : 1; lastT = ts;
+    var topLimit, bottomLimit;
+    if (host && host.isConnected) {
+      var r = host.getBoundingClientRect(); topLimit = r.top + 36; bottomLimit = r.bottom - 36;
+    } else {
+      host = null;
+      var hdr = document.getElementById("appHdr");
+      var topBase = hdr ? Math.max(0, hdr.getBoundingClientRect().bottom) : 50;
+      var dock = document.getElementById("dock");
+      var dockTop = (dock && getComputedStyle(dock).display !== "none" && !document.body.classList.contains("tab-settings")) ? dock.getBoundingClientRect().top : window.innerHeight;
+      topLimit = topBase + 56; bottomLimit = Math.min(window.innerHeight, dockTop) - 56;
+    }
+    var delta = 0;
+    if (pt.y < topLimit) { var dTop = topLimit - pt.y; delta = -Math.min(30, 2 + dTop * 0.32); }
+    else if (pt.y > bottomLimit) { var dBot = pt.y - bottomLimit; delta = Math.min(30, 2 + dBot * 0.32); }
+    if (delta) {
+      var moved = 0;
+      if (host) { var before = host.scrollTop; host.scrollTop = before + delta * dt; moved = host.scrollTop - before; }
+      else { var by = window.scrollY || window.pageYOffset || 0; window.scrollBy(0, delta * dt); var ay = window.scrollY || window.pageYOffset || 0; moved = ay - by; }
+      if (moved) repaint();
+    }
+    if (__selAuto && __selAuto.token === token) __selAuto.raf = requestAnimationFrame(step);
+  }
+  __selAuto = { token: token, raf: requestAnimationFrame(step) };
+}
 var expandedStacks = new Set(), stackRiseKey = "";
 try {
   var __st = JSON.parse(localStorage.getItem("md_stack_open") || "[]") || [];
@@ -1251,7 +1307,7 @@ function bindExpRows() {
     if (!row) return;
     var copyBtn = wrap.querySelector(".exp-row-btn.copy"), delBtn = wrap.querySelector(".exp-row-btn.del");
     var base = 0, sx = 0, sy = 0, dragging = false, moved = false, lpTimer = null, pressTimer = null, lpFired = false, dx = 0, side = 0, hotSide = 0, lastY = 0, paintState = false;
-    var expPaintOrig = null, expPaintAnchor = null;
+    var expPaintOrig = null, expPaintAnchor = null, expCurX = 0, expCurY = 0;
     function clearHot() {
       hotSide = 0;
       [copyBtn, delBtn].forEach(function(b) { if (b) { b.classList.remove("hot"); b.style.removeProperty("--hot-w"); } });
@@ -1274,6 +1330,7 @@ function bindExpRows() {
       if (base !== 0) { row.style.transition = "transform 0.26s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); }
     };
     function paintRange(x, y) {
+      expCurX = x; expCurY = y;
       if (!expPaintAnchor) return;
       var pad = 24;
       var left = Math.min(expPaintAnchor.left, x - pad), right = Math.max(expPaintAnchor.right, x + pad);
@@ -1291,6 +1348,7 @@ function bindExpRows() {
     }
     function end(e) {
       clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing");
+      mdStopSelectionAutoScroll();
       if (lpFired) { lpFired = false; sx = 0; sy = 0; dragging = false; clearHot(); return; }
       if (dragging) {
         dragging = false; sx = 0; sy = 0;
@@ -1321,6 +1379,7 @@ function bindExpRows() {
       closeAllExpRowSwipes(wrap);
       clearHot();
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; dx = base; dragging = false; moved = false; lpFired = false;
+      expCurX = e.clientX; expCurY = e.clientY; mdStopSelectionAutoScroll();
       side = base > 0 ? 1 : (base < 0 ? -1 : 0);
       clearTimeout(lpTimer); clearTimeout(pressTimer);
       if (base === 0) {
@@ -1335,6 +1394,7 @@ function bindExpRows() {
           paintState = !expRowSel.has(idx);
           if (paintState) expRowSel.add(idx); else expRowSel.delete(idx);
           refreshExpRowSelectionUI();
+          mdStartSelectionAutoScroll(row, function() { return { x: expCurX, y: expCurY }; }, function() { paintRange(expCurX, expCurY); });
           if (row.setPointerCapture) { try { row.setPointerCapture(e.pointerId); } catch (err) {} }
           if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
         }, 480);
@@ -1370,6 +1430,7 @@ function bindExpRows() {
     row.addEventListener("pointerup", end);
     row.addEventListener("pointercancel", function() {
       clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); sx = 0; sy = 0; dragging = false; moved = false; lpFired = false;
+      mdStopSelectionAutoScroll();
       row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0);
     });
     row.addEventListener("contextmenu", function(e) { e.preventDefault(); });
@@ -1908,7 +1969,7 @@ function bindCards(root) {
     var leftAct = wrap.querySelector(".sw-left"), rightAct = wrap.querySelector(".sw-right");
     var openShift = (tab === "All" || tab === "Buy") ? 136 : 84;
     var sx = 0, sy = 0, lastY = 0, dx = 0, baseOffset = 0, startOffset = 0, swipeSide = 0, dragging = false, moved = false, lpTimer = null, pressTimer = null, lpFired = false, hotAction = "", paintState = false;
-    var paintAnchorRect = null, paintOrig = null;
+    var paintAnchorRect = null, paintOrig = null, curX = 0, curY = 0;
     function setStackDx(d) { if (isStackTopWrap && stackEl && stackEl.classList.contains("collapsed")) stackEl.style.setProperty("--stack-dx", d + "px"); }
     function stackSelectTargets() {
       if (!stackEl || stackEl.classList.contains("expanded")) return [{ idx: idx, card: card }];
@@ -1953,6 +2014,7 @@ function bindCards(root) {
     }
     wrap._resetOffset = function() {
       clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot();
+      mdStopSelectionAutoScroll();
       card.classList.remove("sw-dragging", "sel-pressing");
       if (stackEl && isStackTopWrap) stackEl.classList.remove("stack-swiping");
       if (baseOffset !== 0) {
@@ -1995,7 +2057,8 @@ function bindCards(root) {
       if (card.classList.contains("sw-result") || e.target.closest(".sw-undo")) return;
       if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      sx = e.clientX; sy = e.clientY; lastY = e.clientY; dx = baseOffset; startOffset = baseOffset;
+      sx = e.clientX; sy = e.clientY; lastY = e.clientY; curX = e.clientX; curY = e.clientY; dx = baseOffset; startOffset = baseOffset;
+      mdStopSelectionAutoScroll();
       groupStack = (stackEl && isStackTopWrap && stackEl.classList.contains("collapsed")) ? stackEl : null;
       dragging = false; moved = false; lpFired = false; clearHot();
       swipeSide = baseOffset > 0 ? 1 : (baseOffset < 0 ? -1 : 0);
@@ -2022,12 +2085,14 @@ function bindCards(root) {
             else { selectedSet.delete(t.idx); t.card.classList.remove("selected"); }
           });
           updateSelBar();
+          mdStartSelectionAutoScroll(card, function() { return { x: curX, y: curY }; }, function() { paintMarquee(curX, curY); });
           if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
         }, 480);
       }
     });
     card.addEventListener("pointermove", function(e) {
       if (sx === 0 && sy === 0) return;
+      curX = e.clientX; curY = e.clientY;
       if (lpFired) {
         if (e.cancelable) e.preventDefault();
         paintMarquee(e.clientX, e.clientY);
@@ -2072,6 +2137,7 @@ function bindCards(root) {
     });
     function endGesture(e) {
       clearTimeout(lpTimer); clearTimeout(pressTimer);
+      mdStopSelectionAutoScroll();
       card.classList.remove("sw-dragging", "sel-pressing");
       if (window.__stackTouchUntil && Date.now() < window.__stackTouchUntil) {
         sx = 0; sy = 0; dragging = false; moved = false; lpFired = false; clearHot();
@@ -2123,6 +2189,7 @@ function bindCards(root) {
     card.addEventListener("pointerup", endGesture);
     card.addEventListener("pointercancel", function() {
       clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot(); sx = 0; sy = 0; dragging = false; moved = false; lpFired = false;
+      mdStopSelectionAutoScroll();
       card.classList.remove("sw-dragging", "sel-pressing");
       if (groupStack) groupStack.classList.remove("stack-swiping");
       card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
@@ -3963,7 +4030,7 @@ function bindBuyRows() {
     var allBtns = [cancelBtn, delBtn, copyBtn, boughtBtn];
     var base = 0, sx = 0, sy = 0, dragging = false, moved = false, dx = 0, side = 0, hotSide = 0, skipTap = false;
     var lpTimer = null, pressTimer = null, lpFired = false, lastY = 0, paintState = false;
-    var buyPaintOrig = null, buyPaintAnchor = null;
+    var buyPaintOrig = null, buyPaintAnchor = null, buyCurX = 0, buyCurY = 0;
     function clearHot() {
       hotSide = 0;
       allBtns.forEach(function(b) { if (b) { b.classList.remove("hot"); b.style.removeProperty("--hot-w"); } });
@@ -3981,8 +4048,9 @@ function bindBuyRows() {
       } else clearHot();
     }
     function setOffset(off) { base = off; row.style.transform = off ? "translateX(" + off + "px)" : ""; setBuyStackDx(off); wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8); }
-    wrap._resetBuyRow = function() { clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); if (stackEl && isStackTopWrap) stackEl.classList.remove("stack-swiping"); if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); } else setBuyStackDx(0); };
+    wrap._resetBuyRow = function() { clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); mdStopSelectionAutoScroll(); if (stackEl && isStackTopWrap) stackEl.classList.remove("stack-swiping"); if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); } else setBuyStackDx(0); };
     function paintRange(x, y) {
+      buyCurX = x; buyCurY = y;
       if (!buyPaintAnchor) return;
       var pad = 24;
       var left = Math.min(buyPaintAnchor.left, x - pad), right = Math.max(buyPaintAnchor.right, x + pad);
@@ -4016,6 +4084,7 @@ function bindBuyRows() {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       initBuyRowSwipes(wrap); clearHot();
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; dx = base; dragging = false; moved = false; skipTap = false; lpFired = false;
+      buyCurX = e.clientX; buyCurY = e.clientY; mdStopSelectionAutoScroll();
       groupStack = (stackEl && isStackTopWrap && stackEl.classList.contains("collapsed")) ? stackEl : null;
       side = base > 0 ? 1 : (base < 0 ? -1 : 0);
       clearTimeout(lpTimer); clearTimeout(pressTimer);
@@ -4034,6 +4103,7 @@ function bindBuyRows() {
           paintState = !selIds.every(function(id) { return buyRowSel.has(id); });
           selIds.forEach(function(id) { if (paintState) buyRowSel.add(id); else buyRowSel.delete(id); });
           updateBuyRowSelUI();
+          mdStartSelectionAutoScroll(wrap, function() { return { x: buyCurX, y: buyCurY }; }, function() { paintRange(buyCurX, buyCurY); });
           if (row.setPointerCapture) { try { row.setPointerCapture(e.pointerId); } catch (err) {} }
           if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
         }, 480);
@@ -4072,6 +4142,7 @@ function bindBuyRows() {
     function finishRow(e) {
       if (sx === 0 && sy === 0) return;
       clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing");
+      mdStopSelectionAutoScroll();
       if (window.__stackTouchUntil && Date.now() < window.__stackTouchUntil) {
         sx = 0; sy = 0; dragging = false; moved = false; lpFired = false; clearHot();
         row.style.transition = ""; row.style.transform = ""; return;
@@ -4107,6 +4178,7 @@ function bindBuyRows() {
     row.addEventListener("pointercancel", function() {
       if (sx === 0 && sy === 0) return;
       clearTimeout(lpTimer); clearTimeout(pressTimer); row.classList.remove("sel-pressing"); clearHot(); sx = 0; sy = 0; dragging = false; moved = false; lpFired = false;
+      mdStopSelectionAutoScroll();
       if (groupStack) groupStack.classList.remove("stack-swiping");
       if (base !== 0) { row.style.transition = "transform 0.24s cubic-bezier(0.22,1,0.36,1)"; setOffset(0); } else setBuyStackDx(0);
       groupStack = null;
@@ -4867,16 +4939,21 @@ function initPullRefresh() {
   function canPull() {
     return currentTab !== "Settings" && !document.body.classList.contains("modal-open") &&
       !document.body.classList.contains("kb-open") && !document.body.classList.contains("pp-open") &&
-      window.scrollY <= 0 && !getOpenSwipeWrap();
+      !window.__mdSelecting && window.scrollY <= 0 && !getOpenSwipeWrap();
   }
   document.addEventListener("touchstart", function(e) {
-    if (pullState.busy || connState.hold || e.touches.length !== 1 || !canPull()) return;
+    if (window.__mdSelecting || pullState.busy || connState.hold || e.touches.length !== 1 || !canPull()) return;
     var t = e.target;
     if (t && t.closest && t.closest(".dock, .page-picker, .csel, .csel-list, .desc-menu, .active-filters")) return;
     pullState.active = true; pullState.startY = e.touches[0].clientY; pullState.startX = e.touches[0].clientX; pullState.dist = 0; pullState.moved = false;
   }, { passive: true });
   document.addEventListener("touchmove", function(e) {
     if (!pullState.active) return;
+    if (window.__mdSelecting) {
+      pullState.active = false;
+      if (pullState.dist > 0) { pullState.dist = 0; updatePull(0); }
+      return;
+    }
     if (window.__mdTouchAxis === "h") {
       pullState.active = false; pullState.dist = 0; updatePull(0); return;
     }

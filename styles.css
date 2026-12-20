@@ -1865,3 +1865,7 @@ html[data-theme="light"] { --open-brd: rgba(224, 106, 0, 0.24); }
   border-color: var(--open-brd) !important;
   box-shadow: 0 0 0 1px var(--open-brd), var(--card-shadow) !important;
 }
+
+/* Selection mode: no native scroll/pull, auto-scroll is handled by JS */
+body.sel-active { overscroll-behavior: none !important; }
+body.sel-active .card, body.sel-active .buy-row, body.sel-active .exp-row { touch-action: none !important; }
