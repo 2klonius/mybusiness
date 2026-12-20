@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221m";
+var APP_VER = "20261221n";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -1567,8 +1567,12 @@ function reminderTargetActive(t, kind) {
 }
 function todayReminderCount() {
   var now = getTZNow(), today = now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate()), n = 0;
-  (appData.All || []).forEach(function(t) { if (reminderTargetActive(t, "All") && t.Напоминание && reminderDateStr(t.Напоминание) === today) n++; });
-  (appData.Buy || []).forEach(function(l) { if (reminderTargetActive(l, "Buy") && l.Напоминание && reminderDateStr(l.Напоминание) === today) n++; });
+  function dueNowOrOverdue(v) {
+    var d = reminderDateStr(v);
+    return !!d && d <= today;
+  }
+  (appData.All || []).forEach(function(t) { if (reminderTargetActive(t, "All") && t.Напоминание && dueNowOrOverdue(t.Напоминание)) n++; });
+  (appData.Buy || []).forEach(function(l) { if (reminderTargetActive(l, "Buy") && l.Напоминание && dueNowOrOverdue(l.Напоминание)) n++; });
   return n;
 }
 function updateReminderBadge() {
