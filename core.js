@@ -33,13 +33,14 @@ var GSHEET_EXPENSES_SHEET = "Expenses";
 var GSHEET_EXPENSES_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/15vWzQ2HtsjbAQ5imgv2Hyaz82PB6IvSo/edit?gid=874651627#gid=874651627";
 var GSHEET_BUY_SHEET = "Buy";
 var GSHEET_BUY_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1N6maU51Dt24FokoyJYFBDNtHFCS2_iB7/edit?gid=738684742#gid=738684742";
+var PUSH_WORKER_DEFAULT_URL = "https://my-business-push.2klonius.workers.dev";
 var DEFAULT_EMP = "Лисовский Максим Сергеевич";
 var appSettings = Object.assign({
   tz: 3, defEmp: DEFAULT_EMP, faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
   accent: "orange", uiStyle: "glass", density: "normal",
-  pushUrl: "", pushEnabled: false,
+  pushUrl: PUSH_WORKER_DEFAULT_URL, pushEnabled: false,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
 if (!appSettings.accent || ["blue","gold","orange"].indexOf(appSettings.accent) === -1) appSettings.accent = "orange";
@@ -61,6 +62,7 @@ if (appSettings.dataMode) { delete appSettings.dataMode; }
   if (!String(appSettings.gsheetWriteUrl || "").trim() || !/^https:\/\/script\.google\.com\//i.test(String(appSettings.gsheetWriteUrl || "").trim())) {
     appSettings.gsheetWriteUrl = GSHEET_WRITE_URL; dirty = true;
   }
+  if (!String(appSettings.pushUrl || "").trim()) { appSettings.pushUrl = PUSH_WORKER_DEFAULT_URL; dirty = true; }
   ["md_queue", "md_sync_state_Expenses", "md_sync_state_All", "md_sync_state_Notes", "md_sync_state_Vacations", "md_sync_last_Expenses", "md_sync_last_All", "md_sync_last_Notes", "md_sync_last_Vacations"].forEach(function(k) {
     try { localStorage.removeItem(k); } catch (e) {}
   });
@@ -71,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221h";
+var APP_VER = "20261221i";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
