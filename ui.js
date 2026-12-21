@@ -1944,18 +1944,18 @@ function pickMixedAmounts(rows, max) {
 function renderExpTypeChips() {
   var el = document.getElementById("erTypeChips"); if (!el) return;
   var rows = expenseHistoryRows(true);
-  el.innerHTML = expChipHtml(pickMixedUnique(rows, "type", 5), "setExpTypeChip");
+  el.innerHTML = expChipHtml(pickMixedUnique(rows, "type", 3), "setExpTypeChip");
 }
 function renderExpDescChips() {
   var el = document.getElementById("erDescChips"); if (!el) return;
   var typeEl = document.getElementById("er_type"), tv = expNormText(typeEl ? typeEl.value : "");
   var rows = expenseHistoryRows(true);
   var filter = tv ? function(r) { return expNormText(r.type) === tv; } : null;
-  var vals = pickMixedUnique(rows, "desc", 5, filter);
+  var vals = pickMixedUnique(rows, "desc", 3, filter);
   if (expIsTransportType(tv)) {
     var merged = ["Метро", "Автобус", "Трамвай", "МЦД"];
-    vals.forEach(function(v) { if (merged.length < 5 && !merged.some(function(x) { return expNormText(x) === expNormText(v); })) merged.push(v); });
-    vals = merged.slice(0, 5);
+    vals.forEach(function(v) { if (merged.length < 3 && !merged.some(function(x) { return expNormText(x) === expNormText(v); })) merged.push(v); });
+    vals = merged.slice(0, 3);
   }
   el.innerHTML = expChipHtml(vals, "addExpDescChip");
 }
@@ -1982,7 +1982,7 @@ function renderExpSumChips() {
   var el = document.getElementById("erSumChips"); if (!el) return;
   var rows = expenseHistoryRows(true);
   var typeEl = document.getElementById("er_type");
-  var vals = pickExpSumChips(rows, typeEl ? typeEl.value : "", 5);
+  var vals = pickExpSumChips(rows, typeEl ? typeEl.value : "", 3);
   el.innerHTML = expChipHtml(vals, "addExpAmountChip", true);
 }
 function updateExpQuickSugg() {
@@ -2001,11 +2001,17 @@ function updateExpQuickSugg() {
     if (r.type && matches(r.type)) { var k = r.type.toLowerCase(); if (!types[k] || r.dateTs > types[k].dateTs) types[k] = { v: r.type, dateTs: r.dateTs }; }
     if (r.desc && matches(r.desc)) { var k2 = r.desc.toLowerCase(); if (!descs[k2] || r.dateTs > descs[k2].dateTs) descs[k2] = { v: r.desc, type: r.type, dateTs: r.dateTs }; }
   });
-  var tArr = Object.keys(types).map(function(k) { return types[k]; }).sort(function(a, b) { return b.dateTs - a.dateTs; }).slice(0, 4);
-  var dArr = Object.keys(descs).map(function(k) { return descs[k]; }).sort(function(a, b) { return b.dateTs - a.dateTs; }).slice(0, 5);
+  var tArr = Object.keys(types).map(function(k) { return types[k]; }).sort(function(a, b) { return b.dateTs - a.dateTs; }).slice(0, 3);
+  var dArr = Object.keys(descs).map(function(k) { return descs[k]; }).sort(function(a, b) { return b.dateTs - a.dateTs; }).slice(0, 3);
+  var combined = tArr.map(function(x) { return { kind: "type", v: x.v, type: "", dateTs: x.dateTs }; })
+    .concat(dArr.map(function(x) { return { kind: "desc", v: x.v, type: x.type, dateTs: x.dateTs }; }));
+  combined.sort(function(a, b) { return b.dateTs - a.dateTs; });
+  combined = combined.slice(0, 3);
   var html = "";
-  tArr.forEach(function(x) { html += '<button type="button" class="exp-sugg-item" data-kind="type" data-v="' + esc(x.v) + '" onclick="pickExpQuickSugg(this)"><span class="exp-sugg-kind">Вид</span><span class="exp-sugg-val">' + esc(x.v) + '</span></button>'; });
-  dArr.forEach(function(x) { html += '<button type="button" class="exp-sugg-item" data-kind="desc" data-v="' + esc(x.v) + '" data-type="' + esc(x.type || "") + '" onclick="pickExpQuickSugg(this)"><span class="exp-sugg-kind">Описание</span><span class="exp-sugg-val">' + esc(x.v) + '</span>' + (x.type ? '<span class="exp-sugg-sub">' + esc(x.type) + '</span>' : '') + '</button>'; });
+  combined.forEach(function(x) {
+    if (x.kind === "type") html += '<button type="button" class="exp-sugg-item" data-kind="type" data-v="' + esc(x.v) + '" onclick="pickExpQuickSugg(this)"><span class="exp-sugg-kind">Вид</span><span class="exp-sugg-val">' + esc(x.v) + '</span></button>';
+    else html += '<button type="button" class="exp-sugg-item" data-kind="desc" data-v="' + esc(x.v) + '" data-type="' + esc(x.type || "") + '" onclick="pickExpQuickSugg(this)"><span class="exp-sugg-kind">Описание</span><span class="exp-sugg-val">' + esc(x.v) + '</span>' + (x.type ? '<span class="exp-sugg-sub">' + esc(x.type) + '</span>' : '') + '</button>';
+  });
   if (!html) html = '<div class="exp-sugg-empty">Ничего не найдено</div>';
   box.innerHTML = '<div class="exp-quick-sugg">' + html + '</div>';
 }
@@ -5326,7 +5332,7 @@ function initPullRefresh() {
   function canPull() {
     return currentTab !== "Settings" && !document.body.classList.contains("modal-open") &&
       !document.body.classList.contains("kb-open") && !document.body.classList.contains("pp-open") &&
-      !window.__mdSelecting && window.scrollY <= 0 && !getOpenSwipeWrap();
+      !window.__mdSelecting && listScrollTop() <= 0 && !getOpenSwipeWrap();
   }
   document.addEventListener("touchstart", function(e) {
     if (window.__mdSelecting || pullState.busy || connState.hold || e.touches.length !== 1 || !canPull()) return;
@@ -5349,9 +5355,9 @@ function initPullRefresh() {
     if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.08) {
       pullState.active = false; pullState.dist = 0; updatePull(0); return;
     }
-    if (dy <= 0 || window.scrollY > 0) {
+    if (dy <= 0 || listScrollTop() > 0) {
       if (pullState.dist > 0) { pullState.dist = 0; updatePull(0); }
-      if (dy < -12 || window.scrollY > 0) pullState.active = false;
+      if (dy < -12 || listScrollTop() > 0) pullState.active = false;
       return;
     }
     if (!canPull()) { pullState.active = false; pullState.dist = 0; updatePull(0); return; }

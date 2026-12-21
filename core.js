@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221af";
+var APP_VER = "20261221ag";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -568,6 +568,8 @@ function cselFilterList(box) {
     o.classList.toggle("csel-hidden", !match);
     if (sp) sp.innerHTML = match ? cselHighlightHtml(lbl, q) : esc(lbl || "");
   });
+  var list = box.querySelector(".csel-list");
+  if (list) list.scrollTop = 0;
 }
 function cselSearchClick(ev) { if (ev) ev.stopPropagation(); }
 function cselSearchKey(ev, inp) {
@@ -612,7 +614,9 @@ function buildSelect(id, items, curVal, onChg, styleStr) {
   if (curStr && !list.some(function(x) { return x.v === curStr; })) list.unshift({ v: curStr, l: curStr });
   if (!list.length) list = [{ v: "", l: "— Пусто —" }];
   if (hasNew) list.push({ v: "__new__", l: newLabel || "Новая" });
-  var cur = list.find(function(x) { return x.v === curStr; }) || list.find(function(x) { return x.v !== "__new__"; }) || list[0];
+  var cur = list.find(function(x) { return x.v === curStr; });
+  if (!cur && curStr === "") cur = { v: "", l: "— Пусто —" };
+  if (!cur) cur = list.find(function(x) { return x.v !== "__new__"; }) || list[0];
   var idAttr = id ? ' id="' + id + '"' : '';
   var chAttr = onChg ? ' data-chg="' + esc(onChg) + '"' : '';
   var stAttr = styleStr ? ' style="' + styleStr + '"' : '';
@@ -631,7 +635,7 @@ function toggleCSel(btn, ev) {
   });
   if (!wasOpen) {
     var rect = btn.getBoundingClientRect();
-    var body = btn.closest(".modal-body");
+    var body = btn.closest(".modal-body, .exp-row-scroll, .exp-doc-scroll, .adv-body, .vac-stats-body, .stats-body");
     var host = body || btn.closest(".modal");
     var hostRect = host ? host.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
     var below = Math.max(60, Math.min(window.innerHeight, hostRect.bottom) - rect.bottom - 8);

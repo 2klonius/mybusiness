@@ -2020,6 +2020,8 @@ textarea.buy-item-name { width: 100%; min-height: 92px; max-height: 190px; paddi
 .buy-linked-line .link-chip { background: var(--panel); color: var(--txt); border: 1px solid var(--card-line); }
 .buy-linked-line .link-chip-x { display: none; }
 
+.csel-list, .inline-sugg, .exp-quick-sugg, .desc-menu { touch-action: pan-y; }
+
 /* FAB on all tabs: orange accent with white icon */
 #fabBtn {
   background-color: #ff8a1a !important;
@@ -2038,3 +2040,29 @@ textarea.buy-item-name { width: 100%; min-height: 92px; max-height: 190px; paddi
 }
 .exp-row.exp-row-delete-result .sw-result-txt { flex: 1 1 auto; }
 .exp-row.exp-row-delete-result .sw-undo { pointer-events: auto; }
+
+/* Expense modal footer: fade/backdrop behind Save like behind lists search field */
+.modal.exp-row-modal .m-foot,
+.modal.exp-doc-modal .m-foot { position: relative; isolation: isolate; z-index: 2; }
+.modal.exp-row-modal .m-foot::before,
+.modal.exp-doc-modal .m-foot::before {
+  content: "";
+  position: absolute;
+  left: -26px;
+  right: -26px;
+  top: -20px;
+  bottom: -48px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(0deg,
+    rgba(var(--bg-rgb), 0.98) 0%,
+    rgba(var(--bg-rgb), 0.97) 38%,
+    rgba(var(--bg-rgb), 0.92) 52%,
+    rgba(var(--bg-rgb), 0.78) 65%,
+    rgba(var(--bg-rgb), 0.52) 78%,
+    rgba(var(--bg-rgb), 0.20) 91%,
+    rgba(var(--bg-rgb), 0) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  border-radius: 0 0 28px 28px;
+}
