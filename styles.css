@@ -1888,7 +1888,7 @@ body.kb-list .dock {
 }
 body.kb-list .bottom-fade { display: none !important; }
 .search-blur {
-  display: none; position: absolute; left: 0; right: 0; bottom: 0; height: calc(48px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); z-index: 35;
+  display: none; position: absolute; left: 0; right: 0; bottom: 0; height: calc(62px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); z-index: 35;
   pointer-events: none; background: transparent;
   -webkit-backdrop-filter: blur(16px) saturate(1.05);
   backdrop-filter: blur(16px) saturate(1.05);
@@ -1951,6 +1951,7 @@ body.search-focused .bottom-fade { display: none !important; }
   background: linear-gradient(to top,
     var(--bg) 0%,
     var(--bg) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px),
+    rgba(var(--bg-rgb), 0) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 48px),
     rgba(var(--bg-rgb), 0) 100%);
 }
 
