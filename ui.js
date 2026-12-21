@@ -1813,7 +1813,7 @@ function inlineSuggUpdate(input, kind) {
   if (!nq) { box.classList.remove("show"); box.innerHTML = ""; box._items = null; return; }
   var items = inlineSuggestItems(kind).filter(function(v) { return cselNorm(v).indexOf(nq) !== -1 && cselNorm(v) !== nq; });
   items.sort(function(a, b) { var sa = cselNorm(a).indexOf(nq) === 0 ? 0 : 1, sb = cselNorm(b).indexOf(nq) === 0 ? 0 : 1; if (sa !== sb) return sa - sb; return a.localeCompare(b, "ru"); });
-  items = items.slice(0, 6);
+  items = items.slice(0, kind === "desc" ? 3 : 6);
   if (!items.length) { box.classList.remove("show"); box.innerHTML = ""; box._items = null; return; }
   hideInlineSuggs(boxId);
   box._items = items; box._prefix = prefix; box._inputId = input.id; box._kind = kind;
