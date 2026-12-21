@@ -1958,3 +1958,12 @@ body.search-focused .bottom-fade { display: none !important; }
 /* While typing in a modal, hide the list behind and use the modal card background under the keyboard accessory bar */
 html:has(body.kb-open.modal-open), body.kb-open.modal-open { background-color: var(--modal-bg) !important; }
 body.kb-open.modal-open #mainApp { visibility: hidden !important; }
+
+/* Thicker borders for cards inside collapsed and expanded stacks */
+.card-stack .stack-item .card,
+.card-stack .stack-item .buy-row { border-width: 2.5px; }
+.card-stack.expanded .stack-item .card:not(.selected),
+.card-stack.expanded .stack-item .buy-row:not(.selected) {
+  border-width: 2.5px;
+  box-shadow: 0 0 0 1.5px var(--open-brd), var(--card-shadow) !important;
+}
