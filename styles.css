@@ -1951,6 +1951,10 @@ body.search-focused .bottom-fade { display: none !important; }
   background: linear-gradient(to top,
     var(--bg) 0%,
     var(--bg) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px),
+    rgba(var(--bg-rgb), 0.88) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 28px),
+    rgba(var(--bg-rgb), 0.66) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 33px),
+    rgba(var(--bg-rgb), 0.38) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 39px),
+    rgba(var(--bg-rgb), 0.14) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 44px),
     rgba(var(--bg-rgb), 0) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 48px),
     rgba(var(--bg-rgb), 0) 100%);
 }
