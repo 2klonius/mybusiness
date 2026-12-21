@@ -1878,16 +1878,17 @@ body.sel-active .card, body.sel-active .buy-row, body.sel-active .exp-row { touc
 body.kb-list #mainApp { padding-bottom: 0; }
 body.kb-list .app-wrap { padding-bottom: 84px !important; }
 body.kb-list .hdr { padding-bottom: 6px; }
+body.kb-list { --search-gap: calc(8px + env(safe-area-inset-bottom, 0px)); }
 body.kb-list .dock {
   position: absolute !important; left: 50% !important; right: auto !important;
-  bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  bottom: var(--search-gap) !important;
   transform: translateX(-50%) !important;
   width: calc(100% - 24px) !important; max-width: 520px; margin: 0 !important;
   z-index: 40; flex: 0 0 auto;
 }
 body.kb-list .bottom-fade { display: none !important; }
 .search-blur {
-  display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 132px; z-index: 35;
+  display: none; position: absolute; left: 0; right: 0; bottom: 0; height: calc(48px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); z-index: 35;
   pointer-events: none; background: transparent;
   -webkit-backdrop-filter: blur(16px) saturate(1.05);
   backdrop-filter: blur(16px) saturate(1.05);
@@ -1918,7 +1919,7 @@ body.kb-list .search-blur { display: block; animation: searchBlurIn 0.22s ease b
 .page-picker { transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.18s; }
 
 
-body.kb-list .dock { bottom: 8px !important; }
+body.kb-list .dock { bottom: var(--search-gap) !important; }
 body.search-focused .search-blur { display: block; animation: searchBlurIn 0.22s ease both; }
 .push-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
 .push-actions .btn { flex: 1 1 140px; }
@@ -1942,27 +1943,17 @@ body.search-focused .bottom-fade { display: none !important; }
   content: ""; position: absolute; inset: 0;
   -webkit-backdrop-filter: blur(15px) saturate(1.05);
   backdrop-filter: blur(15px) saturate(1.05);
-  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 44%, rgba(0,0,0,0.78) 52%, rgba(0,0,0,0.48) 62%, rgba(0,0,0,0.22) 74%, rgba(0,0,0,0.06) 88%, transparent 100%);
-  mask-image: linear-gradient(to top, #000 0%, #000 44%, rgba(0,0,0,0.78) 52%, rgba(0,0,0,0.48) 62%, rgba(0,0,0,0.22) 74%, rgba(0,0,0,0.06) 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 calc(100% - var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))), transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, #000 calc(100% - var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))), transparent 100%);
 }
 .search-blur::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(to top,
     var(--bg) 0%,
-    var(--bg) 42%,
-    rgba(var(--bg-rgb), 0.52) 46%,
-    rgba(var(--bg-rgb), 0.20) 52%,
-    rgba(var(--bg-rgb), 0.07) 60%,
-    rgba(var(--bg-rgb), 0.02) 72%,
-    rgba(var(--bg-rgb), 0) 84%);
+    var(--bg) calc(100% - var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))),
+    rgba(var(--bg-rgb), 0) 100%);
 }
 
-/* Cover the area behind the iOS keyboard/accessory bar with the modal (card) background while typing */
-body.kb-open .modal-ov::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; top: 100%;
-  height: 240px;
-  background: var(--modal-bg);
-  pointer-events: none;
-}
+/* While typing in a modal, hide the list behind and use the modal card background under the keyboard accessory bar */
+html:has(body.kb-open.modal-open), body.kb-open.modal-open { background-color: var(--modal-bg) !important; }
+body.kb-open.modal-open #mainApp { visibility: hidden !important; }
