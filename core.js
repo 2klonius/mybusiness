@@ -545,7 +545,8 @@ function cselAddCheck(opt) {
 }
 function cselResetSearch(box) {
   if (!box) return;
-  var inp = box.querySelector(".csel-search"); if (inp) inp.value = "";
+  var inp = box.querySelector(".csel-search");
+  if (inp) { inp.value = ""; try { inp.blur(); } catch (e) {} }
   box.querySelectorAll(".csel-opt").forEach(function(o) {
     o.classList.remove("csel-hidden");
     var lbl = o.getAttribute("data-label");
@@ -637,14 +638,8 @@ function toggleCSel(btn, ev) {
     if (list) list.style.maxHeight = Math.max(72, Math.min(218, useUp ? above : below)) + "px";
     if (useUp) box.classList.add("drop-up"); else box.classList.remove("drop-up");
     box.classList.add("open");
-    var sinp = cselEnsureSearch(box);
+    cselEnsureSearch(box);
     cselResetSearch(box);
-    if (sinp) {
-      if (typeof suppressFocusUntil !== "undefined") suppressFocusUntil = 0;
-      var doFocus = function() { try { sinp.focus({ preventScroll: true }); } catch (e) { try { sinp.focus(); } catch (e2) {} } };
-      doFocus();
-      setTimeout(doFocus, 40);
-    }
   } else {
     box.classList.remove("open", "drop-up");
     cselResetSearch(box);
