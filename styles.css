@@ -1878,7 +1878,7 @@ body.sel-active .card, body.sel-active .buy-row, body.sel-active .exp-row { touc
 body.kb-list #mainApp { padding-bottom: 0; }
 body.kb-list .app-wrap { padding-bottom: 84px !important; }
 body.kb-list .hdr { padding-bottom: 6px; }
-body.kb-list { --search-gap: calc(8px + env(safe-area-inset-bottom, 0px)); }
+body.kb-list { --search-gap: 8px; }
 body.kb-list .dock {
   position: absolute !important; left: 50% !important; right: auto !important;
   bottom: var(--search-gap) !important;
