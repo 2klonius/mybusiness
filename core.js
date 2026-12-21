@@ -578,7 +578,10 @@ function cselSearchKey(ev, inp) {
   } else if (ev.key === "Enter") {
     ev.preventDefault(); ev.stopPropagation();
     var opt = box.querySelector('.csel-opt:not(.csel-new):not(.csel-hidden)');
-    if (opt) pickCSel(opt, ev);
+    if (opt) {
+      if (box.classList.contains("multi")) { try { opt.click(); } catch (e) {} }
+      else pickCSel(opt, ev);
+    }
   }
 }
 function cselEnsureSearch(box) {
@@ -695,6 +698,79 @@ function setSelectValue(id, val) {
   }
   var lbl = box.querySelector(".csel-val");
   if (lbl) lbl.textContent = val !== "" ? val : (firstLabel || "");
+}
+function multiCselSelected(box) {
+  var out = [];
+  if (!box) return out;
+  box.querySelectorAll(".csel-opt.sel").forEach(function(o) {
+    var v = String(o.getAttribute("data-v") || "");
+    if (v && v !== "__new__" && out.indexOf(v) === -1) out.push(v);
+  });
+  return out;
+}
+function updateMultiCsel(box, emptyLabel) {
+  if (!box) return [];
+  var labels = [];
+  box.querySelectorAll(".csel-opt.sel").forEach(function(o) {
+    if (String(o.getAttribute("data-v") || "") === "__new__") return;
+    var lbl = String(o.getAttribute("data-label") || o.getAttribute("data-v") || "").trim();
+    if (lbl) labels.push(lbl);
+  });
+  var val = box.querySelector(".csel-val");
+  if (val) val.textContent = labels.length ? labels.join(", ") : (emptyLabel || "Не выбрано");
+  var inp = box.querySelector('input[type="hidden"]');
+  if (inp) inp.value = multiCselSelected(box).join(",");
+  return labels;
+}
+function toggleMultiCSel(opt, ev, fnName) {
+  if (ev) { ev.stopPropagation(); }
+  var box = opt && opt.closest ? opt.closest(".csel") : null;
+  if (!box) return;
+  if (String(opt.getAttribute("data-v") || "") === "__new__") return;
+  var sel = !opt.classList.contains("sel");
+  opt.classList.toggle("sel", sel);
+  var chk = opt.querySelector(".csel-chk");
+  if (chk) chk.textContent = sel ? "✓" : "";
+  updateMultiCsel(box, box.getAttribute("data-empty") || "Не выбрано");
+  if (fnName && typeof window[fnName] === "function") window[fnName](String(opt.getAttribute("data-v") || ""), sel);
+}
+function multiCSelNew(opt, ev, fnName) {
+  if (ev) { ev.stopPropagation(); }
+  var box = opt && opt.closest ? opt.closest(".csel") : null;
+  if (box) {
+    box.classList.remove("open", "drop-up");
+    cselResetSearch(box);
+  }
+  if (fnName && typeof window[fnName] === "function") window[fnName]();
+}
+function buildMultiSelect(id, items, selectedVals, toggleFnName, newFnName, newLabel, emptyLabel, chipsHostId) {
+  var selected = (selectedVals || []).map(function(x) { return String(x == null ? "" : x).trim(); }).filter(function(x) { return !!x; });
+  var list = [], seen = {};
+  (items || []).forEach(function(x) {
+    var o = typeof x === "object" && x ? x : { v: String(x), l: String(x) };
+    var v = String(o.v == null ? "" : o.v).trim();
+    if (!v || v === "__new__" || seen[v]) return;
+    seen[v] = 1;
+    list.push({ v: v, l: String(o.l == null ? v : o.l) });
+  });
+  selected.forEach(function(v) { if (!seen[v]) { seen[v] = 1; list.push({ v: v, l: v }); } });
+  var curLabels = selected.map(function(v) {
+    for (var i = 0; i < list.length; i++) if (list[i].v === v) return list[i].l;
+    return v;
+  });
+  var optsHtml = list.map(function(o) {
+    var isS = selected.indexOf(o.v) >= 0;
+    return '<div class="csel-opt' + (isS ? ' sel' : '') + '" data-v="' + esc(o.v) + '" data-label="' + esc(o.l) + '" onclick="toggleMultiCSel(this,event,\'' + toggleFnName + '\')"><span class="csel-lbl">' + esc(o.l) + '</span><span class="csel-opt-acts"><span class="csel-chk">' + (isS ? '✓' : '') + '</span></span></div>';
+  }).join("");
+  optsHtml += '<div class="csel-opt csel-new" data-v="__new__" data-label="' + esc(newLabel || "+ Добавить") + '" onclick="multiCSelNew(this,event,\'' + newFnName + '\')"><span class="csel-lbl">' + esc(newLabel || "+ Добавить") + '</span><span class="csel-opt-acts"><span class="csel-plus">+</span></span></div>';
+  var idAttr = id ? ' id="' + esc(id) + '"' : '';
+  var chipsAttr = chipsHostId ? ' data-chips="' + esc(chipsHostId) + '"' : '';
+  return '<div class="csel multi"' + idAttr + chipsAttr + ' data-empty="' + esc(emptyLabel || "Не выбрано") + '">' +
+    '<input type="hidden" value="' + esc(selected.join(",")) + '" />' +
+    '<div class="csel-btn" role="button" tabindex="0" onclick="toggleCSel(this,event)"><span class="csel-val">' + esc(curLabels.length ? curLabels.join(", ") : (emptyLabel || "Не выбрано")) + '</span>' +
+    '<input type="text" class="csel-search" autocomplete="off" spellcheck="false" placeholder="Поиск..." aria-label="Поиск" onclick="cselSearchClick(event)" oninput="cselFilterList(this.closest(\'.csel\'))" onkeydown="cselSearchKey(event,this)" />' +
+    '<svg class="csel-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>' +
+    '<div class="csel-list">' + optsHtml + '</div></div>';
 }
 function addDictValue(kind, value) {
   value = String(value || "").trim();
@@ -856,10 +932,11 @@ function sheetItemFor(kind, it) {
   if (kind === "Buy") {
     return {
       Идентификатор: it.Идентификатор || genUUID(),
-      Название: it.Название || "Список покупок",
+      Название: it.Название || "Новый список",
       Дата: it.Дата || "",
       Статус: it.Статус && it.Статус !== "Черновик" ? it.Статус : "В работе",
       Напоминание: it.Напоминание || "",
+      Дела: parseBuyLinks(it.Дела).join(","),
       Товары: (it.Товары || []).map(function(x) {
         x = x || {};
         return {
@@ -1279,6 +1356,17 @@ function mapGSheetExpenses(table) {
 // Формат листа Buy (первая строка — заголовки):
 // Название | Дата | Статус | Товар | Количество | Единица | Место | Куплено | Идентификатор | ИдентификаторСтроки
 var BUY_BUY_TRUE = ["true", "1", "да", "yes", "куплено", "✓", "☑", "x", "х"];
+function parseBuyLinks(v) {
+  if (Array.isArray(v)) return v.map(function(x) { return String(x || "").trim(); }).filter(function(x) { return !!x; });
+  var s = String(v == null ? "" : v).trim();
+  if (!s) return [];
+  var seen = {}, out = [];
+  s.split(/[;,\r\n]+/).forEach(function(x) {
+    x = String(x || "").trim();
+    if (x && !seen[x]) { seen[x] = 1; out.push(x); }
+  });
+  return out;
+}
 function mapGSheetBuy(table) {
   var rows = sheetTableRows(table);
   if (!rows.length) return [];
@@ -1286,7 +1374,8 @@ function mapGSheetBuy(table) {
   var col = sheetIndexer(rows, hasHeader);
   var iName = col("Название", 0), iDate = col("Дата", 1), iStat = col("Статус", 2), iItem = col("Товар", 3),
       iQty = col("Количество", 4), iUnit = col("Единица", 5), iPlace = col("Место", 6), iBought = col("Куплено", 7),
-      iId = col("Идентификатор", 8), iRow = col("ИдентификаторСтроки", 9), iCancel = col("Отменено", 10), iRem = col("Напоминание", -1);
+      iId = col("Идентификатор", 8), iRow = col("ИдентификаторСтроки", 9), iCancel = col("Отменено", 10), iRem = col("Напоминание", -1),
+      iLinks = col("Дела", -1);
   var lists = {}, order = [];
   for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
@@ -1307,12 +1396,15 @@ function mapGSheetBuy(table) {
           else { var rdB = parseRuDate(rrB); remVal = rdB ? fmtRuDT(rdB) : rrB; }
         }
       }
-      lists[id] = { Идентификатор: id, Название: row[iName] || "Список покупок", Дата: d ? fmtRuDT(d) : (row[iDate] || ""), Статус: st, Напоминание: remVal, НапоминаниеОтправлено: false, Товары: [] };
+      lists[id] = { Идентификатор: id, Название: row[iName] || "Новый список", Дата: d ? fmtRuDT(d) : (row[iDate] || ""), Статус: st, Напоминание: remVal, НапоминаниеОтправлено: false, Дела: [], Товары: [] };
       order.push(id);
+    }
+    if (iLinks >= 0) {
+      parseBuyLinks(row[iLinks]).forEach(function(x) { if (lists[id].Дела.indexOf(x) === -1) lists[id].Дела.push(x); });
     }
     var itemName = String(row[iItem] || "").trim();
     var rowId = row[iRow] || "";
-    if (!itemName && !rowId) continue;
+    if (!itemName && (!rowId || rowId === id + "-meta")) continue;
     var qty = expNum(row[iQty]);
     var unit = String(row[iUnit] || "шт").trim() || "шт";
     var boughtRaw = String(row[iBought] || "").trim().toLowerCase();
@@ -1805,13 +1897,13 @@ function fireTaskReminder(t, kind) {
   kind = kind || "All";
   var title = "", body = "";
   if (kind === "Buy") {
-    title = String(t.Название || "Список покупок");
+    title = String(t.Название || "Новый список");
     var goods = (t.Товары || []).filter(function(x) { return x && !x.Куплено && !x.Отменено; });
     var places = [], seen = {};
     goods.forEach(function(x) { var p = String(x.Место || "").trim(); if (p && !seen[p]) { seen[p] = 1; places.push(p); } });
     var n = goods.length;
-    var word = (n % 10 === 1 && n % 100 !== 11) ? "товар" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "товара" : "товаров");
-    body = "Запланировано купить " + n + " " + word + (places.length ? " в магазинах: " + places.join(", ") : "");
+    var word = (n % 10 === 1 && n % 100 !== 11) ? "пункт" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "пункта" : "пунктов");
+    body = n ? ("Осталось отметить: " + n + " " + word + (places.length ? " (" + places.join(", ") + ")" : "")) : "Все пункты отмечены или список пуст";
   } else {
     title = String(t.Категория || "Дело");
     body = String(t.ТекстДела || "Напоминание");
@@ -1842,8 +1934,8 @@ function reminderTextsCore(kind, item) {
     var places = [], seen = {};
     goods.forEach(function(x) { var p = String(x.Место || "").trim(); if (p && !seen[p]) { seen[p] = 1; places.push(p); } });
     var n = goods.length;
-    var word = (n % 10 === 1 && n % 100 !== 11) ? "товар" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "товара" : "товаров");
-    return { title: String(item.Название || "Список покупок"), body: "Запланировано купить " + n + " " + word + (places.length ? " в магазинах: " + places.join(", ") : "") };
+    var word = (n % 10 === 1 && n % 100 !== 11) ? "пункт" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "пункта" : "пунктов");
+    return { title: String(item.Название || "Новый список"), body: n ? ("Осталось отметить: " + n + " " + word + (places.length ? " (" + places.join(", ") + ")" : "")) : "Все пункты отмечены или список пуст" };
   }
   return { title: String(item.Категория || "Дело"), body: String(item.ТекстДела || "Напоминание") };
 }

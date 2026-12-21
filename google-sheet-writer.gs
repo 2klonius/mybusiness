@@ -448,7 +448,13 @@ function writeTaskView(ss, name, rows) {
   if (sh.getLastRow() < 1 || !String(sh.getRange(1, 1).getValue() || "").trim()) sh.getRange(1, 1, 1, 7).setValues([header]);
   if (rows.length) sh.getRange(2, 1, rows.length, 7).setValues(rows);
 }
-var BUY_HEADER = ["Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено", "Напоминание", "Для1С", "ДляPWA", "Версия"];
+var BUY_HEADER = ["Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено", "Напоминание", "Для1С", "ДляPWA", "Версия", "Дела"];
+function buyLinksText(v) {
+  if (Object.prototype.toString.call(v) === "[object Array]") {
+    return v.map(function(x) { return String(x == null ? "" : x).trim(); }).filter(function(x) { return !!x; }).join(",");
+  }
+  return String(v == null ? "" : v).trim();
+}
 var BUY_DELETED_HEADER = ["ДатаУдаления", "Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено", "Напоминание", "Для1С", "ДляPWA", "Версия"];
 function buyListsFromSheet(sh, ids) {
   var out = {};
@@ -504,7 +510,7 @@ function archiveBuyDeleted(ss, sh, ids, items, tz) {
     var list = snap[id] || fromSheet[id];
     if (!list) return;
     var listId = String(list.Идентификатор || id).trim();
-    var name = list.Название || "Список покупок";
+    var name = list.Название || "Новый список";
     var status = list.Статус || "Черновик";
     var dateVal = list.Дата ? appDateVal(list.Дата, tz) : "";
     var goods = list.Товары || [];
@@ -554,11 +560,11 @@ function buyRowsMap(sh) {
 function upsertBuy(sh, items, tz) {
   var layout = ensureHeaderCols(sh, BUY_HEADER);
   var info = buyRowsMap(sh);
-  function mkRow(name, dateVal, status, itemName, qty, unit, place, bought, listId, rowId, canceled, remVal) {
+  function mkRow(name, dateVal, status, itemName, qty, unit, place, bought, listId, rowId, canceled, remVal, links) {
     var arr = [];
     for (var z = 0; z < layout.width; z++) arr.push("");
     function set(n, v) { var c = layout.col[n]; if (c) arr[c - 1] = v; }
-    set("Название", name); set("Дата", dateVal); set("Статус", status); set("Товар", itemName); set("Количество", qty); set("Единица", unit); set("Место", place); set("Куплено", bought); set("Идентификатор", listId); set("ИдентификаторСтроки", rowId); set("Отменено", canceled); set("Напоминание", remVal);
+    set("Название", name); set("Дата", dateVal); set("Статус", status); set("Товар", itemName); set("Количество", qty); set("Единица", unit); set("Место", place); set("Куплено", bought); set("Идентификатор", listId); set("ИдентификаторСтроки", rowId); set("Отменено", canceled); set("Напоминание", remVal); set("Дела", links || "");
     setSvc(arr, layout, true, false, nowVer());
     return arr;
   }
@@ -570,9 +576,10 @@ function upsertBuy(sh, items, tz) {
     var goods = list.Товары || [];
     var dateVal = list.Дата ? appDateVal(list.Дата, tz) : "";
     var remVal = list.Напоминание ? appDateVal(list.Напоминание, tz) : "";
-    var name = list.Название || "Список покупок", status = list.Статус || "Черновик";
+    var linksVal = buyLinksText(list.Дела);
+    var name = list.Название || "Новый список", status = list.Статус || "Черновик";
     if (!goods.length) {
-      var metaRow = mkRow(name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", "", remVal);
+      var metaRow = mkRow(name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", "", remVal, linksVal);
       if (existing.length) { var mr = existing.shift(); sh.getRange(mr, 1, 1, layout.width).setValues([metaRow]); updated++; }
       else appended.push(metaRow);
     } else {
@@ -581,7 +588,7 @@ function upsertBuy(sh, items, tz) {
         var rowId = String(it.Идентификатор || (listId + "-r" + g)).trim();
         var canceled = !!it.Отменено;
         var bought = !canceled && !!it.Куплено;
-        var vals = mkRow(name, dateVal, status, it.Товар || "", Number(it.Количество) || 0, it.Единица || "шт", it.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", remVal);
+        var vals = mkRow(name, dateVal, status, it.Товар || "", Number(it.Количество) || 0, it.Единица || "шт", it.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", remVal, linksVal);
         if (existing.length) { var tr = existing.shift(); sh.getRange(tr, 1, 1, layout.width).setValues([vals]); updated++; }
         else appended.push(vals);
       }

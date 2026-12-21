@@ -2000,3 +2000,22 @@ input[type="time"].fc::-webkit-datetime-edit {
   align-items: center;
   height: 100%;
 }
+
+/* ---------- Списки: длинные пункты и связи с делами ---------- */
+.pill.wrap { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; max-width: 100%; }
+.buy-card-top .card-title { min-width: 0; overflow-wrap: anywhere; }
+.buy-modal .m-head h2 { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.buy-row-main { align-items: flex-start; }
+.buy-row-name { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; line-height: 1.36; }
+.buy-row-qty { margin-top: 1px; line-height: 1.36; }
+textarea.buy-item-name { width: 100%; min-height: 92px; max-height: 190px; padding: 10px 12px; line-height: 1.42; resize: none; overflow-y: auto; display: block; }
+.multi-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.multi-chips:empty { display: none; }
+.link-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 8px; border-radius: 999px; background: var(--acc-s); color: var(--acc); font-size: 11.5px; font-weight: 750; line-height: 1.25; }
+.link-chip > span { min-width: 0; overflow-wrap: anywhere; }
+.link-chip-x { border: none; background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 1; padding: 0 0 1px 2px; cursor: pointer; opacity: 0.75; flex: 0 0 auto; }
+.link-chip-x:active { opacity: 1; }
+.buy-linked-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 2px 2px 3px; flex-shrink: 0; }
+.buy-linked-line:empty { display: none; }
+.buy-linked-line .link-chip { background: var(--panel); color: var(--txt); border: 1px solid var(--card-line); }
+.buy-linked-line .link-chip-x { display: none; }
