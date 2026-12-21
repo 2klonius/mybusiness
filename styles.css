@@ -1888,7 +1888,7 @@ body.kb-list .dock {
 }
 body.kb-list .bottom-fade { display: none !important; }
 .search-blur {
-  display: none; position: absolute; left: 0; right: 0; bottom: 0; height: calc(48px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); z-index: 35;
+  display: none; position: absolute; left: 0; right: 0; bottom: 0; height: calc(48px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); z-index: 35;
   pointer-events: none; background: transparent;
   -webkit-backdrop-filter: blur(16px) saturate(1.05);
   backdrop-filter: blur(16px) saturate(1.05);
@@ -1943,14 +1943,14 @@ body.search-focused .bottom-fade { display: none !important; }
   content: ""; position: absolute; inset: 0;
   -webkit-backdrop-filter: blur(15px) saturate(1.05);
   backdrop-filter: blur(15px) saturate(1.05);
-  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 calc(100% - var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))), transparent 100%);
-  mask-image: linear-gradient(to top, #000 0%, #000 calc(100% - var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))), transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px), transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px), transparent 100%);
 }
 .search-blur::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(to top,
     var(--bg) 0%,
-    var(--bg) calc(100% - var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))),
+    var(--bg) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px),
     rgba(var(--bg-rgb), 0) 100%);
 }
 
