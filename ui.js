@@ -91,13 +91,7 @@ function mdStartSelectionAutoScroll(anchorEl, getPoint, repaint, onScroll) {
 var expandedStacks = new Set(), stackRiseKey = "";
 try { localStorage.removeItem("md_stack_open"); } catch (e) {}
 function saveExpandedStacks() { try { localStorage.removeItem("md_stack_open"); } catch (e) {} }
-function resetGroupingForRefresh() {
-  expandedStacks.clear();
-  collapsedGroups.clear();
-  expFutureCollapsed = false;
-  expPastCollapsed = false;
-  try { localStorage.removeItem("md_stack_open"); } catch (e) {}
-}
+function resetGroupingForRefresh() {}
 function stackGroupPrefix(key) {
   key = String(key || "");
   var parts = key.split("|");
@@ -684,8 +678,6 @@ function dismissGestureHint(ev) {
   var el = document.getElementById("gestureHint"); if (el) el.remove();
 }
 function renderCurrentTab() {
-  expandedStacks.clear();
-  try { localStorage.removeItem("md_stack_open"); } catch (e) {}
   renderActiveFilterChips();
   renderQuickBar();
   var area = document.getElementById("contentArea");

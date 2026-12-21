@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221w";
+var APP_VER = "20261221x";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -1485,7 +1485,6 @@ async function syncSheetData(manual) {
     onlineMode = true;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (typeof updateReminderBadge === "function") updateReminderBadge();
-    if (typeof resetGroupingForRefresh === "function") resetGroupingForRefresh();
     if (typeof checkDueReminders === "function") checkDueReminders();
     if (["All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
     return true;
