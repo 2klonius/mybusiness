@@ -1762,7 +1762,8 @@ html[data-theme="dark"] .vac-cell.holiday { background: rgba(226, 193, 90, 0.12)
 @keyframes stackFocusPulse { 0% { opacity: 0.9; } 100% { opacity: 0; } }
 
 /* Indents before day and employee group headers in the task list */
-.all-lazy-list > .grp-date-wrap { margin-top: 10px; }
+.all-lazy-list > .grp-date-wrap,
+#allLazyHost > .grp-date-wrap { margin-top: 18px; }
 .all-lazy-list > .grp-date-wrap:first-child { margin-top: 0; }
 .all-lazy-list .grp-emp-wrap { margin-top: 5px; }
 .all-lazy-list .grp-emp-wrap:first-child { margin-top: 0; }
