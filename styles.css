@@ -1943,8 +1943,8 @@ body.search-focused .bottom-fade { display: none !important; }
   content: ""; position: absolute; inset: 0;
   -webkit-backdrop-filter: blur(28px) saturate(1.05);
   backdrop-filter: blur(28px) saturate(1.05);
-  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px), transparent 100%);
-  mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 48px), transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 48px), transparent 100%);
 }
 .search-blur::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
