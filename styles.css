@@ -1939,24 +1939,19 @@ body.search-focused .bottom-fade { display: none !important; }
   pointer-events: none;
   overflow: hidden;
 }
-.search-blur::before {
-  content: ""; position: absolute; inset: 0;
-  -webkit-backdrop-filter: blur(28px) saturate(1.05);
-  backdrop-filter: blur(28px) saturate(1.05);
-  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 48px), transparent 100%);
-  mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 48px), transparent 100%);
-}
+.search-blur::before { display: none !important; }
 .search-blur::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(to top,
     var(--bg) 0%,
     var(--bg) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px),
-    rgba(var(--bg-rgb), 0.88) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 28px),
-    rgba(var(--bg-rgb), 0.66) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 33px),
-    rgba(var(--bg-rgb), 0.38) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 39px),
-    rgba(var(--bg-rgb), 0.14) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 44px),
-    rgba(var(--bg-rgb), 0) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 48px),
-    rgba(var(--bg-rgb), 0) 100%);
+    rgba(var(--bg-rgb), 0.92) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 28px),
+    rgba(var(--bg-rgb), 0.75) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 33px),
+    rgba(var(--bg-rgb), 0.52) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 39px),
+    rgba(var(--bg-rgb), 0.30) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 45px),
+    rgba(var(--bg-rgb), 0.12) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 52px),
+    rgba(var(--bg-rgb), 0.03) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 58px),
+    rgba(var(--bg-rgb), 0) calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 62px));
 }
 
 /* While typing in a modal, hide the list behind and use the modal card background under the keyboard accessory bar */
