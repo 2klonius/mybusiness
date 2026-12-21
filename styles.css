@@ -1941,8 +1941,8 @@ body.search-focused .bottom-fade { display: none !important; }
 }
 .search-blur::before {
   content: ""; position: absolute; inset: 0;
-  -webkit-backdrop-filter: blur(15px) saturate(1.05);
-  backdrop-filter: blur(15px) saturate(1.05);
+  -webkit-backdrop-filter: blur(28px) saturate(1.05);
+  backdrop-filter: blur(28px) saturate(1.05);
   -webkit-mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px), transparent 100%);
   mask-image: linear-gradient(to top, #000 0%, #000 calc(var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px))) + 24px), transparent 100%);
 }
@@ -1958,19 +1958,3 @@ body.search-focused .bottom-fade { display: none !important; }
 /* While typing in a modal, hide the list behind and use the modal card background under the keyboard accessory bar */
 html:has(body.kb-open.modal-open), body.kb-open.modal-open { background-color: var(--modal-bg) !important; }
 body.kb-open.modal-open #mainApp { visibility: hidden !important; }
-
-/* Stack expand/collapse: cards slide out downward and tuck back behind the top card */
-.card-stack.stack-animating { overflow: hidden; }
-.card-stack.stack-animating .stack-top { z-index: 5 !important; }
-.card-stack.stack-animating .stack-item:not(.stack-top) {
-  position: relative !important; left: auto !important; right: auto !important; top: auto !important; bottom: auto !important;
-  z-index: 1; pointer-events: none;
-}
-.card-stack.stack-animating.stack-opening .stack-item:not(.stack-top) { transform-origin: 50% 0%; }
-.card-stack.stack-animating.stack-closing .stack-item:not(.stack-top) { transform-origin: 50% 100%; }
-.card-stack.stack-animating.stack-closing .stack-body { gap: 8px !important; }
-.card-stack.stack-animating.stack-closing .stack-item:nth-child(n+4) { display: block !important; }
-.card-stack.stack-animating.stack-closing .stack-item:not(.stack-top) .card { height: auto !important; }
-.card-stack.stack-animating.stack-closing .stack-item:not(.stack-top) .buy-row { height: auto !important; overflow: visible !important; }
-.card-stack.stack-animating.stack-closing .stack-item:not(.stack-top) .card > *,
-.card-stack.stack-animating.stack-closing .stack-item:not(.stack-top) .buy-row > * { opacity: 1 !important; }

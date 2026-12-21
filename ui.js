@@ -129,90 +129,27 @@ function setStackExpanded(key, on) {
     try { if (navigator.vibrate) navigator.vibrate(on ? 10 : 6); } catch (e) {}
   }
   saveExpandedStacks();
+  var changedStacks = [];
   document.querySelectorAll(".card-stack").forEach(function(el) {
     var k = el.getAttribute("data-stack-key") || "";
     var willOpen = expandedStacks.has(k);
     var wasOpen = el.classList.contains("expanded");
-    if (wasOpen === willOpen) return;
-    cancelStackAnim(el);
-    var oldH = el.offsetHeight;
-    var prevOffsets = null;
-    if (!willOpen) {
-      var body = el.querySelector(".stack-body");
-      var its = body ? Array.prototype.filter.call(body.children, function(x) { return x.classList && x.classList.contains("stack-item"); }) : [];
-      if (its.length > 1) {
-        var tr = its[0].getBoundingClientRect();
-        prevOffsets = its.map(function(it) { return it.getBoundingClientRect().top - tr.top; });
-      }
-    }
+    if (wasOpen !== willOpen) changedStacks.push({ el: el, oldH: el.offsetHeight, willOpen: willOpen });
     el.classList.toggle("expanded", willOpen);
     el.classList.toggle("collapsed", !willOpen);
     var h = el.querySelector(".stack-head"); if (h) h.setAttribute("aria-expanded", willOpen ? "true" : "false");
-    animateStackChange(el, willOpen, oldH, prevOffsets);
   });
-}
-var STACK_ANIM_MS = 320, STACK_ANIM_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-function cancelStackAnim(el) {
-  var a = el && el._stackAnim; if (!a) return;
-  el._stackAnim = null;
-  clearTimeout(a.timer);
-  (a.anims || []).forEach(function(an) { try { an.cancel(); } catch (e) {} });
-  el.classList.remove("stack-animating", "stack-opening", "stack-closing");
-  el.style.overflow = ""; el.style.height = "";
-}
-function animateStackChange(el, willOpen, oldH, prevOffsets) {
-  var reduce = false;
-  try { reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
-  if (reduce || !el.animate) return;
-  var body = el.querySelector(".stack-body"); if (!body) return;
-  var items = Array.prototype.filter.call(body.children, function(x) { return x.classList && x.classList.contains("stack-item"); });
-  if (items.length < 2) return;
-  var top = items[0], anims = [], newH, offsets, topRect;
-  if (willOpen) {
-    newH = el.offsetHeight;
-    if (Math.abs(newH - oldH) < 1) return;
-    topRect = top.getBoundingClientRect();
-    offsets = items.map(function(it) { return it.getBoundingClientRect().top - topRect.top; });
-    el.classList.add("stack-animating", "stack-opening");
-    el.style.overflow = "hidden";
-    el.style.height = oldH + "px";
-    anims.push(el.animate([{ height: oldH + "px" }, { height: newH + "px" }], { duration: STACK_ANIM_MS, easing: STACK_ANIM_EASE }));
-    items.forEach(function(it, i) {
-      if (i === 0) return;
-      var off = offsets[i]; if (off <= 1) return;
-      anims.push(it.animate([
-        { transform: "translateY(" + (-off) + "px) scale(0.96)", opacity: 0.35 },
-        { transform: "translateY(0px) scale(1)", opacity: 1 }
-      ], { duration: STACK_ANIM_MS, easing: STACK_ANIM_EASE }));
-    });
-  } else {
-    newH = el.offsetHeight;
-    if (Math.abs(newH - oldH) < 1) return;
-    el.classList.add("stack-animating", "stack-closing");
-    el.style.overflow = "hidden";
-    el.style.height = oldH + "px";
-    anims.push(el.animate([{ height: oldH + "px" }, { height: newH + "px" }], { duration: STACK_ANIM_MS, easing: STACK_ANIM_EASE }));
-    items.forEach(function(it, i) {
-      if (i === 0) return;
-      var startOff = prevOffsets && prevOffsets[i] != null ? prevOffsets[i] : 0;
-      var peek = i === 1 ? 7 : (i === 2 ? 13 : 15);
-      var sc = i === 1 ? 0.965 : (i === 2 ? 0.93 : 0.9);
-      var op = i === 1 ? 0.92 : (i === 2 ? 0.8 : 0);
-      anims.push(it.animate([
-        { transform: "translateY(0px) scale(1)", opacity: 1 },
-        { transform: "translateY(" + (peek - startOff) + "px) scale(" + sc + ")", opacity: op }
-      ], { duration: STACK_ANIM_MS, easing: STACK_ANIM_EASE }));
-    });
-  }
-  var entry = { anims: anims, timer: 0 };
-  entry.timer = setTimeout(function() {
-    if (el._stackAnim !== entry) return;
-    el._stackAnim = null;
-    anims.forEach(function(an) { try { an.cancel(); } catch (e) {} });
-    el.classList.remove("stack-animating", "stack-opening", "stack-closing");
-    el.style.overflow = ""; el.style.height = "";
-  }, STACK_ANIM_MS + 50);
-  el._stackAnim = entry;
+  changedStacks.forEach(function(info) {
+    var el = info.el, newH = el.offsetHeight;
+    if (!el.animate || Math.abs(newH - info.oldH) < 1) return;
+    try {
+      el.style.overflow = "hidden";
+      var anim = el.animate([{ height: info.oldH + "px" }, { height: newH + "px" }], { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      function clear() { el.style.overflow = ""; el.style.height = ""; }
+      anim.onfinish = clear; anim.oncancel = clear;
+      setTimeout(function() { if (el.style.overflow === "hidden") clear(); }, 360);
+    } catch (e) { el.style.overflow = ""; }
+  });
 }
 function toggleStackEl(el, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
