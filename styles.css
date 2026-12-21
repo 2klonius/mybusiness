@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --bg: #000000;
   --bg-grad: #000000;
   --hdr: rgba(0, 0, 0, 0.76);
@@ -1972,4 +1972,31 @@ body.kb-open.modal-open #mainApp { visibility: hidden !important; }
 .card-stack.expanded .stack-item .card:not(.selected),
 .card-stack.expanded .stack-item .buy-row:not(.selected) {
   background-color: var(--open-bg) !important;
+}
+
+/* Vertical centering of native date/time fields (Safari/Chrome) */
+input[type="date"].fc, input[type="datetime-local"].fc, input[type="time"].fc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  line-height: 1.2 !important;
+  text-align: left;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+input[type="date"].fc::-webkit-date-and-time-value,
+input[type="datetime-local"].fc::-webkit-date-and-time-value,
+input[type="time"].fc::-webkit-date-and-time-value {
+  width: 100%;
+  min-height: 1.2em;
+  display: flex;
+  align-items: center;
+  text-align: left;
+}
+input[type="date"].fc::-webkit-datetime-edit,
+input[type="datetime-local"].fc::-webkit-datetime-edit,
+input[type="time"].fc::-webkit-datetime-edit {
+  display: flex;
+  align-items: center;
+  height: 100%;
 }

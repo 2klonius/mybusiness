@@ -24,19 +24,19 @@ var CONFIG = {
     idCol: 7,
     legacyFields: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела"],
     fields: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Напоминание", "Дата"],
-    header: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Идентификатор", "Напоминание", "Дата"]
+    header: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Идентификатор", "Напоминание", "Дата", "Для1С", "ДляPWA", "Версия"]
   },
   Notes: {
     name: "Notes",
     idCol: 3,
     fields: ["Период", "ТекстЗаписи"],
-    header: ["Период", "ТекстЗаписи", "Идентификатор"]
+    header: ["Период", "ТекстЗаписи", "Идентификатор", "Для1С", "ДляPWA", "Версия"]
   },
   Vacations: {
     name: "Vacations",
     idCol: 7,
     fields: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"],
-    header: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий", "Идентификатор"]
+    header: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий", "Идентификатор", "Для1С", "ДляPWA", "Версия"]
   },
   Expenses: {
     name: "Expenses",
@@ -72,22 +72,31 @@ var CONFIG = {
   }
 };
 
-function jsonOut(obj) {
+function jsonOut(obj, callback) {
+  var cb = String(callback || "").trim();
+  if (/^[A-Za-z_$][0-9A-Za-z_$]*$/.test(cb)) {
+    return ContentService.createTextOutput(cb + "(" + JSON.stringify(obj) + ");")
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
 function doGet(e) {
+  var cb = e && e.parameter && e.parameter.callback;
   try {
     var p = (e && e.parameter) || {};
+    if (p.action === "changes") {
+      return jsonOut(handleChanges(p), cb);
+    }
     if (p.ping) {
       var ss = SpreadsheetApp.openById(SHEET_ID);
       var sh = ss.getSheetByName("All");
-      return jsonOut({ ok: true, rows: sh ? Math.max(0, sh.getLastRow()) : 0 });
+      return jsonOut({ ok: true, rows: sh ? Math.max(0, sh.getLastRow()) : 0 }, cb);
     }
     return handleParams(p);
   } catch (err) {
-    return jsonOut({ ok: false, error: String((err && err.message) || err) });
+    return jsonOut({ ok: false, error: String((err && err.message) || err) }, cb);
   }
 }
 
@@ -112,8 +121,159 @@ function handleParams(p) {
   return handlePayload(payload);
 }
 
+function nowVer() { return String(Date.now()); }
+function svcCols(layout) { return { f1: layout.col["Для1С"], f2: layout.col["ДляPWA"], ver: layout.col["Версия"] }; }
+function setSvc(arr, layout, f1, f2, ver) {
+  var c = svcCols(layout);
+  if (c.f1) arr[c.f1 - 1] = f1 ? "1" : "0";
+  if (c.f2) arr[c.f2 - 1] = f2 ? "1" : "0";
+  if (c.ver) arr[c.ver - 1] = ver || nowVer();
+}
+function writeSvcRow(sh, row, layout, f1, f2, ver) {
+  var c = svcCols(layout);
+  if (c.f1) sh.getRange(row, c.f1).setValue(f1 ? "1" : "0");
+  if (c.f2) sh.getRange(row, c.f2).setValue(f2 ? "1" : "0");
+  if (c.ver) sh.getRange(row, c.ver).setValue(ver || nowVer());
+}
+function sheetCellText(v, tz) {
+  if (Object.prototype.toString.call(v) === "[object Date]") return Utilities.formatDate(v, tz || "GMT+3", "dd.MM.yyyy HH:mm:ss");
+  if (v === null || v === undefined) return "";
+  return String(v);
+}
+function findCfgSheet(ss, cfg) {
+  var sh = null;
+  if (cfg.sheetGid) {
+    var all = ss.getSheets();
+    for (var i = 0; i < all.length; i++) if (all[i].getSheetId() === cfg.sheetGid) { sh = all[i]; break; }
+  }
+  if (!sh) sh = ss.getSheetByName(cfg.name);
+  return sh;
+}
+function sheetHasServiceCols(sh) {
+  if (!sh || sh.getLastRow() < 1 || sh.getLastColumn() < 1) return false;
+  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function(x) { return String(x || "").trim(); });
+  return head.indexOf("Для1С") >= 0 && head.indexOf("ДляPWA") >= 0 && head.indexOf("Версия") >= 0;
+}
+function readChangedRows(sh, tz) {
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow < 1 || lastCol < 1) return { header: [], rows: [] };
+  var vals = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  var header = vals[0].map(function(x) { return sheetCellText(x, tz); });
+  var iP = header.indexOf("ДляPWA"), iId = header.indexOf("Идентификатор");
+  if (iP < 0 || iId < 0) return { header: header, rows: [] };
+  var rows = [];
+  for (var r = 1; r < vals.length; r++) {
+    if (String(vals[r][iP] || "").trim() !== "1") continue;
+    var arr = vals[r].map(function(x) { return sheetCellText(x, tz); });
+    if (!String(arr[iId] || "").trim()) continue;
+    rows.push(arr);
+  }
+  return { header: header, rows: rows };
+}
+function readDeletedIds(ss, tz, kind) {
+  var dsh = ss.getSheetByName("Deleted");
+  if (!dsh || dsh.getLastRow() < 2 || dsh.getLastColumn() < 1) return [];
+  var vals = dsh.getRange(1, 1, dsh.getLastRow(), dsh.getLastColumn()).getValues();
+  var head = vals[0].map(function(x) { return sheetCellText(x, tz); });
+  var iP = head.indexOf("ДляPWA"), iId = head.indexOf("Идентификатор"), iList = head.indexOf("Лист");
+  if (iP < 0 || iId < 0) return [];
+  var out = [], seen = {};
+  for (var r = 1; r < vals.length; r++) {
+    if (String(vals[r][iP] || "").trim() !== "1") continue;
+    if (kind && iList >= 0 && String(vals[r][iList] || "").trim().toLowerCase() !== String(kind).trim().toLowerCase()) continue;
+    var id = String(vals[r][iId] || "").trim();
+    if (!id || seen[id]) continue;
+    seen[id] = 1;
+    out.push(id);
+  }
+  return out;
+}
+function handleChanges(p) {
+  var kind = String((p && p.sheet) || "All");
+  var cfg = CONFIG[kind];
+  if (!cfg || cfg.dicts) return { ok: false, error: "unknown sheet " + kind };
+  var ss = SpreadsheetApp.openById(cfg.spreadsheetId || SHEET_ID);
+  var sh = findCfgSheet(ss, cfg);
+  if (!sh) return { ok: false, error: "no sheet " + cfg.name };
+  if (!sheetHasServiceCols(sh)) return { ok: true, sheet: kind, serviceReady: false, header: [], rows: [], deleted: [] };
+  var tz = ss.getSpreadsheetTimeZone() || "GMT+3";
+  var read = readChangedRows(sh, tz);
+  var main = kind === "All" || kind === "Notes" || kind === "Vacations";
+  var deleted = readDeletedIds(ss, tz, main ? kind : "");
+  return { ok: true, sheet: kind, serviceReady: true, header: read.header, rows: read.rows, deleted: deleted };
+}
+function ensureAllHeaders() {
+  ["All", "Notes", "Vacations"].forEach(function(k) {
+    var cfg = CONFIG[k]; var ss = SpreadsheetApp.openById(cfg.spreadsheetId || SHEET_ID);
+    var sh = ss.getSheetByName(cfg.name); if (sh) ensureHeaderCols(sh, cfg.header);
+    ensureDeletedSheet(ss, MAIN_DELETED_HEADER);
+  });
+  ["Expenses", "Buy"].forEach(function(k) {
+    var cfg = CONFIG[k]; var ss = SpreadsheetApp.openById(cfg.spreadsheetId || SHEET_ID);
+    var sh = null; if (cfg.sheetGid) { var all = ss.getSheets(); for (var i=0;i<all.length;i++) if (all[i].getSheetId() === cfg.sheetGid) { sh = all[i]; break; } }
+    if (!sh) sh = ss.getSheetByName(cfg.name);
+    if (sh) ensureHeaderCols(sh, cfg.expenses ? EXP_HEADER : BUY_HEADER);
+    ensureDeletedSheet(ss, cfg.expenses ? EXP_DELETED_HEADER : BUY_DELETED_HEADER);
+  });
+  SpreadsheetApp.flush();
+  return jsonOut({ ok: true, ensured: true });
+}
+function handleAck(ss, sh, cfg, payload) {
+  var layout = cfg.dicts ? null : ensureHeaderCols(sh, cfg.expenses ? EXP_HEADER : (cfg.buy ? BUY_HEADER : cfg.header));
+  if (!layout) return jsonOut({ ok: false, error: "no layout" });
+  var c2 = layout.col["ДляPWA"];
+  var idCol = layout.col["Идентификатор"];
+  if (!c2 || !idCol) return jsonOut({ ok: false, error: "no service cols" });
+  var ids = normalizeIds(payload.ids || []);
+  var deletedIds = normalizeIds(payload.deletedIds || []);
+  var updated = 0;
+  if (ids.length) {
+    var wanted = {};
+    ids.forEach(function(s) { wanted[s] = 1; });
+    var last = sh.getLastRow(), lastCol = sh.getLastColumn();
+    if (last >= 1) {
+      var vals = sh.getRange(1, 1, last, lastCol).getValues();
+      var head = vals[0].map(function(x) { return String(x || "").trim(); });
+      var iId = head.indexOf("Идентификатор"), iP = head.indexOf("ДляPWA");
+      if (iP >= 0 && iId >= 0) {
+        for (var r = 1; r < vals.length; r++) {
+          if (String(vals[r][iP] || "").trim() !== "1") continue;
+          var idv = String(vals[r][iId] || "").trim();
+          if (!wanted[idv]) continue;
+          sh.getRange(r + 1, iP + 1).setValue("0");
+          updated++;
+        }
+      }
+    }
+  }
+  if (deletedIds.length) {
+    var dsh = ss.getSheetByName("Deleted");
+    if (dsh && dsh.getLastRow() >= 1 && dsh.getLastColumn() >= 1) {
+      var dw = {};
+      deletedIds.forEach(function(s) { dw[s] = 1; });
+      var dvals = dsh.getRange(1, 1, dsh.getLastRow(), dsh.getLastColumn()).getValues();
+      var dhead = dvals[0].map(function(x) { return String(x || "").trim(); });
+      var dId = dhead.indexOf("Идентификатор"), dP = dhead.indexOf("ДляPWA"), dList = dhead.indexOf("Лист");
+      if (dId >= 0 && dP >= 0) {
+        var kind = String(cfg.name || "");
+        for (var dr = 1; dr < dvals.length; dr++) {
+          if (String(dvals[dr][dP] || "").trim() !== "1") continue;
+          var did = String(dvals[dr][dId] || "").trim();
+          if (!dw[did]) continue;
+          if (dList >= 0 && kind && String(dvals[dr][dList] || "").trim().toLowerCase() !== kind.toLowerCase()) continue;
+          dsh.getRange(dr + 1, dP + 1).setValue("0");
+          updated++;
+        }
+      }
+    }
+  }
+  SpreadsheetApp.flush();
+  return jsonOut({ ok: true, acked: updated });
+}
 function handlePayload(payload) {
   if (!payload) return jsonOut({ ok: false, error: "bad payload" });
+  if (String(payload.action || "") === "ensure") return ensureAllHeaders();
+  if (String(payload.action || "") === "changes") return jsonOut(handleChanges(payload));
   var kind = String(payload.sheet || "All");
   var cfg = CONFIG[kind];
   if (!cfg) return jsonOut({ ok: false, error: "unknown sheet " + kind });
@@ -130,7 +290,8 @@ function handlePayload(payload) {
   if (!sh && cfg.dicts) sh = ss.insertSheet(cfg.name);
   if (!sh) return jsonOut({ ok: false, error: "no sheet " + cfg.name });
   var action = String(payload.action || "");
-  if (action === "export") return exportSheet(sh, cfg);
+  if (action === "ack") return handleAck(ss, sh, cfg, payload);
+  if (action === "export") return exportSheet(sh, cfg, payload);
   var tz = ss.getSpreadsheetTimeZone() || "GMT+3";
   var itemList = payload.items || (payload.item ? [payload.item] : []);
   var idList = normalizeIds(payload.ids && payload.ids.length ? payload.ids : itemList.map(function(x) { return x && x.Идентификатор; }).concat(payload.id ? [payload.id] : []));
@@ -195,7 +356,7 @@ function appendDeletedRows(sh, rows) {
   var start = sh.getLastRow() + 1;
   sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
 }
-var MAIN_DELETED_HEADER = ["ДатаУдаления", "Лист", "Идентификатор", "ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Период", "ТекстЗаписи", "ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий", "Напоминание", "Дата"];
+var MAIN_DELETED_HEADER = ["ДатаУдаления", "Лист", "Идентификатор", "ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Период", "ТекстЗаписи", "ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий", "Напоминание", "Дата", "Для1С", "ДляPWA", "Версия"];
 function rowObjectsForIds(sh, cfg, ids) {
   var out = {};
   var lastRow = sh.getLastRow();
@@ -240,6 +401,9 @@ function archiveMainDeleted(ss, kind, sh, cfg, ids, items, tz) {
       if (col === "ДатаУдаления") return delTs;
       if (col === "Лист") return kind;
       if (col === "Идентификатор") return src.Идентификатор || id;
+      if (col === "Для1С") return "1";
+      if (col === "ДляPWA") return "0";
+      if (col === "Версия") return nowVer();
       return deletedValText(src[col], tz);
     });
     rows.push(row);
@@ -284,8 +448,8 @@ function writeTaskView(ss, name, rows) {
   if (sh.getLastRow() < 1 || !String(sh.getRange(1, 1).getValue() || "").trim()) sh.getRange(1, 1, 1, 7).setValues([header]);
   if (rows.length) sh.getRange(2, 1, rows.length, 7).setValues(rows);
 }
-var BUY_HEADER = ["Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено", "Напоминание"];
-var BUY_DELETED_HEADER = ["ДатаУдаления", "Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено", "Напоминание"];
+var BUY_HEADER = ["Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено", "Напоминание", "Для1С", "ДляPWA", "Версия"];
+var BUY_DELETED_HEADER = ["ДатаУдаления", "Название", "Дата", "Статус", "Товар", "Количество", "Единица", "Место", "Куплено", "Идентификатор", "ИдентификаторСтроки", "Отменено", "Напоминание", "Для1С", "ДляPWA", "Версия"];
 function buyListsFromSheet(sh, ids) {
   var out = {};
   var info = buyRowsMap(sh);
@@ -345,14 +509,14 @@ function archiveBuyDeleted(ss, sh, ids, items, tz) {
     var dateVal = list.Дата ? appDateVal(list.Дата, tz) : "";
     var goods = list.Товары || [];
     if (!goods.length) {
-      rows.push([delTs, name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", "", deletedValText(list.Напоминание, tz)]);
+      rows.push([delTs, name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", "", deletedValText(list.Напоминание, tz), "1", "0", nowVer()]);
     } else {
       goods.forEach(function(g, idx) {
         g = g || {};
         var rowId = String(g.Идентификатор || (listId + "-r" + idx)).trim();
         var canceled = !!g.Отменено;
         var bought = !canceled && !!g.Куплено;
-        rows.push([delTs, name, dateVal, status, g.Товар || "", Number(g.Количество) || 0, g.Единица || "шт", g.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", deletedValText(list.Напоминание, tz)]);
+        rows.push([delTs, name, dateVal, status, g.Товар || "", Number(g.Количество) || 0, g.Единица || "шт", g.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", deletedValText(list.Напоминание, tz), "1", "0", nowVer()]);
       });
     }
   });
@@ -395,6 +559,7 @@ function upsertBuy(sh, items, tz) {
     for (var z = 0; z < layout.width; z++) arr.push("");
     function set(n, v) { var c = layout.col[n]; if (c) arr[c - 1] = v; }
     set("Название", name); set("Дата", dateVal); set("Статус", status); set("Товар", itemName); set("Количество", qty); set("Единица", unit); set("Место", place); set("Куплено", bought); set("Идентификатор", listId); set("ИдентификаторСтроки", rowId); set("Отменено", canceled); set("Напоминание", remVal);
+    setSvc(arr, layout, true, false, nowVer());
     return arr;
   }
   var deleteSet = {}, appended = [], updated = 0;
@@ -469,6 +634,7 @@ function upsertExpenses(sh, items, tz) {
     for (var z = 0; z < layout.width; z++) arr.push("");
     function set(n, v) { var c = layout.col[n]; if (c) arr[c - 1] = v; }
     set("Дата", dateVal); set("Номер", num); set("ВидРасхода", typeName); set("СуммаРасхода", sum); set("Описание", desc); set("Идентификатор", docId); set("ИдентификаторСтроки", rowId); set("ВидРасходаИд", typeId);
+    setSvc(arr, layout, true, false, nowVer());
     return arr;
   }
   var deleteSet = {};
@@ -503,8 +669,8 @@ function upsertExpenses(sh, items, tz) {
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: dels.length });
 }
-var EXP_HEADER = ["Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор", "ИдентификаторСтроки", "ВидРасходаИд"];
-var EXP_DELETED_HEADER = ["ДатаУдаления", "Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор", "ИдентификаторСтроки", "ВидРасходаИд"];
+var EXP_HEADER = ["Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор", "ИдентификаторСтроки", "ВидРасходаИд", "Для1С", "ДляPWA", "Версия"];
+var EXP_DELETED_HEADER = ["ДатаУдаления", "Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор", "ИдентификаторСтроки", "ВидРасходаИд", "Для1С", "ДляPWA", "Версия"];
 function expenseDocsFromSheet(sh, ids) {
   var out = {};
   var info = expensesRowsMap(sh);
@@ -549,11 +715,11 @@ function archiveExpensesDeleted(ss, sh, ids, items, tz) {
     var num = doc.Номер || "";
     var lines = doc.Расходы || [];
     if (!lines.length) {
-      rows.push([delTs, dateVal, num, "", Number(doc.Сумма) || 0, doc.Содержание || "", docId, docId + "-meta", ""]);
+      rows.push([delTs, dateVal, num, "", Number(doc.Сумма) || 0, doc.Содержание || "", docId, docId + "-meta", "", "1", "0", nowVer()]);
     } else {
       lines.forEach(function(r, idx) {
         r = r || {};
-        rows.push([delTs, dateVal, num, r.ВидРасходаНаименование || "", Number(r.СуммаРасхода) || 0, r.Описание || "", docId, r.Идентификатор || (docId + "-r" + idx), r.ВидРасхода || ""]);
+        rows.push([delTs, dateVal, num, r.ВидРасходаНаименование || "", Number(r.СуммаРасхода) || 0, r.Описание || "", docId, r.Идентификатор || (docId + "-r" + idx), r.ВидРасхода || "", "1", "0", nowVer()]);
       });
     }
   });
@@ -709,12 +875,14 @@ function upsert(sh, cfg, items) {
     var it = items[n]; if (!it) continue;
     var id = String(it.Идентификатор || "").trim(); if (!id) continue;
     var row = ids[id];
+    var verNow = nowVer();
     if (row) {
       for (var f = 0; f < cfg.fields.length; f++) {
         var name = cfg.fields[f], colNo = layout.col[name];
         if (!colNo) continue;
         sh.getRange(row, colNo, 1, 1).setValue(fieldValue(cfg, it, name));
       }
+      writeSvcRow(sh, row, layout, true, false, verNow);
       updated++;
     } else {
       var arr = [];
@@ -725,6 +893,7 @@ function upsert(sh, cfg, items) {
       }
       var idNo = layout.col["Идентификатор"] || layout.idCol;
       arr[idNo - 1] = id;
+      setSvc(arr, layout, true, false, nowVer());
       appended.push(arr); ids[id] = -1;
     }
   }
@@ -751,25 +920,27 @@ function removeRows(sh, cfg, ids) {
   return jsonOut({ ok: true, deleted: rows.length });
 }
 
-function exportSheet(sh, cfg) {
+function exportSheet(sh, cfg, payload) {
   var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
   var header = [], rows = [], objects = [], hasHeader = false;
   if (lastRow < 1 || lastCol < 1) {
-    return jsonOut({ ok: true, sheet: cfg.name, header: header, rows: rows, objects: objects, hasHeader: false });
+    return jsonOut({ ok: true, sheet: cfg.name, serviceReady: false, header: header, rows: rows, objects: objects, hasHeader: false });
   }
   var tz = sh.getParent().getSpreadsheetTimeZone() || "GMT+3";
-  function cellText(v) {
-    if (Object.prototype.toString.call(v) === "[object Date]") return Utilities.formatDate(v, tz, "dd.MM.yyyy HH:mm:ss");
-    if (v === null || v === undefined) return "";
-    return String(v);
-  }
   var vals = sh.getRange(1, 1, lastRow, lastCol).getValues();
-  var first = vals[0].map(cellText);
+  var first = vals[0].map(function(x) { return sheetCellText(x, tz); });
   hasHeader = first.some(function(x) { return /^(Идентификатор|Дата|ДатаВыполнения|ДатаУдаления|ТекстДела|ТекстЗаписи|Название|ВидРасхода|Лист)$/.test(String(x).trim()); });
   var start = 0;
   if (hasHeader) { header = first.map(function(x) { return String(x || "").trim(); }); start = 1; }
+  var onlyChanges = !!(payload && (payload.onlyChanges || payload.changesOnly || payload.filter === "changes"));
+  var iPwa = header.indexOf("ДляPWA");
+  var serviceReady = hasHeader && header.indexOf("Для1С") >= 0 && iPwa >= 0 && header.indexOf("Версия") >= 0;
+  if (onlyChanges && !serviceReady) {
+    return jsonOut({ ok: true, sheet: cfg.name, serviceReady: false, header: header, rows: [], objects: [], hasHeader: hasHeader });
+  }
   for (var r = start; r < vals.length; r++) {
-    var row = vals[r].map(cellText);
+    var row = vals[r].map(function(x) { return sheetCellText(x, tz); });
+    if (onlyChanges && String(row[iPwa] || "").trim() !== "1") continue;
     var hasAny = false;
     for (var c = 0; c < row.length; c++) if (String(row[c] || "").trim() !== "") { hasAny = true; break; }
     if (!hasAny) continue;
@@ -780,5 +951,5 @@ function exportSheet(sh, cfg) {
       objects.push(obj);
     }
   }
-  return jsonOut({ ok: true, sheet: cfg.name, header: header, rows: rows, objects: objects, hasHeader: hasHeader });
+  return jsonOut({ ok: true, sheet: cfg.name, serviceReady: serviceReady, header: header, rows: rows, objects: objects, hasHeader: hasHeader });
 }
