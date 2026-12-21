@@ -272,7 +272,7 @@ body.tab-settings .app-wrap { padding-bottom: calc(28px + env(safe-area-inset-bo
 .card.sw-restored { animation: swUndoIn 0.22s ease; }
 @keyframes swUndoIn { from { opacity: 0.35; } to { opacity: 1; } }
 .sw-wrap.sw-open-l .card, .sw-wrap.sw-open-r .card { border-color: var(--card-brd); background: var(--card-solid); }
-.card::before { content: ""; position: absolute; top: 0; right: 0; width: 76px; height: 76px; border: none; border-top-right-radius: 20px; pointer-events: none; opacity: 0; }
+.card::before { content: ""; position: absolute; top: 0; right: 0; width: 76px; height: 76px; border: none; border-top-right-radius: 0; pointer-events: none; opacity: 0; }
 .card.prio-high { --prio-c: #ff453a; --prio-glow: rgba(255, 69, 58, 0.24); }
 .card.prio-mid { --prio-c: #ff9f0a; --prio-glow: rgba(255, 159, 10, 0.20); }
 .card.prio-low { --prio-c: #30d158; --prio-glow: rgba(48, 209, 88, 0.20); }
@@ -1861,8 +1861,8 @@ input[type="date"].fc, input[type="datetime-local"].fc, input[type="time"].fc { 
 #er_desc { min-height: 0 !important; height: 40px !important; }
 
 /* Pale frame around cards of an expanded stack */
-:root { --open-brd: rgba(255, 138, 26, 0.34); }
-html[data-theme="light"] { --open-brd: rgba(224, 106, 0, 0.24); }
+:root { --open-brd: rgba(255, 138, 26, 0.34); --open-bg: rgba(255, 138, 26, 0.085); }
+html[data-theme="light"] { --open-brd: rgba(224, 106, 0, 0.24); --open-bg: rgba(255, 122, 0, 0.075); }
 .card-stack.expanded .stack-item .card:not(.selected),
 .card-stack.expanded .stack-item .buy-row:not(.selected) {
   border-color: var(--open-brd) !important;
@@ -1966,4 +1966,10 @@ body.kb-open.modal-open #mainApp { visibility: hidden !important; }
 .card-stack.expanded .stack-item .buy-row:not(.selected) {
   border-width: 2.5px;
   box-shadow: 0 0 0 1.5px var(--open-brd), var(--card-shadow) !important;
+}
+
+/* Pale orange tinted background for cards inside an expanded stack */
+.card-stack.expanded .stack-item .card:not(.selected),
+.card-stack.expanded .stack-item .buy-row:not(.selected) {
+  background-color: var(--open-bg) !important;
 }
