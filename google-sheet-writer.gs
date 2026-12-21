@@ -54,6 +54,21 @@ var CONFIG = {
   Dictionaries: {
     name: "Dictionaries",
     dicts: true
+  },
+  DeletedMain: {
+    name: "Deleted",
+    spreadsheetId: SHEET_ID,
+    exportOnly: true
+  },
+  DeletedExpenses: {
+    name: "Deleted",
+    spreadsheetId: "15vWzQ2HtsjbAQ5imgv2Hyaz82PB6IvSo",
+    exportOnly: true
+  },
+  DeletedBuy: {
+    name: "Deleted",
+    spreadsheetId: "1N6maU51Dt24FokoyJYFBDNtHFCS2_iB7",
+    exportOnly: true
   }
 };
 
@@ -115,6 +130,7 @@ function handlePayload(payload) {
   if (!sh && cfg.dicts) sh = ss.insertSheet(cfg.name);
   if (!sh) return jsonOut({ ok: false, error: "no sheet " + cfg.name });
   var action = String(payload.action || "");
+  if (action === "export") return exportSheet(sh, cfg);
   var tz = ss.getSpreadsheetTimeZone() || "GMT+3";
   var itemList = payload.items || (payload.item ? [payload.item] : []);
   var idList = normalizeIds(payload.ids && payload.ids.length ? payload.ids : itemList.map(function(x) { return x && x.Идентификатор; }).concat(payload.id ? [payload.id] : []));
@@ -733,4 +749,36 @@ function removeRows(sh, cfg, ids) {
   rows.forEach(function(r) { sh.deleteRow(r); });
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, deleted: rows.length });
+}
+
+function exportSheet(sh, cfg) {
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  var header = [], rows = [], objects = [], hasHeader = false;
+  if (lastRow < 1 || lastCol < 1) {
+    return jsonOut({ ok: true, sheet: cfg.name, header: header, rows: rows, objects: objects, hasHeader: false });
+  }
+  var tz = sh.getParent().getSpreadsheetTimeZone() || "GMT+3";
+  function cellText(v) {
+    if (Object.prototype.toString.call(v) === "[object Date]") return Utilities.formatDate(v, tz, "dd.MM.yyyy HH:mm:ss");
+    if (v === null || v === undefined) return "";
+    return String(v);
+  }
+  var vals = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  var first = vals[0].map(cellText);
+  hasHeader = first.some(function(x) { return /^(Идентификатор|Дата|ДатаВыполнения|ДатаУдаления|ТекстДела|ТекстЗаписи|Название|ВидРасхода|Лист)$/.test(String(x).trim()); });
+  var start = 0;
+  if (hasHeader) { header = first.map(function(x) { return String(x || "").trim(); }); start = 1; }
+  for (var r = start; r < vals.length; r++) {
+    var row = vals[r].map(cellText);
+    var hasAny = false;
+    for (var c = 0; c < row.length; c++) if (String(row[c] || "").trim() !== "") { hasAny = true; break; }
+    if (!hasAny) continue;
+    rows.push(row);
+    if (hasHeader) {
+      var obj = {};
+      for (var k = 0; k < header.length; k++) if (header[k]) obj[header[k]] = row[k];
+      objects.push(obj);
+    }
+  }
+  return jsonOut({ ok: true, sheet: cfg.name, header: header, rows: rows, objects: objects, hasHeader: hasHeader });
 }
