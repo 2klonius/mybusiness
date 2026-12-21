@@ -480,6 +480,7 @@ function syncTabUI(tab) {
   document.body.classList.toggle("tab-all", tab === "All");
   document.body.classList.toggle("tab-settings", isSet);
   document.body.classList.toggle("tab-expenses", tab === "Expenses");
+  document.body.classList.toggle("tab-buy", tab === "Buy");
   document.querySelectorAll(".pp-item").forEach(function(b) { b.classList.toggle("active", b.dataset.tab === tab); });
   updateFabForTab(tab);
   renderActiveFilterChips();
@@ -865,6 +866,7 @@ var PLUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 var expFutureCollapsed = true, expPastCollapsed = false;
 var expCtx = { mode: null, rowIdx: -1, rowIsNew: false, rowDraft: null, isCopy: false };
 var expDraft = null, expDraftIdx = -1, expDraftIsNew = false, expRowSel = new Set();
+var expRowPending = {};
 function expMoney(n) {
   var v = round2(Number(n) || 0), neg = v < 0; v = Math.abs(v);
   var intPart = Math.floor(v + 1e-9), frac = Math.round((v - intPart) * 100), s = String(intPart), groups = [];
@@ -1049,6 +1051,7 @@ function findExpenseTypeId(name) {
 }
 function makeEmptyExpenseDoc(dateStr) { return { Идентификатор: genUUID(), Дата: dateStr || fmtRuDT(getTZNow()), Номер: "", Сумма: 0, Содержание: "", Расходы: [] }; }
 function openExpenseDocDraft(draft, isNewFlag, idx, isCopy) {
+  clearExpRowPending(false);
   closeAllSwipes(); closeAllExpRowSwipes();
   expDraft = draft; expDraftIsNew = !!isNewFlag; expDraftIdx = typeof idx === "number" ? idx : -1;
   if (expDraft) expDraft.Содержание = expDocTypeNames(expDraft);
@@ -1107,6 +1110,7 @@ function swipeTargetsFor(idx) {
   return [idx];
 }
 function discardExpenseDoc() {
+  clearExpRowPending(false);
   expDraft = null; expRowSel.clear(); expCtx.mode = null; expCtx.rowDraft = null; cardDirty = false;
   closeModal(true);
 }
@@ -1126,6 +1130,7 @@ function resolveDeleteExpenseCard() {
 }
 function performDeleteExpenseCard() {
   if (!expDraft || expDraftIsNew) return;
+  clearExpRowPending(false);
   syncExpDocFields();
   var snap = JSON.parse(JSON.stringify(expDraft));
   if (!snap.Идентификатор) snap.Идентификатор = genUUID();
@@ -1164,17 +1169,111 @@ function onExpDocDateChange(val) {
   cardDirty = true;
   renderExpenseDocModal();
 }
+function expRowPendingInnerHtml(rec, id) {
+  var elapsed = Math.max(0, Date.now() - rec.startedAt);
+  var num = Math.max(0, Math.ceil((3000 - elapsed) / 1000));
+  var delay = Math.min(3000, elapsed);
+  return '<div class="exp-row exp-row-delete-result"><div class="sw-result-txt err">Удалено</div><button type="button" class="sw-undo" onclick="undoExpRowDelete(\'' + esc(id) + '\',event)" title="Отменить действие" aria-label="Отменить действие в течение 3 секунд" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()"><svg class="sw-undo-ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="sw-undo-track" cx="20" cy="20" r="17"/><circle class="sw-undo-prog" cx="20" cy="20" r="17" style="animation-delay:-' + delay + 'ms"/></svg><span class="sw-undo-num">' + num + '</span></button></div>';
+}
+function findExpRowPendingWrap(id) {
+  var wraps = document.querySelectorAll("#expRowsList .exp-row-wrap[data-erow-id]");
+  for (var i = 0; i < wraps.length; i++) if (wraps[i].getAttribute("data-erow-id") === id) return wraps[i];
+  return null;
+}
+function paintExpRowPending(id, fresh) {
+  var rec = expRowPending[id]; if (!rec) return;
+  var wrap = findExpRowPendingWrap(id); if (!wrap) return;
+  wrap.classList.add("exp-row-pending-wrap");
+  wrap.classList.remove("sw-open-l", "sw-open-r");
+  wrap.innerHTML = expRowPendingInnerHtml(rec, id);
+}
+function startExpRowDelete(idxs) {
+  if (!expDraft) return;
+  syncExpDocFields();
+  closeAllExpRowSwipes();
+  var arr = expDraft.Расходы || (expDraft.Расходы = []);
+  var started = false;
+  (idxs || []).slice().sort(function(a, b) { return a - b; }).forEach(function(i) {
+    var row = arr[i]; if (!row) return;
+    if (!row.Идентификатор) row.Идентификатор = genUUID();
+    var id = String(row.Идентификатор);
+    if (expRowPending[id]) return;
+    var rec = { id: id, startedAt: Date.now(), timer: null, tick: null };
+    expRowPending[id] = rec;
+    paintExpRowPending(id, true);
+    rec.tick = setInterval(function() {
+      if (!expRowPending[id]) return;
+      var wrap = findExpRowPendingWrap(id); if (!wrap) return;
+      var num = wrap.querySelector(".sw-undo-num");
+      if (num) num.textContent = String(Math.max(0, Math.ceil((3000 - (Date.now() - rec.startedAt)) / 1000)));
+    }, 200);
+    rec.timer = setTimeout(function() { commitExpRowPending(id); }, 3000);
+    started = true;
+  });
+  if (started) {
+    cardDirty = true;
+    expRowSel.clear();
+    refreshExpRowSelectionUI();
+  }
+}
+function commitExpRowPending(id) {
+  var rec = expRowPending[id]; if (!rec) return;
+  clearTimeout(rec.timer); clearInterval(rec.tick);
+  delete expRowPending[id];
+  if (!expDraft) return;
+  var arr = expDraft.Расходы || [];
+  for (var i = arr.length - 1; i >= 0; i--) {
+    if (String(arr[i].Идентификатор || "") === String(id)) arr.splice(i, 1);
+  }
+  recalcExpenseDraftTotal(expDraft);
+  expDraft.Содержание = expDocTypeNames(expDraft);
+  cardDirty = true;
+  if (expCtx.mode === "doc") renderExpenseDocModal();
+}
+function undoExpRowDelete(id, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  var rec = expRowPending[id]; if (!rec) return;
+  clearTimeout(rec.timer); clearInterval(rec.tick);
+  delete expRowPending[id];
+  cardDirty = true;
+  if (expCtx.mode === "doc") renderExpenseDocModal();
+}
+function clearExpRowPending(commit) {
+  var ids = Object.keys(expRowPending || {});
+  ids.forEach(function(id) {
+    var rec = expRowPending[id];
+    if (rec) { clearTimeout(rec.timer); clearInterval(rec.tick); }
+    delete expRowPending[id];
+  });
+  if (commit && expDraft) {
+    var arr = expDraft.Расходы || [];
+    for (var i = arr.length - 1; i >= 0; i--) {
+      if (ids.indexOf(String(arr[i].Идентификатор || "")) >= 0) arr.splice(i, 1);
+    }
+    recalcExpenseDraftTotal(expDraft);
+    expDraft.Содержание = expDocTypeNames(expDraft);
+  }
+  return ids.length;
+}
 function expRowHtml(row, idx, rowDate) {
+  var rid = String(row.Идентификатор || "");
+  if (rid && expRowPending[rid]) {
+    return '<div class="exp-row-wrap exp-row-pending-wrap" data-erow="' + idx + '" data-erow-id="' + esc(rid) + '">' + expRowPendingInnerHtml(expRowPending[rid], rid) + '</div>';
+  }
   var selected = expRowSel.has(idx);
   var typeRaw = String(row.ВидРасходаНаименование || "").trim();
   var desc = String(row.Описание || "").trim();
   var typeTitle = typeRaw || desc || "Без вида";
   var showDesc = desc && typeRaw ? '<div class="exp-row-desc">' + esc(desc) + '</div>' : '';
   var sum = fmtMoney(expNum(row.СуммаРасхода));
-  return '<div class="exp-row-wrap" data-erow="' + idx + '"><div class="exp-row-actions row-left"><button type="button" class="exp-row-btn copy" title="Копировать строку" aria-label="Копировать строку" onclick="execExpRowCopy(' + idx + ',event)"><span>' + SW_ICONS.copyExp + '</span></button></div><div class="exp-row-actions row-right"><button type="button" class="exp-row-btn del" title="Удалить строку" aria-label="Удалить строку" onclick="execExpRowDelete(' + idx + ',event)"><span>' + SW_ICONS.trash + '</span></button></div><div class="exp-row' + (selected ? ' selected' : '') + '" data-erow-idx="' + idx + '"><div class="exp-row-main"><div class="exp-row-type">' + esc(typeTitle) + '</div><div class="exp-row-sum">' + esc(sum) + '</div></div>' + showDesc + '</div></div>';
+  return '<div class="exp-row-wrap" data-erow="' + idx + '" data-erow-id="' + esc(rid) + '"><div class="exp-row-actions row-left"><button type="button" class="exp-row-btn copy" title="Копировать строку" aria-label="Копировать строку" onclick="execExpRowCopy(' + idx + ',event)"><span>' + SW_ICONS.copyExp + '</span></button></div><div class="exp-row-actions row-right"><button type="button" class="exp-row-btn del" title="Удалить строку" aria-label="Удалить строку" onclick="execExpRowDelete(' + idx + ',event)"><span>' + SW_ICONS.trash + '</span></button></div><div class="exp-row' + (selected ? ' selected' : '') + '" data-erow-idx="' + idx + '"><div class="exp-row-main"><div class="exp-row-type">' + esc(typeTitle) + '</div><div class="exp-row-sum">' + esc(sum) + '</div></div>' + showDesc + '</div></div>';
 }
 function renderExpenseRowsHtml() {
-  var rows = ((expDraft && expDraft.Расходы) ? expDraft.Расходы : []).map(function(r, i) { return { r: r, i: i }; });
+  var srcRows = (expDraft && expDraft.Расходы) ? expDraft.Расходы : [];
+  var rows = srcRows.map(function(r, i) {
+    if (!r.Идентификатор) r.Идентификатор = genUUID();
+    return { r: r, i: i };
+  });
   rows.sort(function(a, b) {
     var d = (expNum(b.r.СуммаРасхода) || 0) - (expNum(a.r.СуммаРасхода) || 0);
     if (d !== 0) return d;
@@ -1243,6 +1342,7 @@ function bindExpRowsScroll() {
 function saveExpenseDoc() {
   if (!expDraft) return;
   syncExpDocFields();
+  clearExpRowPending(true);
   var doc = expDraft;
   if (!doc.Идентификатор) doc.Идентификатор = genUUID();
   if (!doc.Дата) doc.Дата = fmtRuDT(getTZNow());
@@ -1292,9 +1392,7 @@ function execExpRowDelete(idx, ev) {
   if (!expDraft) return;
   var targets = expRowTargets(idx); if (!targets.length) return;
   closeAllExpRowSwipes(); syncExpDocFields();
-  targets.sort(function(a, b) { return b - a; }).forEach(function(i) { if (expDraft.Расходы && expDraft.Расходы[i]) expDraft.Расходы.splice(i, 1); });
-  recalcExpenseDraftTotal(expDraft); expDraft.Содержание = expDocTypeNames(expDraft); expRowSel.clear(); cardDirty = true;
-  renderExpenseDocModal();
+  startExpRowDelete(targets);
 }
 function execExpRowCopy(idx, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
@@ -1320,6 +1418,7 @@ function closeAllExpRowSwipes(except) {
 var EXP_ROW_OPEN_SHIFT = 72;
 function bindExpRows() {
   document.querySelectorAll("#expRowsList .exp-row-wrap").forEach(function(wrap) {
+    if (wrap.classList.contains("exp-row-pending-wrap")) return;
     var row = wrap.querySelector(".exp-row"), idx = Number(wrap.dataset.erow);
     if (!row) return;
     var copyBtn = wrap.querySelector(".exp-row-btn.copy"), delBtn = wrap.querySelector(".exp-row-btn.del");
@@ -2610,7 +2709,7 @@ function closeModal(force) {
         var ovEl = document.getElementById("mOv"); if (ovEl) { ovEl.style.opacity = ""; ovEl.style.transition = ""; ovEl.style.removeProperty("--modal-blur"); }
         unlockBodyScroll();
         document.body.classList.remove("form-open");
-        if (modalCtx.sh === "Expenses") { expCtx.mode = null; expDraft = null; expRowSel.clear(); }
+        if (modalCtx.sh === "Expenses") { clearExpRowPending(false); expCtx.mode = null; expDraft = null; expRowSel.clear(); }
         if (modalCtx.sh === "Buy") { clearBuyPendingTimers(); buyCtx.mode = null; buyCtx.draft = null; buyCtx.itemDraft = null; buyRowSel.clear(); }
         if (pendingRenderDeferred) { pendingRenderDeferred = false; renderCurrentTab(); }
       }

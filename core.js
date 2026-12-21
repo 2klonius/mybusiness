@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221aa";
+var APP_VER = "20261221ae";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -1700,10 +1700,22 @@ async function syncSheetData(manual) {
   var buyGid = parseGSheetGid(appSettings.gsheetBuyUrl || GSHEET_BUY_DEFAULT_URL);
   syncBusy = true; onlineMode = false;
   try { document.body.classList.add("syncing"); } catch (e) {}
-  if (typeof updateTaskStatusNote === "function") updateTaskStatusNote(readGsQueue().length ? "Отправка изменений…" : "Загрузка из Google Таблицы…");
+  var hadQueue = readGsQueue().length > 0;
+  if (typeof updateTaskStatusNote === "function") updateTaskStatusNote(hadQueue ? "Отправка изменений…" : "Загрузка из Google Таблицы…");
   refreshConnBadge(true);
   try {
-    if (readGsQueue().length) await flushGsQueue();
+    if (hadQueue) {
+      await flushGsQueue();
+      saveSt();
+      localStorage.setItem("md_sync_ts", String(Date.now()));
+      lastStaleLockAt = 0;
+      onlineMode = true;
+      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+      if (typeof updateReminderBadge === "function") updateReminderBadge();
+      if (typeof checkDueReminders === "function") checkDueReminders();
+      if (["All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
+      return true;
+    }
     var incVer = "20261221inc1";
     var srcSig = [id, expId, expGid, buyId, buyGid].join("|");
     var prevVer = "", prevSrc = "";
