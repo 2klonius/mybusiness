@@ -526,10 +526,22 @@ function switchTab(tab, idx) {
   quickFilter = [];
   syncTabUI(tab);
   var area = document.getElementById("contentArea");
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduceMotion && typeof document.startViewTransition === "function" && !document.hidden) {
+    area.classList.remove("fade-out");
+    try {
+      var vt = document.startViewTransition(function() {
+        renderCurrentTab();
+        window.scrollTo(0, 0);
+      });
+      if (vt && vt.finished && vt.finished.catch) vt.finished.catch(function() {});
+      return;
+    } catch (e) {}
+  }
   area.classList.add("fade-out");
   setTimeout(function() {
     renderCurrentTab();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
     requestAnimationFrame(function() { area.classList.remove("fade-out"); });
   }, 160);
 }
@@ -5652,6 +5664,64 @@ function initViewport() {
   document.addEventListener("visibilitychange", function() { if (!document.hidden) setTimeout(scheduleHeavy, 60); });
   updateViewportVars(); upd();
 }
+function initStackTilt() {
+  if (!window.matchMedia || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var active = null, raf = 0, px = 0, py = 0;
+  function clearStack(el) {
+    if (!el) return;
+    el.style.removeProperty("--tilt-x");
+    el.style.removeProperty("--tilt-y");
+    el.style.removeProperty("--tilt-r");
+  }
+  function applyTilt() {
+    raf = 0;
+    if (!active) return;
+    if (!active.isConnected) { active = null; return; }
+    var r = active.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    var nx = Math.max(-1, Math.min(1, (px - (r.left + r.width / 2)) / (r.width / 2)));
+    var ny = Math.max(-1, Math.min(1, (py - (r.top + r.height / 2)) / (r.height / 2)));
+    active.style.setProperty("--tilt-x", (nx * 2.2).toFixed(2) + "px");
+    active.style.setProperty("--tilt-y", (ny * 1.2).toFixed(2) + "px");
+    active.style.setProperty("--tilt-r", (nx * 0.7).toFixed(2) + "deg");
+  }
+  document.addEventListener("pointermove", function(e) {
+    if (e.pointerType === "touch") return;
+    var st = e.target && e.target.closest ? e.target.closest(".card-stack.collapsed") : null;
+    if (st !== active) { clearStack(active); active = st; }
+    if (!active) return;
+    px = e.clientX; py = e.clientY;
+    if (!raf) raf = requestAnimationFrame(applyTilt);
+  }, { passive: true });
+  window.addEventListener("blur", function() { clearStack(active); active = null; });
+}
+function initFabMagnet() {
+  var fab = document.getElementById("fabBtn");
+  if (!fab) return;
+  if (!window.matchMedia || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var raf = 0, tx = 0, ty = 0;
+  function apply() {
+    raf = 0;
+    fab.style.setProperty("--fab-x", tx.toFixed(2) + "px");
+    fab.style.setProperty("--fab-y", ty.toFixed(2) + "px");
+  }
+  fab.addEventListener("pointermove", function(e) {
+    if (e.pointerType === "touch") return;
+    var r = fab.getBoundingClientRect();
+    var dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    tx = Math.max(-5.5, Math.min(5.5, dx * 0.16));
+    ty = Math.max(-5.5, Math.min(5.5, dy * 0.16));
+    fab.classList.add("fab-tracking");
+    if (!raf) raf = requestAnimationFrame(apply);
+  }, { passive: true });
+  fab.addEventListener("pointerleave", function() {
+    tx = 0; ty = 0;
+    fab.classList.remove("fab-tracking");
+    if (!raf) raf = requestAnimationFrame(apply);
+  });
+}
 function initDockSwipe() {
   var dock = document.getElementById("dock"); if (!dock) return;
   var sx = 0, sy = 0, tracking = false, pid = null;
@@ -5710,6 +5780,8 @@ function initDockSwipe() {
   initModalSwipe();
   initEdgeGestures();
   initDockSwipe();
+  initStackTilt();
+  initFabMagnet();
   setTimeout(function() {
     document.getElementById("mainApp").classList.add("revealed");
     if (sp) {

@@ -2083,3 +2083,118 @@ textarea.buy-item-name { width: 100%; min-height: 92px; max-height: 190px; paddi
 .emp-select-wrap.has-val .emp-clear { display: inline-flex; }
 .emp-clear:active { transform: translateY(-50%) scale(0.9); }
 .emp-clear svg { width: 13px; height: 13px; }
+
+/* ---------- 2026-12-22: живой интерфейс, живые стопки, aurora, view transitions ---------- */
+
+/* Ambient aurora: soft accent-driven glow behind the whole app */
+html::before {
+  content: "";
+  position: fixed;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 34% at 18% 18%, rgba(74, 150, 255, 0.15), transparent 70%),
+    radial-gradient(34% 30% at 86% 24%, rgba(226, 193, 90, 0.10), transparent 72%),
+    radial-gradient(46% 40% at 62% 88%, rgba(255, 138, 26, 0.10), transparent 72%);
+  background:
+    radial-gradient(38% 34% at 18% 18%, color-mix(in srgb, var(--acc) 15%, transparent), transparent 70%),
+    radial-gradient(34% 30% at 86% 24%, color-mix(in srgb, var(--acc2, var(--acc)) 11%, transparent), transparent 72%),
+    radial-gradient(46% 40% at 62% 88%, color-mix(in srgb, var(--acc) 9%, transparent), transparent 72%);
+  filter: blur(10px);
+  opacity: 0.9;
+  transform: translate3d(-1%, -1%, 0) scale(1.02);
+  animation: mdAurora 24s ease-in-out infinite alternate;
+  will-change: transform;
+}
+body { background-color: transparent; }
+html[data-theme="light"]::before { opacity: 0.8; }
+html[data-ui="minimal"]::before { display: none; }
+@keyframes mdAurora {
+  0% { transform: translate3d(-1.5%, -1%, 0) scale(1.02) rotate(0deg); }
+  50% { transform: translate3d(1.6%, 1.2%, 0) scale(1.07) rotate(1.4deg); }
+  100% { transform: translate3d(-1%, 1.6%, 0) scale(1.035) rotate(-1deg); }
+}
+
+/* Living stacks: subtle fan + pointer tilt on collapsed stacks */
+.card-stack.collapsed .stack-item:not(.stack-top) {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, filter 0.3s ease;
+  transform: translate3d(calc(var(--fan-x, 0px) + var(--tilt-x, 0px)), calc(7px + var(--tilt-y, 0px)), 0) rotate(calc(var(--fan-r, 0deg) + var(--tilt-r, 0deg))) scale(0.965);
+}
+.card-stack.collapsed.stack-n3 .stack-item:nth-child(3) {
+  transform: translate3d(calc(var(--fan-x3, 0px) + var(--tilt-x, 0px) * 1.35), calc(13px + var(--tilt-y, 0px) * 1.2), 0) rotate(calc(var(--fan-r3, 0deg) + var(--tilt-r, 0deg) * 1.2)) scale(0.93);
+}
+@media (hover: hover) and (pointer: fine) {
+  .card-stack.collapsed:hover .stack-item:nth-child(2) { --fan-x: -4px; --fan-r: -0.8deg; filter: brightness(1.04); }
+  .card-stack.collapsed:hover .stack-item:nth-child(3) { --fan-x3: 4px; --fan-r3: 1deg; filter: brightness(1.05); }
+}
+.card-stack.collapsed:active .stack-item:nth-child(2) { --fan-x: -3px; --fan-r: -0.6deg; }
+.card-stack.collapsed:active .stack-item:nth-child(3) { --fan-x3: 3px; --fan-r3: 0.8deg; }
+.card-stack.collapsed .stack-top::after {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease, box-shadow 0.24s ease;
+  transform-origin: 50% 50%;
+}
+.card-stack.stack-rise .stack-top::after { animation: mdBadgePop 0.44s cubic-bezier(0.22, 1.35, 0.36, 1) both; }
+.card-stack.collapsed:hover .stack-top::after { box-shadow: 0 0 0 4px var(--acc-s); }
+@keyframes mdBadgePop {
+  0% { transform: scale(0.35); opacity: 0; }
+  62% { transform: scale(1.14); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* Magnetic FAB with soft halo */
+#fabBtn {
+  position: relative;
+  isolation: isolate;
+  transform: translate3d(var(--fab-x, 0px), var(--fab-y, 0px), 0) scale(var(--fab-s, 1));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, background-color 0.2s ease;
+  will-change: transform;
+}
+#fabBtn.fab-tracking { transition: transform 0.08s linear, box-shadow 0.24s ease, background-color 0.2s ease; }
+#fabBtn:active { --fab-s: 0.92; }
+#fabBtn::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 138, 26, 0.42), transparent 68%);
+  opacity: 0.55;
+  transform: scale(0.86);
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#fabBtn:hover::before, #fabBtn:focus-visible::before { opacity: 1; transform: scale(1.05); }
+
+/* Swipe result micro-animation */
+.card.sw-result .sw-result-txt,
+.buy-row.buy-result .sw-result-txt,
+.exp-row.exp-row-delete-result .sw-result-txt { animation: mdResultTxt 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.card.sw-result .sw-undo,
+.buy-row.buy-result .sw-undo,
+.exp-row.exp-row-delete-result .sw-undo { animation: mdUndoIn 0.34s cubic-bezier(0.22, 1.25, 0.36, 1) both; }
+@keyframes mdResultTxt { from { opacity: 0; transform: translateX(-7px); } to { opacity: 1; transform: none; } }
+@keyframes mdUndoIn { from { opacity: 0; transform: scale(0.72) rotate(-12deg); } to { opacity: 1; transform: none; } }
+
+/* View Transitions for tab content */
+#contentArea { view-transition-name: main-content; }
+::view-transition-group(main-content) { animation-duration: 0.28s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+::view-transition-old(main-content) { animation: mdVtOut 0.2s ease both; }
+::view-transition-new(main-content) { animation: mdVtIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes mdVtOut { to { opacity: 0; transform: translateY(-4px) scale(0.992); } }
+@keyframes mdVtIn { from { opacity: 0; transform: translateY(6px) scale(0.992); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html::before,
+  .card-stack.stack-rise .stack-top::after,
+  .card.sw-result .sw-result-txt,
+  .buy-row.buy-result .sw-result-txt,
+  .exp-row.exp-row-delete-result .sw-result-txt,
+  .card.sw-result .sw-undo,
+  .buy-row.buy-result .sw-undo,
+  .exp-row.exp-row-delete-result .sw-undo { animation: none !important; }
+  .card-stack.collapsed .stack-item:not(.stack-top) { transition: none !important; transform: translate3d(0, 7px, 0) scale(0.965) !important; }
+  .card-stack.collapsed.stack-n3 .stack-item:nth-child(3) { transform: translate3d(0, 13px, 0) scale(0.93) !important; }
+  #fabBtn { transition: none !important; transform: none !important; }
+  ::view-transition-group(main-content), ::view-transition-old(main-content), ::view-transition-new(main-content) { animation: none !important; }
+}
