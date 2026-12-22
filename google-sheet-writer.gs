@@ -89,6 +89,9 @@ function doGet(e) {
     if (p.action === "changes") {
       return jsonOut(handleChanges(p), cb);
     }
+    if (p.action === "changesAll") {
+      return jsonOut(handleAllChanges(), cb);
+    }
     if (p.ping) {
       var ss = SpreadsheetApp.openById(SHEET_ID);
       var sh = ss.getSheetByName("All");
@@ -232,6 +235,16 @@ function handleChanges(p) {
   var main = kind === "All" || kind === "Notes" || kind === "Vacations";
   var deleted = readDeletedIds(ss, tz, main ? kind : "");
   return { ok: true, sheet: kind, serviceReady: true, header: read.header, rows: read.rows, deleted: deleted };
+}
+function handleAllChanges() {
+  var kinds = ["All", "Notes", "Vacations", "Expenses", "Buy"];
+  var out = { ok: true, sheets: {} };
+  for (var i = 0; i < kinds.length; i++) {
+    var kind = kinds[i];
+    try { out.sheets[kind] = handleChanges({ sheet: kind }); }
+    catch (e) { out.sheets[kind] = { ok: false, error: String((e && e.message) || e) }; }
+  }
+  return out;
 }
 function ensureAllHeaders() {
   ["All", "Notes", "Vacations"].forEach(function(k) {

@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261222a";
+var APP_VER = "20261222c";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -1070,17 +1070,28 @@ function flushGsQueue() {
     var url = String(appSettings.gsheetWriteUrl || "").trim();
     if (!url) throw new Error("укажите URL для записи (Apps Script) в настройках");
     var guard = 0;
-    while (guard++ < 500) {
+    while (guard++ < 300) {
       var q = readGsQueue();
       if (!q.length) break;
-      var op = q[0];
-      var payload = op.action === "delete" ? { action: "delete", sheet: op.kind || "All", ids: [op.id], items: op.item ? [op.item] : [] } : { action: "upsert", sheet: op.kind || "All", items: [op.item] };
+      var first = q[0], kind = first.kind || "All", action = first.action;
+      var selected = [], items = [], ids = [];
+      for (var i = 0; i < q.length && selected.length < 40; i++) {
+        var op = q[i];
+        if ((op.kind || "All") !== kind || op.action !== action) continue;
+        selected.push(op);
+        if (action === "delete") {
+          if (op.id) ids.push(op.id);
+          if (op.item) items.push(op.item);
+        } else if (op.item) {
+          items.push(op.item);
+        }
+      }
+      if (!selected.length) break;
+      var payload = action === "delete" ? { action: "delete", sheet: kind, ids: ids, items: items } : { action: "upsert", sheet: kind, items: items };
       await sendGsPayload(url, payload);
-      var after = readGsQueue();
-      var idx = -1;
-      for (var i = 0; i < after.length; i++) if (after[i].opId === op.opId) { idx = i; break; }
-      if (idx >= 0) after.splice(idx, 1);
-      writeGsQueue(after);
+      var done = {};
+      selected.forEach(function(x) { done[x.opId] = 1; });
+      writeGsQueue(readGsQueue().filter(function(x) { return !done[x.opId]; }));
     }
     return true;
   })();
@@ -1595,9 +1606,20 @@ async function applyIncrementalChanges() {
   var url = String(appSettings.gsheetWriteUrl || "").trim();
   if (!url) return { needFull: true, failed: false, serviceNotReady: false };
   var kinds = ["All", "Notes", "Vacations", "Expenses", "Buy"];
-  var resps = await Promise.all(kinds.map(function(kind) {
-    return fetchGsJsonp(url, { action: "changes", sheet: kind }, 12000);
-  }));
+  var resps = null;
+  try {
+    var all = await fetchGsJsonp(url, { action: "changesAll" }, 20000);
+    if (all && all.ok === true && all.sheets) {
+      resps = kinds.map(function(kind) {
+        return all.sheets[kind] || { ok: false, error: "нет данных листа " + kind };
+      });
+    }
+  } catch (e) {}
+  if (!resps) {
+    resps = await Promise.all(kinds.map(function(kind) {
+      return fetchGsJsonp(url, { action: "changes", sheet: kind }, 12000);
+    }));
+  }
   for (var i = 0; i < resps.length; i++) {
     if (!resps[i] || resps[i].ok !== true) throw new Error((resps[i] && resps[i].error) || "ошибка запроса изменений");
     if (resps[i].serviceReady !== true) return { needFull: true, failed: false, serviceNotReady: true };
@@ -1753,16 +1775,29 @@ async function syncSheetData(manual) {
     } else if (!needInitial) {
       await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid);
     }
-    var dictRes = await fetchGSheetTable(id, "Dictionaries", 20000).then(function(t) { return { ok: true, table: t }; }, function() { return { ok: false }; });
-    var dictHas = false, dictMerged = 0;
-    if (dictRes && dictRes.ok && dictRes.table) {
-      dictHas = dictTableHasValues(dictRes.table);
-      if (dictHas) dictMerged = mergeDictsFromTable(dictRes.table);
-    }
     var localDictItems = dictLocalItems();
-    var dictsDirty = false;
-    try { dictsDirty = localStorage.getItem("md_dicts_dirty") === "1"; } catch (e) {}
-    if (localDictItems.length && (dictsDirty || !dictHas)) await pushDictsSnapshot();
+    var dictsDirty = false, dictFetchTs = 0, dictSynced = false;
+    try {
+      dictsDirty = localStorage.getItem("md_dicts_dirty") === "1";
+      dictFetchTs = Number(localStorage.getItem("md_dict_fetch_ts") || 0);
+      dictSynced = localStorage.getItem("md_dicts_synced") === "1";
+    } catch (e) {}
+    var needDictFetch = manual || dictsDirty || !dictSynced || (Date.now() - dictFetchTs > 5 * 60 * 1000);
+    if (needDictFetch) {
+      var dictRes = await fetchGSheetTable(id, "Dictionaries", 20000).then(function(t) { return { ok: true, table: t }; }, function() { return { ok: false }; });
+      var dictHas = false, dictMerged = 0;
+      if (dictRes && dictRes.ok && dictRes.table) {
+        dictHas = dictTableHasValues(dictRes.table);
+        if (dictHas) dictMerged = mergeDictsFromTable(dictRes.table);
+      }
+      try {
+        localStorage.setItem("md_dict_fetch_ts", String(Date.now()));
+        if (dictRes && dictRes.ok) localStorage.setItem("md_dicts_synced", "1");
+      } catch (e) {}
+      if (localDictItems.length && (dictsDirty || !dictHas)) await pushDictsSnapshot();
+    } else if (localDictItems.length && dictsDirty) {
+      await pushDictsSnapshot();
+    }
     saveSt();
     var now = Date.now();
     localStorage.setItem("md_sheet_ts", String(now));

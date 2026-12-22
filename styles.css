@@ -2024,13 +2024,15 @@ textarea.buy-item-name { width: 100%; min-height: 92px; max-height: 190px; paddi
 
 /* FAB on all tabs: orange accent with white icon */
 #fabBtn {
+  width: 62px !important; height: 62px !important; min-width: 62px !important; min-height: 62px !important; max-height: 62px !important; flex: 0 0 62px !important;
+  margin: -7px 0 -7px 0;
   background-color: #ff8a1a !important;
   background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 60%) !important;
   color: #fff !important;
   border-color: rgba(255, 138, 26, 0.55) !important;
   box-shadow: 0 6px 18px rgba(255, 138, 26, 0.38) !important;
 }
-#fabBtn svg { color: #fff; }
+#fabBtn svg { color: #fff; width: 31px !important; height: 31px !important; }
 /* Expense row delete undo */
 .exp-row-wrap.exp-row-pending-wrap .exp-row-actions { display: none; }
 .exp-row.exp-row-delete-result {
@@ -2066,3 +2068,17 @@ textarea.buy-item-name { width: 100%; min-height: 92px; max-height: 190px; paddi
   backdrop-filter: blur(18px) saturate(1.25);
   border-radius: 0 0 28px 28px;
 }
+
+
+/* Employee select clear button in task card */
+.emp-select-wrap { position: relative; width: 100%; min-width: 0; }
+.emp-select-wrap .csel-btn { padding-right: 76px; }
+.emp-clear {
+  position: absolute; right: 36px; top: 50%; transform: translateY(-50%);
+  width: 28px; height: 28px; border-radius: 50%; border: none; padding: 0;
+  background: var(--pill-bg); color: var(--muted); cursor: pointer; font-family: inherit;
+  display: none; align-items: center; justify-content: center; z-index: 2;
+}
+.emp-select-wrap.has-val .emp-clear { display: inline-flex; }
+.emp-clear:active { transform: translateY(-50%) scale(0.9); }
+.emp-clear svg { width: 13px; height: 13px; }

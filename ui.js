@@ -756,7 +756,7 @@ function renderCurrentTab() {
         }
       }
       if (!groups[gk]) { groups[gk] = { label: gl, order: ord, emps: {}, eOrder: [] }; gOrder.push(gk); }
-      var emp = (it.Исполнитель || "Без исполнителя").trim();
+      var emp = (it.Исполнитель || "Без сотрудника").trim();
       if (!groups[gk].emps[emp]) { groups[gk].emps[emp] = []; groups[gk].eOrder.push(emp); }
       groups[gk].emps[emp].push(it);
     });
@@ -1957,29 +1957,28 @@ function renderExpDescChips() {
   el.innerHTML = expChipHtml(vals, "addExpDescChip");
 }
 function pickExpSumChips(rows, typeValue, max) {
-  var tv = expNormText(typeValue);
-  if (!tv) return pickMixedAmounts(rows, max);
-  var typeRows = rows.filter(function(r) { return expNormText(r.type) === tv; });
-  var out = [], seen = {};
+  max = max || 4;
+  var tv = expNormText(typeValue), out = [], seen = {};
   function add(v) {
-    if (!(v > 0)) return;
+    v = round2(expNum(v));
+    if (!(v > 0) || out.length >= max) return;
     var k = String(v);
-    if (seen[k] || out.length >= max) return;
+    if (seen[k]) return;
     seen[k] = 1; out.push(v);
   }
-  typeRows.slice().sort(function(a, b) { return b.dateTs - a.dateTs; }).forEach(function(r) {
-    if (out.length < 3) add(r.sum);
-  });
-  if (expIsTransportType(tv)) { add(75); add(102); }
+  if (tv && expIsTransportType(tv)) { add(75); add(102); }
+  var typeRows = tv ? rows.filter(function(r) { return expNormText(r.type) === tv; }) : rows;
+  pickRecentAmounts(typeRows, max).forEach(add);
   pickMixedAmounts(typeRows, max).forEach(add);
-  pickMixedAmounts(rows, max).forEach(add);
+  if (typeRows !== rows) pickMixedAmounts(rows, max).forEach(add);
+  pickRecentAmounts(rows, max).forEach(add);
   return out.slice(0, max);
 }
 function renderExpSumChips() {
   var el = document.getElementById("erSumChips"); if (!el) return;
   var rows = expenseHistoryRows(true);
   var typeEl = document.getElementById("er_type");
-  var vals = pickExpSumChips(rows, typeEl ? typeEl.value : "", 3);
+  var vals = pickExpSumChips(rows, typeEl ? typeEl.value : "", 4);
   el.innerHTML = expChipHtml(vals, "addExpAmountChip", true);
 }
 function updateExpQuickSugg() {
@@ -2015,12 +2014,22 @@ function updateExpQuickSugg() {
 function pickExpQuickSugg(el) {
   if (!el) return;
   var kind = el.getAttribute("data-kind"), val = el.getAttribute("data-v") || "", typeHint = el.getAttribute("data-type") || "";
+  var qi0 = document.getElementById("er_qi"), qiRaw = qi0 ? String(qi0.value || "").trim() : "";
+  var qiText = qiRaw ? expQuickSplit(qiRaw).text : "";
   if (kind === "type") {
     setExpTypeVal(val);
+    var dEl0 = document.getElementById("er_desc");
+    if (dEl0 && qiText && expNormText(dEl0.value) === expNormText(qiText)) {
+      dEl0.value = ""; syncExpClearOnly("er_desc"); renderExpDescChips();
+    }
   } else {
-    addExpDescChip(val);
-    var t2 = document.getElementById("er_type"); if (t2 && !t2.value.trim() && typeHint) setExpTypeVal(typeHint, { skipDesc: true });
+    var typeToUse = String(typeHint || "").trim();
+    if (typeToUse) setExpTypeVal(typeToUse, { skipDesc: true });
+    var dEl = document.getElementById("er_desc");
+    if (dEl) { dEl.value = String(val || ""); syncExpClearOnly("er_desc"); }
+    renderExpDescChips();
     refreshTransportDefaultAmount();
+    renderExpSumChips();
   }
   var qi = document.getElementById("er_qi"); if (qi) { qi.value = ""; syncExpClearOnly("er_qi"); }
   var box = document.getElementById("erQiSugg"); if (box) box.innerHTML = "";
@@ -3056,7 +3065,7 @@ function openEdit(sh, idx, isNewFlag) {
       panelOpenTag +
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
       '<div class="fg"><label>Категория</label>' + buildSelect("f_c", appendNewOpt(d.categories, "Новая категория"), it.Категория || "Общее", "onTaskCategorySelect(value)") + '</div>' +
-      '<div class="fg"><label>Исполнитель</label>' + buildSelect("f_e", appendNewOpt(d.employees, "Новый исполнитель"), it.Исполнитель, "onTaskEmpSelect(value)") + '</div>' +
+      '<div class="fg"><label>Исполнитель</label>' + taskEmpFieldHtml("f_e", it.Исполнитель, d) + '</div>' +
       '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" oninput="cardDirty=true;refreshFormSummary()" />' + taskQuickDateRowHtml("f_d") + '</div>' +
       '<div class="fg"><label>Списки</label><div id="taskListsField">' + taskListsFieldHtml() + '</div></div>' +
       '<div class="fg"><label class="chk-row rem-chk"><input type="checkbox" id="f_rem_on" ' + (it.Напоминание ? 'checked' : '') + ' onchange="toggleRemField(this.checked);cardDirty=true;refreshFormSummary()" /> 🔔 Уведомление в дату и время выполнения</label></div></div>' +
@@ -3271,8 +3280,31 @@ function selectDictValue(selectId, dictKey, value, title, label, placeholder, do
 function onTaskCategorySelect(value) {
   selectDictValue("f_c", "categories", value, "Новая категория", "Название категории", "Например: Работа", function() { cardDirty = true; refreshFormSummary(); });
 }
+function taskEmpFieldHtml(id, current, d) {
+  var opts = [{ v: "", l: "Без сотрудника" }].concat(appendNewOpt((d && d.employees) || [], "Новый исполнитель"));
+  var val = String(current || "").trim();
+  return '<div class="emp-select-wrap' + (val ? " has-val" : "") + '" id="wrap_' + id + '">' +
+    buildSelect(id, opts, val, "onTaskEmpSelect(value)") +
+    '<button type="button" class="emp-clear" title="Без сотрудника" aria-label="Очистить сотрудника" onclick="clearTaskEmp(\'' + id + '\')">' + X_SVG + '</button></div>';
+}
+function syncTaskEmpClear(selectId) {
+  var inp = document.getElementById(selectId || "f_e"), w = document.getElementById("wrap_" + (selectId || "f_e"));
+  if (inp && w) w.classList.toggle("has-val", !!String(inp.value || "").trim());
+}
+function clearTaskEmp(selectId) {
+  selectId = selectId || "f_e";
+  var inp = document.getElementById(selectId); if (!inp) return;
+  setSelectValue(selectId, "");
+  syncTaskEmpClear(selectId);
+  cardDirty = true;
+  refreshFormSummary();
+}
 function onTaskEmpSelect(value) {
-  selectDictValue("f_e", "employees", value, "Новый исполнитель", "Имя исполнителя", "Например: Иван", function() { cardDirty = true; refreshFormSummary(); });
+  selectDictValue("f_e", "employees", value, "Новый исполнитель", "Имя исполнителя", "Например: Иван", function() {
+    syncTaskEmpClear("f_e");
+    cardDirty = true;
+    refreshFormSummary();
+  });
 }
 function onSettingsEmpSelect(value) {
   selectDictValue("s_emp", "employees", value, "Новый исполнитель", "Имя исполнителя", "Например: Иван", function(v) {
