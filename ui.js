@@ -113,7 +113,7 @@ function setStackExpanded(key, on) {
   var pref = stackGroupPrefix(key);
   var prev = expandedStacks.has(key);
   if (on) {
-    if (pref) Array.from(expandedStacks).forEach(function(k) { if (k !== key && k.indexOf(pref) === 0) expandedStacks.delete(k); });
+    Array.from(expandedStacks).forEach(function(k) { if (k !== key) expandedStacks.delete(k); });
     expandedStacks.add(key);
     markStackHintSeen();
   } else {
