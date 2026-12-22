@@ -1,4 +1,4 @@
-// Web Push воркер для «Мои дела» (Cloudflare Workers, без npm-зависимостей).
+﻿// Web Push воркер для «Мои дела» (Cloudflare Workers, без npm-зависимостей).
 // Эндпоинты: GET /vapid-public-key, POST /subscribe, POST /reminders, POST /unsubscribe,
 // POST /api/reminders (для будущей интеграции 1С, требует PUSH_API_TOKEN).
 
@@ -117,32 +117,48 @@ async function readReminders(env, clientId) {
   try { return JSON.parse((await env.PUSH_KV.get("rem:" + clientId)) || "[]") || []; } catch (e) { return []; }
 }
 
+function reminderKind(r) { return r && r.kind === "Buy" ? "Buy" : "All"; }
+function reminderItemKey(r) { return reminderKind(r) + "|" + String((r && r.itemId) || ""); }
+function reminderKey(r) {
+  if (!r) return "";
+  const kind = reminderKind(r), itemId = String(r.itemId || ""), due = String(r.due || "");
+  if (itemId) return kind + "|" + itemId + "|" + due;
+  return String(r.id || "") + "|" + due;
+}
 async function mergeReminders(env, clientId, incoming) {
   const existing = await readReminders(env, clientId);
+  const incomingList = (incoming || []).filter(function(r) { return r && r.due; });
+  const incomingItems = {}, incomingKeys = {};
+  incomingList.forEach(function(r) {
+    const kind = reminderKind(r), itemId = String(r.itemId || "");
+    const obj = { kind: kind, itemId: itemId, due: String(r.due) };
+    incomingKeys[reminderKey(obj)] = 1;
+    if (itemId) incomingItems[reminderItemKey(obj)] = 1;
+  });
   const sent = {};
-  existing.forEach(function(r) { if (r && r.sent) sent[String(r.id) + "|" + String(r.due)] = true; });
+  existing.forEach(function(r) { if (r && r.sent) sent[reminderKey(r)] = true; });
   const out = [], seen = {};
   existing.forEach(function(r) {
     if (!r || !r.id || String(r.id).indexOf("api:") !== 0) return;
-    const key = String(r.id) + "|" + String(r.due);
+    if (r.itemId && incomingItems[reminderItemKey(r)]) return;
+    const key = reminderKey(r);
     if (seen[key]) return;
     seen[key] = 1;
     out.push(r);
   });
-  (incoming || []).forEach(function(r) {
-    if (!r || !r.due) return;
-    const id = String(r.id || ((r.kind || "All") + ":" + (r.itemId || "") + ":" + r.due));
-    const key = id + "|" + String(r.due);
-    if (seen[key]) return;
-    seen[key] = 1;
-    const kind = r.kind === "Buy" ? "Buy" : "All";
-    const itemId = String(r.itemId || "");
-    out.push({
+  incomingList.forEach(function(r) {
+    const kind = reminderKind(r), itemId = String(r.itemId || "");
+    const id = String(r.id || (kind + ":" + itemId + ":" + r.due));
+    const obj = {
       id: id, kind: kind, itemId: itemId, due: String(r.due),
       title: String(r.title || "Мои дела"), body: String(r.body || ""),
-      tag: String(r.tag || ("rem-" + kind + "-" + itemId)),
-      sent: !!sent[key]
-    });
+      tag: String(r.tag || ("rem-" + kind + "-" + itemId))
+    };
+    const key = reminderKey(obj);
+    if (seen[key]) return;
+    seen[key] = 1;
+    obj.sent = !!sent[key];
+    out.push(obj);
   });
   await env.PUSH_KV.put("rem:" + clientId, JSON.stringify(out));
   return out.length;
@@ -247,14 +263,33 @@ export default {
       const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
       if (!env.PUSH_API_TOKEN || token !== env.PUSH_API_TOKEN) return json({ ok: false, error: "unauthorized" }, 401, CORS);
       const body = await readJson(request);
-      if (!body || !body.due) return json({ ok: false, error: "due required" }, 400, CORS);
+      if (!body) return json({ ok: false, error: "bad body" }, 400, CORS);
+      const remove = body.remove === true || body.remove === 1 || body.remove === "1";
+      if (!remove && !body.due) return json({ ok: false, error: "due required" }, 400, CORS);
+      const kind = body.kind === "Buy" ? "Buy" : "All";
+      const itemId = String(body.itemId || "");
+      const apiId = body.id ? String(body.id) : "";
       const clients = body.clientId ? [String(body.clientId)] : (await listKeys(env, "sub:")).map(function(k) { return k.slice(4); });
       for (const clientId of clients) {
-        const list = await readReminders(env, clientId);
-        list.push({ id: "api:" + (body.id || (Date.now() + "_" + Math.random())), kind: body.kind === "Buy" ? "Buy" : "All", itemId: String(body.itemId || ""), due: String(body.due), title: String(body.title || "Мои дела"), body: String(body.body || ""), tag: String(body.tag || ("api-" + (body.id || Date.now()))), sent: false });
+        let list = await readReminders(env, clientId);
+        list = list.filter(function(r) {
+          if (!r) return false;
+          if (apiId && String(r.id || "") === ("api:" + apiId)) return false;
+          if (itemId && reminderKind(r) === kind && String(r.itemId || "") === itemId) return false;
+          if (!itemId && !apiId && body.tag && String(r.tag || "") === String(body.tag)) return false;
+          return true;
+        });
+        if (!remove) {
+          list.push({
+            id: "api:" + (apiId || (Date.now() + "_" + Math.random())),
+            kind: kind, itemId: itemId, due: String(body.due),
+            title: String(body.title || "Мои дела"), body: String(body.body || ""),
+            tag: String(body.tag || ("rem-" + kind + "-" + itemId)), sent: false
+          });
+        }
         await env.PUSH_KV.put("rem:" + clientId, JSON.stringify(list));
       }
-      return json({ ok: true, clients: clients.length }, 200, CORS);
+      return json({ ok: true, clients: clients.length, removed: remove }, 200, CORS);
     }
 
     return json({ ok: true, service: "my-business-push" }, 200, CORS);

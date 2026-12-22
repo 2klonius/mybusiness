@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261222l";
+var APP_VER = "20261222m";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -940,6 +940,7 @@ function sheetItemFor(kind, it) {
       Дата: it.Дата || "",
       Статус: it.Статус && it.Статус !== "Черновик" ? it.Статус : "В работе",
       Напоминание: it.Напоминание || "",
+      НапоминаниеОтправлено: it.НапоминаниеОтправлено ? "1" : "0",
       Дела: parseBuyLinks(it.Дела).join(","),
       Товары: (it.Товары || []).map(function(x) {
         x = x || {};
@@ -982,6 +983,7 @@ function sheetItemFor(kind, it) {
     Приоритет: it.Приоритет || "Средний",
     СтатусДела: it.СтатусДела || "Не начато",
     Напоминание: it.Напоминание || "",
+    НапоминаниеОтправлено: it.НапоминаниеОтправлено ? "1" : "0",
     Дата: it.Дата || fmtRuDT(getTZNow())
   };
 }
@@ -1205,7 +1207,7 @@ function mapGSheetAll(table) {
   var col = sheetIndexer(rows, hasHeader);
   var iDate = col("ДатаВыполнения", 0), iCat = col("Категория", 1), iEmp = col("Исполнитель", 2),
       iTxt = col("ТекстДела", 3), iPrio = col("Приоритет", 4), iStat = col("СтатусДела", 5), iId = col("Идентификатор", 6),
-      iRem = col("Напоминание", -1), iCreated = col("Дата", -1);
+      iRem = col("Напоминание", -1), iRemSent = col("НапоминаниеОтправлено", -1), iCreated = col("Дата", -1);
   var out = [], seen = {};
   for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
@@ -1231,6 +1233,7 @@ function mapGSheetAll(table) {
         else { var rd = parseRuDate(rr); remVal = rd ? fmtRuDT(rd) : rr; }
       }
     }
+    var remSent = !!remVal && iRemSent >= 0 && /^(1|true|да|yes|t|истина)$/i.test(String(row[iRemSent] || "").trim());
     var createdStr = dateStr;
     if (iCreated >= 0 && row[iCreated]) { var cd = parseRuDate(row[iCreated]); createdStr = cd ? fmtRuDT(cd) : row[iCreated]; }
     out.push({
@@ -1248,7 +1251,7 @@ function mapGSheetAll(table) {
       ДляВсех: false,
       Выполнено: status === "Выполнено",
       Напоминание: remVal,
-      НапоминаниеОтправлено: false
+      НапоминаниеОтправлено: remSent
     });
   }
   return out;
@@ -1392,7 +1395,7 @@ function mapGSheetBuy(table) {
   var iName = col("Название", 0), iDate = col("Дата", 1), iStat = col("Статус", 2), iItem = col("Товар", 3),
       iQty = col("Количество", 4), iUnit = col("Единица", 5), iPlace = col("Место", 6), iBought = col("Куплено", 7),
       iId = col("Идентификатор", 8), iRow = col("ИдентификаторСтроки", 9), iCancel = col("Отменено", 10), iRem = col("Напоминание", -1),
-      iLinks = col("Дела", -1);
+      iRemSent = col("НапоминаниеОтправлено", -1), iLinks = col("Дела", -1);
   var lists = {}, order = [];
   for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
@@ -1413,7 +1416,8 @@ function mapGSheetBuy(table) {
           else { var rdB = parseRuDate(rrB); remVal = rdB ? fmtRuDT(rdB) : rrB; }
         }
       }
-      lists[id] = { Идентификатор: id, Название: row[iName] || "Новый список", Дата: d ? fmtRuDT(d) : (row[iDate] || ""), Статус: st, Напоминание: remVal, НапоминаниеОтправлено: false, Дела: [], Товары: [] };
+      var remSentB = !!remVal && iRemSent >= 0 && /^(1|true|да|yes|t|истина)$/i.test(String(row[iRemSent] || "").trim());
+      lists[id] = { Идентификатор: id, Название: row[iName] || "Новый список", Дата: d ? fmtRuDT(d) : (row[iDate] || ""), Статус: st, Напоминание: remVal, НапоминаниеОтправлено: remSentB, Дела: [], Товары: [] };
       order.push(id);
     }
     if (iLinks >= 0) {
@@ -1524,11 +1528,10 @@ function fetchGsJsonp(url, params, timeoutMs) {
   });
 }
 function preserveReminder(incoming, old) {
-  if (old && String(old.Напоминание || "") === String(incoming.Напоминание || "")) {
-    incoming.НапоминаниеОтправлено = !!old.НапоминаниеОтправлено;
-  } else {
-    incoming.НапоминаниеОтправлено = false;
-  }
+  var sNew = String(incoming.Напоминание || ""), sOld = old ? String(old.Напоминание || "") : "";
+  var sent = !!incoming.НапоминаниеОтправлено;
+  if (old && sNew && sOld === sNew && old.НапоминаниеОтправлено) sent = true;
+  incoming.НапоминаниеОтправлено = !!sNew && sent;
 }
 function preserveNoteFields(incoming, old) {
   if (!old) return;
@@ -1645,27 +1648,31 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid) {
     fetchGSheetTable(id, "Vacations", 20000)
   ]);
   var allHasRemCol = sheetTableHasColumn(tables[0], "Напоминание");
+  var allHasRemSentCol = sheetTableHasColumn(tables[0], "НапоминаниеОтправлено");
   var remSchemaMigrated = false;
-  try { remSchemaMigrated = localStorage.getItem("md_rem_schema_ver") === "20261221"; } catch (e) {}
+  try { remSchemaMigrated = localStorage.getItem("md_rem_schema_ver") === "20261222"; } catch (e) {}
   var all = mapGSheetAll(tables[0]);
   var notes = mapGSheetNotes(tables[1]);
   var vacs = mapGSheetVacations(tables[2]);
   if (!all.length) throw new Error("в листе All нет данных");
-  var rem = {};
+  var rem = {}, pendingSent = [];
   (appData.All || []).forEach(function(t) { if (t && t.Идентификатор && t.Напоминание) rem[t.Идентификатор] = { Напоминание: t.Напоминание, НапоминаниеОтправлено: !!t.НапоминаниеОтправлено }; });
   all.forEach(function(t) {
     var r = rem[t.Идентификатор];
     var sheetRem = String(t.Напоминание || "");
+    var sheetSent = !!t.НапоминаниеОтправлено;
     if (sheetRem) {
       t.Напоминание = sheetRem;
-      t.НапоминаниеОтправлено = (r && r.Напоминание === sheetRem) ? r.НапоминаниеОтправлено : false;
+      var localSent = !!(r && r.Напоминание === sheetRem && r.НапоминаниеОтправлено);
+      t.НапоминаниеОтправлено = !!(sheetSent || localSent);
     } else if (r && (!allHasRemCol || !remSchemaMigrated)) {
       var newRem = t.ДатаВыполнения || r.Напоминание;
       t.Напоминание = newRem;
-      t.НапоминаниеОтправлено = (newRem === r.Напоминание) ? r.НапоминаниеОтправлено : false;
+      t.НапоминаниеОтправлено = !!(newRem && newRem === r.Напоминание && r.НапоминаниеОтправлено);
     } else {
       t.Напоминание = ""; t.НапоминаниеОтправлено = false;
     }
+    if (t.Напоминание && t.НапоминаниеОтправлено && !sheetSent) pendingSent.push({ kind: "All", item: t });
   });
   appData.All = all;
   appData.Notes = notes;
@@ -1677,27 +1684,32 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid) {
     if (l && l.Идентификатор && l.Напоминание) buyRem[l.Идентификатор] = { Напоминание: l.Напоминание, НапоминаниеОтправлено: !!l.НапоминаниеОтправлено };
   });
   var bu = await buyPromise;
+  var buyHasRemSentCol = false;
   if (bu && bu.ok) {
     var newBuy = bu.list || [];
     var buyHasRemCol = sheetTableHasColumn(bu.table, "Напоминание");
+    buyHasRemSentCol = sheetTableHasColumn(bu.table, "НапоминаниеОтправлено");
     newBuy.forEach(function(l) {
       var r = l && buyRem[l.Идентификатор];
       var sheetRem = String(l.Напоминание || "");
+      var sheetSent = !!l.НапоминаниеОтправлено;
       if (sheetRem) {
         l.Напоминание = sheetRem;
-        l.НапоминаниеОтправлено = (r && r.Напоминание === sheetRem) ? r.НапоминаниеОтправлено : false;
+        var localSentB = !!(r && r.Напоминание === sheetRem && r.НапоминаниеОтправлено);
+        l.НапоминаниеОтправлено = !!(sheetSent || localSentB);
       } else if (r && (!buyHasRemCol || !remSchemaMigrated)) {
-        var newRem = l.Дата || r.Напоминание;
-        l.Напоминание = newRem;
-        l.НапоминаниеОтправлено = (newRem === r.Напоминание) ? r.НапоминаниеОтправлено : false;
+        var newRemB = l.Дата || r.Напоминание;
+        l.Напоминание = newRemB;
+        l.НапоминаниеОтправлено = !!(newRemB && newRemB === r.Напоминание && r.НапоминаниеОтправлено);
       } else {
         l.Напоминание = ""; l.НапоминаниеОтправлено = false;
       }
+      if (l.Напоминание && l.НапоминаниеОтправлено && !sheetSent) pendingSent.push({ kind: "Buy", item: l });
     });
-    if (buyHasRemCol) buyHasRemCol = true;
     appData.Buy = newBuy;
   }
-  if (allHasRemCol && !remSchemaMigrated) { try { localStorage.setItem("md_rem_schema_ver", "20261221"); } catch (e) {} }
+  if (pendingSent.length) pendingSent.forEach(function(x) { if (typeof queueSheetUpsert === "function") queueSheetUpsert(x.kind, x.item); });
+  if (allHasRemCol && allHasRemSentCol && !remSchemaMigrated) { try { localStorage.setItem("md_rem_schema_ver", "20261222"); } catch (e) {} }
 }
 async function fullSyncAndEnsure(id, expId, expGid, buyId, buyGid) {
   await fullLoadAllSheets(id, expId, expGid, buyId, buyGid);
@@ -2104,6 +2116,7 @@ function checkDueReminders() {
       if (d && d.getTime() <= now) {
         fireTaskReminder(t, kind);
         t.НапоминаниеОтправлено = true;
+        if (typeof queueSheetUpsert === "function") queueSheetUpsert(kind, t);
         changed = true;
       }
     });
