@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261222p";
+var APP_VER = "20261222q";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -318,7 +318,7 @@ function bufToB64(buf) {
 }
 
 /* ---------- Безопасность: Face ID + код-пароль ---------- */
-var LOCK = { input: "", setupStage: 0, firstPin: "", busy: false, unlockTimer: null };
+var LOCK = { input: "", setupStage: 0, firstPin: "", busy: false, unlockTimer: null, pinVisible: false, faceAttempted: false };
 function simpleHash(str) {
   var h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length;
   for (var i = 0; i < str.length; i++) {
@@ -350,12 +350,44 @@ function setLockMsg(text, isErr) {
 function updateLockUI() {
   var sub = document.getElementById("lockSubText"), dots = document.getElementById("pinDots"), face = document.getElementById("btnFace");
   if (!sub || !dots) return;
-  if (face) face.style.display = "inline-flex";
+  var pa = document.getElementById("pinArea"), box = document.getElementById("lockBox"), pinBtn = document.getElementById("pinFallbackBtn"), or = document.getElementById("lockOr");
   var has = hasPin();
-  if (!has) sub.textContent = LOCK.setupStage === 2 ? "Повторите код-пароль из 4 цифр" : "Придумайте код-пароль из 4 цифр для входа";
-  else sub.textContent = hasFace() ? "Подтвердите вход с Face ID или введите код-пароль" : "Введите код-пароль из 4 цифр";
+  var biometricAvailable = !!(window.PublicKeyCredential && navigator.credentials && hasFace());
+  if (face) {
+    face.style.display = biometricAvailable ? "inline-flex" : "none";
+    face.disabled = LOCK.busy;
+    face.classList.toggle("face-ready", biometricAvailable);
+  }
+  if (box) {
+    box.classList.toggle("face-first", biometricAvailable);
+    box.classList.toggle("pin-visible", !!LOCK.pinVisible || !biometricAvailable);
+    box.classList.toggle("face-unavailable", !biometricAvailable);
+  }
+  if (pa) pa.classList.toggle("show", !!LOCK.pinVisible || !biometricAvailable);
+  if (pinBtn) pinBtn.style.display = biometricAvailable && !LOCK.pinVisible ? "inline-flex" : "none";
+  if (or) or.style.display = biometricAvailable && LOCK.pinVisible ? "flex" : "none";
+  if (!has) {
+    sub.textContent = LOCK.setupStage === 2 ? "Повторите новый код-пароль" : LOCK.setupStage === 1 ? "Придумайте резервный код-пароль" : "Сначала настройте резервный код-пароль";
+    if (pinBtn) pinBtn.textContent = "Создать резервный код-пароль";
+  } else if (biometricAvailable) {
+    if (LOCK.faceAttempted && !LOCK.busy) sub.textContent = "Face ID не прошёл — попробуйте ещё раз или используйте резервный код";
+    else sub.textContent = "Быстрый и защищённый вход на этом устройстве";
+    if (pinBtn) pinBtn.textContent = "Использовать код-пароль";
+  } else {
+    sub.textContent = has ? "Введите резервный код-пароль из 4 цифр" : "Придумайте резервный код-пароль из 4 цифр";
+  }
+  var caption = document.getElementById("pinCaption");
+  if (caption) caption.textContent = has ? "Резервный код-пароль" : (LOCK.setupStage === 2 ? "Повторите код-пароль" : "Создайте резервный код-пароль");
   var n = LOCK.input.length;
   dots.querySelectorAll("i").forEach(function(d, i) { d.classList.toggle("on", i < n); });
+}
+function togglePinFallback() {
+  if (LOCK.busy) return;
+  LOCK.pinVisible = !LOCK.pinVisible;
+  LOCK.input = "";
+  setLockMsg("");
+  updateLockUI();
+  requestAnimationFrame(fitLockScale);
 }
 function lockShake() {
   var box = document.getElementById("lockBox"); if (!box) return;
@@ -379,7 +411,7 @@ function fitLockScale() {
 function initLockScreen() {
   var aeLock = document.activeElement;
   if (aeLock && aeLock.blur && aeLock !== document.body) { try { aeLock.blur(); } catch (e) {} }
-  LOCK.input = ""; LOCK.firstPin = ""; LOCK.busy = false; LOCK.setupStage = hasPin() ? 0 : 1;
+  LOCK.input = ""; LOCK.firstPin = ""; LOCK.busy = false; LOCK.setupStage = hasPin() ? 0 : 1; LOCK.pinVisible = false; LOCK.faceAttempted = false;
   var ov = document.getElementById("lockOverlay"), box = document.getElementById("lockBox"), chk = document.getElementById("lockCheck");
   if (box) box.classList.remove("unlocked", "shake");
   if (chk) chk.classList.remove("show");
@@ -390,7 +422,6 @@ function initLockScreen() {
   updateLockUI();
   requestAnimationFrame(fitLockScale);
   setTimeout(fitLockScale, 60);
-  if (hasFace()) setTimeout(function() { if (ov && ov.classList.contains("show")) verifyFaceID(); }, 1350);
 }
 function pinPress(d) {
   if (LOCK.busy) return;
@@ -538,8 +569,12 @@ async function verifyFaceID() {
     return;
   }
   LOCK.busy = true;
+  LOCK.faceAttempted = true;
+  LOCK.pinVisible = false;
+  updateLockUI();
   if (sub) sub.textContent = "Сканирование Face ID...";
   if (btn) btn.classList.add("scanning");
+  var box = document.getElementById("lockBox"); if (box) box.classList.add("scanning");
   try {
     var ch = new Uint8Array(32); crypto.getRandomValues(ch);
     await navigator.credentials.get({
@@ -550,13 +585,17 @@ async function verifyFaceID() {
       }
     });
     if (btn) btn.classList.remove("scanning");
+    if (box) box.classList.remove("scanning");
     LOCK.busy = false;
     unlockWithAnim("face");
   } catch (e) {
     if (btn) btn.classList.remove("scanning");
+    if (box) box.classList.remove("scanning");
     LOCK.busy = false;
     if (sub) sub.textContent = hasPin() ? "Face ID не пройден. Введите код-пароль ниже" : "Face ID не пройден. Придумайте код-пароль";
     setLockMsg("Face ID не распознан — используйте код-пароль", true);
+    LOCK.pinVisible = true;
+    updateLockUI();
     var pa2 = document.getElementById("pinArea"); if (pa2) { pa2.classList.remove("pin-attn"); void pa2.offsetWidth; pa2.classList.add("pin-attn"); }
   }
 }

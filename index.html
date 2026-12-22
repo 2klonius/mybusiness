@@ -16,7 +16,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="stylesheet" href="styles.css?v=20261222p" />
+  <link rel="stylesheet" href="styles.css?v=20261222q" />
 </head>
 <body>
   <div class="toast" id="toast">Готово</div>
@@ -42,20 +42,23 @@
   <div class="lock-ov" id="lockOverlay">
     <div class="lock-box" id="lockBox">
       <div class="lock-fit" id="lockFit">
+      <div class="lock-brand"><span class="lock-brand-mark">М</span><span>МОИ ДЕЛА</span><span class="lock-secure"><i></i> ЗАЩИЩЕНО</span></div>
       <div class="lock-ico" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg>
+        <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13h-5a5 5 0 0 0-5 5v5M43 13h5a5 5 0 0 1 5 5v5M53 41v5a5 5 0 0 1-5 5h-5M21 51h-5a5 5 0 0 1-5-5v-5"/><path d="M23 27v2M41 27v2M24 39c2.4 3.1 5 4.5 8 4.5s5.6-1.4 8-4.5"/><path class="lock-scan-line" d="M17 33h30"/></svg>
       </div>
-      <div class="lock-title">Мои дела защищены</div>
-      <div class="lock-sub" id="lockSubText">Подтвердите вход с Face ID или код-пароля</div>
+      <div class="lock-title">С возвращением</div>
+      <div class="lock-sub" id="lockSubText">Коснитесь кнопки, чтобы войти с Face ID</div>
       <div class="lock-check" id="lockCheck" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
       </div>
       <button type="button" class="lock-face" id="btnFace" onclick="verifyFaceID()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M9 15c1.8 1.4 4.2 1.4 6 0"/></svg>
-        <span>Войти с Face ID</span>
+        <span id="btnFaceText">Продолжить с Face ID</span><span class="lock-face-arrow">→</span>
       </button>
+      <div class="lock-or" id="lockOr"><span>резервный способ входа</span></div>
+      <button type="button" class="lock-pin-toggle" id="pinFallbackBtn" onclick="togglePinFallback()">Использовать код-пароль</button>
       <div class="pin-area" id="pinArea">
-        <div class="lock-or"><span>или код-пароль из 4 цифр</span></div>
+        <div class="pin-caption" id="pinCaption">Код-пароль из 4 цифр</div>
         <div class="pin-dots" id="pinDots"><i></i><i></i><i></i><i></i></div>
         <div class="pin-pad" id="pinPad">
           <button type="button" class="pin-key" onclick="pinPress('1')">1</button>
@@ -129,8 +132,8 @@
   <div class="modal-ov" id="mOv" onclick="if(event.target.id==='mOv')attemptCloseModal()"><div class="modal" id="mSheet"></div></div>
   <div class="modal-ov ask-ov" id="askOv" onclick="if(event.target.id==='askOv')closeAsk()"><div class="modal ask-modal" id="askSheet"></div></div>
   <div class="touch-spot" id="touchSpot" aria-hidden="true"></div>
-  <script src="core.js?v=20261222p"></script>
-  <script src="ux.js?v=20261222p"></script>
-  <script src="ui.js?v=20261222p"></script>
+  <script src="core.js?v=20261222q"></script>
+  <script src="ux.js?v=20261222q"></script>
+  <script src="ui.js?v=20261222q"></script>
 </body>
 </html>
