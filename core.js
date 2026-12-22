@@ -43,10 +43,9 @@ var appSettings = Object.assign({
   pushUrl: PUSH_WORKER_DEFAULT_URL, pushEnabled: false,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
-if (!appSettings.accent || ["blue","gold","orange"].indexOf(appSettings.accent) === -1) appSettings.accent = "orange";
-appSettings.accent = "orange";
-appSettings.uiStyle = "glass";
-appSettings.density = "normal";
+if (["blue", "gold", "orange"].indexOf(appSettings.accent) === -1) appSettings.accent = "orange";
+if (["glass", "focus", "night", "paper"].indexOf(appSettings.uiStyle) === -1) appSettings.uiStyle = "glass";
+if (["normal", "compact"].indexOf(appSettings.density) === -1) appSettings.density = "normal";
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
 if (appSettings.dataMode) { delete appSettings.dataMode; }
@@ -70,10 +69,10 @@ if (appSettings.dataMode) { delete appSettings.dataMode; }
 })();
 
 var themeMode = localStorage.getItem("md_theme_mode") || "auto";
-var currentTab = "All", searchQuery = "", quickFilter = [];
+var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261222q";
+var APP_VER = "20261222r";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -195,9 +194,9 @@ function resolveEffectiveTheme() {
 }
 function applyUiPrefs() {
   var root = document.documentElement;
-  root.setAttribute("data-accent", "orange");
-  root.setAttribute("data-ui", "glass");
-  root.setAttribute("data-density", "normal");
+  root.setAttribute("data-accent", appSettings.accent || "orange");
+  root.setAttribute("data-ui", appSettings.uiStyle || "glass");
+  root.setAttribute("data-density", appSettings.density || "normal");
 }
 function applyDayAccent(eff) {
   try {
@@ -217,6 +216,15 @@ function applyDayAccent(eff) {
       evening: { acc: "#d95b12", accS: "rgba(217,91,18,0.15)", glow: "rgba(217,91,18,0.40)", ci: "rgba(217,91,18,0.32)", cs: "rgba(217,91,18,0.125)" }
     };
     var pal = (eff === "light" ? light : dark)[band] || (eff === "light" ? light.day : dark.day);
+    var palettes = {
+      blue: eff === "light"
+        ? { acc: "#1769d2", accS: "rgba(23,105,210,.15)", glow: "rgba(23,105,210,.4)", ci: "rgba(56,139,255,.26)", cs: "rgba(56,139,255,.11)" }
+        : { acc: "#4da3ff", accS: "rgba(77,163,255,.2)", glow: "rgba(77,163,255,.52)", ci: "rgba(77,163,255,.32)", cs: "rgba(77,163,255,.12)" },
+      gold: eff === "light"
+        ? { acc: "#a66a00", accS: "rgba(166,106,0,.15)", glow: "rgba(166,106,0,.4)", ci: "rgba(222,174,67,.29)", cs: "rgba(222,174,67,.11)" }
+        : { acc: "#e4b84f", accS: "rgba(228,184,79,.19)", glow: "rgba(228,184,79,.5)", ci: "rgba(228,184,79,.32)", cs: "rgba(228,184,79,.12)" }
+    };
+    if (palettes[appSettings.accent]) pal = palettes[appSettings.accent];
     var root = document.documentElement;
     root.setAttribute("data-daypart", band);
     root.style.setProperty("--acc", pal.acc);
@@ -237,12 +245,13 @@ function applyThemeDynamic(showMsg) {
   if (showMsg) showToast("Тема: " + (themeMode === "auto" ? "Авто (" + (eff === "light" ? "светлая" : "тёмная") + ")" : (eff === "light" ? "Светлая" : "Тёмная")));
 }
 function setAccentMode(a) {
-  if (["blue","gold","orange"].indexOf(a) === -1) a = "blue";
+  if (["blue","gold","orange"].indexOf(a) === -1) a = "orange";
   appSettings.accent = a; saveCfg(); applyUiPrefs();
+  if (typeof applyThemeDynamic === "function") applyThemeDynamic(false);
   if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
 }
 function setUiStyle(s) {
-  appSettings.uiStyle = s === "minimal" ? "minimal" : "glass"; saveCfg(); applyUiPrefs();
+  appSettings.uiStyle = ["glass", "focus", "night", "paper"].indexOf(s) >= 0 ? s : "glass"; saveCfg(); applyUiPrefs();
   if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
 }
 function setDensityMode(d) {
@@ -372,6 +381,8 @@ function updateLockUI() {
   } else if (biometricAvailable) {
     if (LOCK.faceAttempted && !LOCK.busy) sub.textContent = "Face ID не прошёл — попробуйте ещё раз или используйте резервный код";
     else sub.textContent = "Быстрый и защищённый вход на этом устройстве";
+    var faceText = document.getElementById("btnFaceText");
+    if (faceText) faceText.textContent = LOCK.busy ? "Проверяем биометрию…" : (LOCK.faceAttempted ? "Повторить Face ID" : "Продолжить с Face ID");
     if (pinBtn) pinBtn.textContent = "Использовать код-пароль";
   } else {
     sub.textContent = has ? "Введите резервный код-пароль из 4 цифр" : "Придумайте резервный код-пароль из 4 цифр";
@@ -1098,6 +1109,48 @@ function fetchSimple(url, opts, ms) {
 }
 function readGsQueue() { try { return JSON.parse(localStorage.getItem("md_gs_queue") || "[]") || []; } catch (e) { return []; } }
 function writeGsQueue(q) { localStorage.setItem("md_gs_queue", JSON.stringify(q || [])); }
+var GS_PATCH_FIELDS = {
+  All: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Напоминание", "НапоминаниеОтправлено", "Дата"],
+  Notes: ["Период", "ТекстЗаписи"],
+  Vacations: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"]
+};
+function gsShadowKey(kind, id) { return "md_gs_shadow:" + kind + ":" + id; }
+function gsReadShadow(kind, id) {
+  try { return JSON.parse(localStorage.getItem(gsShadowKey(kind, id)) || "null"); } catch (e) { return null; }
+}
+function gsWriteShadow(kind, id, item) {
+  try { localStorage.setItem(gsShadowKey(kind, id), JSON.stringify(item || {})); } catch (e) {}
+}
+function gsDeleteShadow(kind, id) { try { localStorage.removeItem(gsShadowKey(kind, id)); } catch (e) {} }
+function gsSeedShadows(kind, items) {
+  if (!GS_PATCH_FIELDS[kind]) return;
+  (items || []).forEach(function(item) {
+    if (item && item.Идентификатор) gsWriteShadow(kind, String(item.Идентификатор), sheetItemFor(kind, item));
+  });
+}
+function gsPatchForOps(kind, ops) {
+  if (!GS_PATCH_FIELDS[kind]) return null;
+  var patches = [], shadows = [];
+  (ops || []).forEach(function(op) {
+    var item = op && op.item;
+    var id = String(item && item.Идентификатор || "");
+    if (!id) return;
+    var prev = gsReadShadow(kind, id), fields = {};
+    if (!prev) {
+      GS_PATCH_FIELDS[kind].forEach(function(f) { if (item[f] !== undefined) fields[f] = item[f]; });
+      fields.__create = true;
+    } else {
+      GS_PATCH_FIELDS[kind].forEach(function(f) {
+        var a = JSON.stringify(prev[f] == null ? "" : prev[f]);
+        var b = JSON.stringify(item[f] == null ? "" : item[f]);
+        if (a !== b) fields[f] = item[f];
+      });
+    }
+    if (Object.keys(fields).some(function(f) { return f !== "__create"; })) patches.push({ id: id, fields: fields });
+    shadows.push({ id: id, item: item });
+  });
+  return { payload: { action: "patch", sheet: kind, patches: patches }, shadows: shadows };
+}
 function sheetItemFor(kind, it) {
   it = it || {};
   if (kind === "Expenses") {
@@ -1262,7 +1315,7 @@ function flushGsQueue() {
     var trackProgress = !syncProgress.active || syncProgress.kind === "upload";
     var ownProgress = trackProgress && !syncProgress.active;
     if (ownProgress) syncProgressStart("upload", "Выгрузка изменений");
-    var totalOps = initialQ.length, doneOps = 0, guard = 0;
+    var totalOps = initialQ.length, doneOps = 0, guard = 0, skippedOps = {};
     try {
       while (guard++ < 300) {
         var q = readGsQueue();
@@ -1281,8 +1334,29 @@ function flushGsQueue() {
           }
         }
         if (!selected.length) break;
-        var payload = action === "delete" ? { action: "delete", sheet: kind, ids: ids, items: items } : { action: "upsert", sheet: kind, items: items };
-        await sendGsPayload(url, payload);
+        var patchable = action === "upsert" && GS_PATCH_FIELDS[kind];
+        var patchCandidates = patchable ? selected.filter(function(op) { return !skippedOps[op.opId]; }) : selected;
+        var patchPack = patchable ? gsPatchForOps(kind, patchCandidates) : null;
+        var fallbackUpsert = !!(patchable && !patchCandidates.length && selected.length);
+        var payload = action === "delete" ? { action: "delete", sheet: kind, ids: ids, items: items } :
+          (fallbackUpsert ? { action: "upsert", sheet: kind, items: items } : (patchPack ? patchPack.payload : { action: "upsert", sheet: kind, items: items }));
+        if (patchPack && !patchCandidates.length && !fallbackUpsert) {
+          // Defensive: no eligible update in this batch.
+        } else if (patchPack && !patchPack.payload.patches.length && !fallbackUpsert) {
+          patchPack.shadows.forEach(function(s) { gsWriteShadow(kind, s.id, s.item); });
+        } else {
+          try {
+            await sendGsPayload(url, payload);
+          } catch (patchErr) {
+            if (!patchPack || !/unknown action|unsupported action/i.test(String((patchErr && patchErr.message) || patchErr))) throw patchErr;
+            if (!skippedOps[first.opId]) {
+              selected.forEach(function(op) { skippedOps[op.opId] = true; });
+              continue;
+            }
+            await sendGsPayload(url, { action: "upsert", sheet: kind, items: items });
+          }
+          if (patchPack) patchPack.shadows.forEach(function(s) { gsWriteShadow(kind, s.id, s.item); });
+        }
         var done = {};
         selected.forEach(function(x) { done[x.opId] = 1; });
         writeGsQueue(readGsQueue().filter(function(x) { return !done[x.opId]; }));
@@ -1844,24 +1918,31 @@ function applyIncrementalResponse(kind, resp) {
   var changedIds = [];
   var deletedSet = {};
   deleted.forEach(function(id) { deletedSet[id] = 1; });
+  deleted.forEach(function(id) { gsDeleteShadow(kind, id); });
   if (kind === "All") {
     var tasks = rows.length ? mapGSheetAll(table) : [];
     tasks.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.All)) appData.All = [];
     removeIdsFromArray(appData.All, deleted);
-    upsertById(appData.All, filterIncomingConflicts("All", tasks.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })), preserveReminder);
+    var acceptedAll = filterIncomingConflicts("All", tasks.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    upsertById(appData.All, acceptedAll, preserveReminder);
+    gsSeedShadows("All", acceptedAll);
   } else if (kind === "Notes") {
     var notes = rows.length ? mapGSheetNotes(table) : [];
     notes.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Notes)) appData.Notes = [];
     removeIdsFromArray(appData.Notes, deleted);
-    upsertById(appData.Notes, filterIncomingConflicts("Notes", notes.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })), preserveNoteFields);
+    var acceptedNotes = filterIncomingConflicts("Notes", notes.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    upsertById(appData.Notes, acceptedNotes, preserveNoteFields);
+    gsSeedShadows("Notes", acceptedNotes);
   } else if (kind === "Vacations") {
     var vacs = rows.length ? mapGSheetVacations(table) : [];
     vacs.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Vacations)) appData.Vacations = [];
     removeIdsFromArray(appData.Vacations, deleted);
-    upsertById(appData.Vacations, filterIncomingConflicts("Vacations", vacs.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })));
+    var acceptedVacs = filterIncomingConflicts("Vacations", vacs.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    upsertById(appData.Vacations, acceptedVacs);
+    gsSeedShadows("Vacations", acceptedVacs);
   } else if (kind === "Expenses") {
     var docs = rows.length ? mapGSheetExpenses(table) : [];
     docs.forEach(function(it) { changedIds.push(it.Идентификатор); });
@@ -1873,7 +1954,9 @@ function applyIncrementalResponse(kind, resp) {
     lists.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Buy)) appData.Buy = [];
     removeIdsFromArray(appData.Buy, deleted);
-    upsertById(appData.Buy, filterIncomingConflicts("Buy", lists.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })), preserveReminder);
+    var acceptedBuy = filterIncomingConflicts("Buy", lists.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    upsertById(appData.Buy, acceptedBuy, preserveReminder);
+    gsSeedShadows("Buy", acceptedBuy);
   }
   return { serviceReady: true, ids: changedIds, deletedIds: deleted };
 }
@@ -1961,8 +2044,11 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
     if (t.Напоминание && t.НапоминаниеОтправлено && !sheetSent) pendingSent.push({ kind: "All", item: t });
   });
   appData.All = all;
+  gsSeedShadows("All", all);
   appData.Notes = notes;
+  gsSeedShadows("Notes", notes);
   appData.Vacations = vacs;
+  gsSeedShadows("Vacations", vacs);
   var ex = await expPromise;
   if (ex && ex.ok && ex.list && ex.list.length) appData.Expenses = ex.list;
   var buyRem = {};
@@ -1993,6 +2079,7 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
       if (l.Напоминание && l.НапоминаниеОтправлено && !sheetSent) pendingSent.push({ kind: "Buy", item: l });
     });
     appData.Buy = newBuy;
+    gsSeedShadows("Buy", newBuy);
   }
   if (allHasRemCol && allHasRemSentCol && !remSchemaMigrated) { try { localStorage.setItem("md_rem_schema_ver", "20261222"); } catch (e) {} }
   syncProgressPhaseAt(1, "Загрузка из Google Таблицы");
@@ -2052,7 +2139,7 @@ async function syncSheetDataImpl(manual) {
       if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
       if (typeof updateReminderBadge === "function") updateReminderBadge();
       if (typeof checkDueReminders === "function") checkDueReminders();
-      if (["All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
+      if (["Today", "All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
       syncOk = true;
       return true;
     }
@@ -2131,7 +2218,7 @@ async function syncSheetDataImpl(manual) {
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (typeof updateReminderBadge === "function") updateReminderBadge();
     if (typeof checkDueReminders === "function") checkDueReminders();
-    if (["All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
+    if (["Today", "All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
     syncProgressSet(100, "Готово");
     pushSyncHistory("download", true, "Данные обновлены · дел " + (appData.All || []).length + ", расходов " + (appData.Expenses || []).length);
     syncOk = true;

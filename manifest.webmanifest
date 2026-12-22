@@ -20,28 +20,35 @@
       "name": "Новое дело",
       "short_name": "Дело",
       "description": "Создать новое дело",
-      "url": "./index.html?action=new&tab=All",
+      "url": "./index.html?command=new-task",
       "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
     },
     {
       "name": "Новая заметка",
       "short_name": "Заметка",
       "description": "Создать заметку в блокноте",
-      "url": "./index.html?action=new&tab=Notes",
+      "url": "./index.html?command=new-note",
       "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
     },
     {
       "name": "Списки покупок",
       "short_name": "Списки",
       "description": "Открыть списки",
-      "url": "./index.html?tab=Buy",
+      "url": "./index.html?command=new-buy",
       "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
     },
     {
       "name": "Синхронизировать",
       "short_name": "Синхронизация",
       "description": "Обновить данные из Google Таблицы",
-      "url": "./index.html?action=sync",
+      "url": "./index.html?command=sync",
+      "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
+    },
+    {
+      "name": "Мой день",
+      "short_name": "Мой день",
+      "description": "Сводка на сегодня",
+      "url": "./index.html?tab=Today",
       "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
     }
   ],

@@ -336,6 +336,7 @@ function handlePayload(payload) {
   var action = String(payload.action || "");
   if (action === "ack") return handleAck(ss, sh, cfg, payload);
   if (action === "export") return exportSheet(sh, cfg, payload);
+  if (action === "patch") return patchRows(sh, cfg, payload);
   var tz = ss.getSpreadsheetTimeZone() || "GMT+3";
   var itemList = payload.items || (payload.item ? [payload.item] : []);
   var idList = normalizeIds(payload.ids && payload.ids.length ? payload.ids : itemList.map(function(x) { return x && x.Идентификатор; }).concat(payload.id ? [payload.id] : []));
@@ -953,6 +954,58 @@ function upsert(sh, cfg, items) {
     var startRow = sh.getLastRow() + 1;
     appendTextRows(sh, startRow, appended);
   }
+  SpreadsheetApp.flush();
+  return jsonOut({ ok: true, updated: updated, appended: appended.length });
+}
+
+// Частичное обновление полей для All/Notes/Vacations.
+// Списки покупок и расходы остаются атомарными upsert, т.к. имеют дочерние строки.
+function patchRows(sh, cfg, payload) {
+  if (!cfg || cfg.expenses || cfg.buy || cfg.dicts) return jsonOut({ ok: false, error: "partial patch unsupported for this sheet" });
+  var patches = payload && payload.patches || [];
+  if (!patches.length) return jsonOut({ ok: true, updated: 0, appended: 0 });
+  var layout = ensureMainSheetLayout(sh, cfg);
+  var ids = buildIdMap(sh, cfg, true, layout.idCol);
+  var appended = [], updated = 0;
+  for (var n = 0; n < patches.length; n++) {
+    var p = patches[n] || {};
+    var id = String(p.id || "").trim();
+    var fields = p.fields || {};
+    if (!id) continue;
+    var row = ids[id];
+    if (!row) {
+      var isCreate = fields.__create === true;
+      if (!isCreate) continue;
+      var item = {};
+      cfg.fields.forEach(function(name) { if (Object.prototype.hasOwnProperty.call(fields, name)) item[name] = fields[name]; });
+      item.Идентификатор = id;
+      var arr = [];
+      for (var k = 0; k < layout.width; k++) arr.push("");
+      cfg.fields.forEach(function(name) {
+        var colNo = layout.col[name];
+        if (colNo) arr[colNo - 1] = fieldValue(cfg, item, name);
+      });
+      var idNo = layout.col["Идентификатор"] || layout.idCol;
+      arr[idNo - 1] = id;
+      setSvc(arr, layout, true, false, nowVer());
+      appended.push(arr);
+      ids[id] = -1;
+      continue;
+    }
+    var changed = false;
+    cfg.fields.forEach(function(name) {
+      if (!Object.prototype.hasOwnProperty.call(fields, name)) return;
+      var colNo = layout.col[name];
+      if (!colNo) return;
+      setTextCell(sh, row, colNo, fieldValue(cfg, fields, name));
+      changed = true;
+    });
+    if (changed) {
+      writeSvcRow(sh, row, layout, true, false, nowVer());
+      updated++;
+    }
+  }
+  if (appended.length) appendTextRows(sh, sh.getLastRow() + 1, appended);
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, updated: updated, appended: appended.length });
 }

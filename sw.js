@@ -1,5 +1,5 @@
 ﻿// Service worker приложения «Мои дела»: офлайн-кэш, уведомления и фоновое обновление.
-var MD_SW_VER = "20261222q";
+var MD_SW_VER = "20261222r";
 var MD_CACHE = "md-static-" + MD_SW_VER;
 var MD_PRECACHE = [
   "./",
@@ -8,6 +8,7 @@ var MD_PRECACHE = [
   "./core.js?v=" + MD_SW_VER,
   "./ux.js?v=" + MD_SW_VER,
   "./ui.js?v=" + MD_SW_VER,
+  "./google-sheet-writer.gs",
   "./manifest.webmanifest",
   "./favicon-16.png?v=2",
   "./favicon-32.png?v=2",

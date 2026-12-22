@@ -406,6 +406,201 @@
   }
   window.onSyncConflicts = onSyncConflicts;
 
+  /* ---------- 10. Command palette ---------- */
+  var cmdDefs = [
+    { id: "tab:Today", label: "Открыть «Мой день»", group: "Страницы", hint: "Сводка на сегодня", icon: "▦", run: function(){ switchTab("Today"); } },
+    { id: "tab:All", label: "Открыть дела", group: "Страницы", hint: "Задачи и напоминания", icon: "☷", run: function(){ switchTab("All"); } },
+    { id: "tab:Notes", label: "Открыть блокнот", group: "Страницы", hint: "Заметки", icon: "▤", run: function(){ switchTab("Notes"); } },
+    { id: "tab:Vacations", label: "Открыть отпуска", group: "Страницы", hint: "График сотрудников", icon: "♧", run: function(){ switchTab("Vacations"); } },
+    { id: "tab:Expenses", label: "Открыть расходы", group: "Страницы", hint: "Расходы и статистика", icon: "₽", run: function(){ switchTab("Expenses"); } },
+    { id: "tab:Buy", label: "Открыть списки покупок", group: "Страницы", hint: "Покупки и сборы", icon: "☑", run: function(){ switchTab("Buy"); } },
+    { id: "tab:Settings", label: "Открыть настройки", group: "Страницы", hint: "Подключения и оформление", icon: "⚙", run: function(){ switchTab("Settings"); } },
+    { id: "new:All", label: "Новое дело", group: "Создать", hint: "Добавить задачу", icon: "+", run: function(){ switchTab("All"); setTimeout(openCreateModal, 100); } },
+    { id: "new:Notes", label: "Новая заметка", group: "Создать", hint: "Записать мысль", icon: "+", run: function(){ switchTab("Notes"); setTimeout(openCreateModal, 100); } },
+    { id: "new:Buy", label: "Новый список покупок", group: "Создать", hint: "Создать список", icon: "+", run: function(){ switchTab("Buy"); setTimeout(openCreateModal, 100); } },
+    { id: "new:Expenses", label: "Новый расход", group: "Создать", hint: "Добавить расход", icon: "+", run: function(){ switchTab("Expenses"); setTimeout(openCreateModal, 100); } },
+    { id: "sync", label: "Синхронизировать сейчас", group: "Действия", hint: "Обновить Google Таблицу", icon: "↻", run: function(){ closeCommandPalette(); setTimeout(function(){ if(typeof doPullRefresh === "function") doPullRefresh(); else syncSheetData(true); }, 80); } },
+    { id: "history", label: "История синхронизации", group: "Действия", hint: "Последние загрузки и выгрузки", icon: "◷", run: function(){ closeCommandPalette(); setTimeout(openSyncHistoryModal, 80); } },
+    { id: "conflicts", label: "Разрешить конфликты", group: "Действия", hint: "Выбрать версию изменений", icon: "⚡", run: function(){ closeCommandPalette(); setTimeout(openConflictResolver, 80); } },
+    { id: "theme", label: "Переключить тему", group: "Действия", hint: "Светлая / тёмная / авто", icon: "◐", run: function(){ setThemeMode(themeMode === "dark" ? "light" : themeMode === "light" ? "auto" : "dark"); closeCommandPalette(); } },
+    { id: "daily:morning", label: "Сценарий: Утро", group: "Сценарии", hint: "Обзор дня и просрочек", icon: "☀", run: function(){ runDailyScenario("morning"); } },
+    { id: "daily:close", label: "Сценарий: Закрыть день", group: "Сценарии", hint: "Разобрать невыполненные дела", icon: "✓", run: function(){ runDailyScenario("close"); } }
+  ];
+  var cmdFiltered = cmdDefs.slice(), cmdIndex = 0, cmdOpen = false;
+  function cmdNorm(s) { return String(s || "").toLowerCase().replace(/ё/g,"е").trim(); }
+  function cmdRender() {
+    var box = uxById("commandList"); if (!box) return;
+    if (!cmdFiltered.length) { box.innerHTML = '<div class="command-empty">Ничего не найдено</div>'; return; }
+    var lastGroup = "";
+    box.innerHTML = cmdFiltered.map(function(c, i) {
+      var head = c.group !== lastGroup ? '<div class="command-group">' + uxEsc(c.group) + '</div>' : "";
+      lastGroup = c.group;
+      return head + '<button type="button" class="command-item ' + (i === cmdIndex ? "active" : "") + '" data-cmd="' + i + '" onclick="runCommandPaletteItem(' + i + ')"><span class="command-icon">' + uxEsc(c.icon) + '</span><span class="command-copy"><b>' + uxEsc(c.label) + '</b><small>' + uxEsc(c.hint) + '</small></span><kbd>↵</kbd></button>';
+    }).join("");
+    var active = box.querySelector(".command-item.active"); if (active && active.scrollIntoView) active.scrollIntoView({ block: "nearest" });
+  }
+  function filterCommandPalette(q) {
+    q = cmdNorm(q);
+    cmdFiltered = !q ? cmdDefs.slice() : cmdDefs.map(function(c){
+      var terms = cmdNorm(c.label + " " + c.group + " " + c.hint).split(/\s+/).filter(Boolean);
+      var score = 0;
+      q.split(/\s+/).forEach(function(part){ if(!part)return; if(cmdNorm(c.label).indexOf(part)===0)score+=5; else if(terms.some(function(t){return t.indexOf(part)===0;}))score+=3; else if(terms.some(function(t){return t.indexOf(part)>=0;}))score+=1; else score-=10; });
+      return { item:c, score:score };
+    }).filter(function(x){return x.score>0;}).sort(function(a,b){return b.score-a.score;}).map(function(x){return x.item;});
+    cmdIndex = 0; cmdRender();
+  }
+  window.filterCommandPalette = filterCommandPalette;
+  function openCommandPalette() {
+    var ov = uxById("commandPalette"), inp = uxById("commandSearch"); if (!ov) return;
+    closePageChooser();
+    cmdOpen = true; cmdFiltered = cmdDefs.slice(); cmdIndex = 0;
+    ov.classList.add("show"); ov.setAttribute("aria-hidden", "false"); document.body.classList.add("command-open");
+    if (inp) { inp.value = ""; cmdRender(); setTimeout(function(){ inp.focus(); }, 40); }
+  }
+  window.openCommandPalette = openCommandPalette;
+  function closeCommandPalette() {
+    var ov = uxById("commandPalette"); if (!ov) return;
+    cmdOpen = false; ov.classList.remove("show"); ov.setAttribute("aria-hidden", "true"); document.body.classList.remove("command-open");
+  }
+  window.closeCommandPalette = closeCommandPalette;
+  function runCommandPaletteItem(i) {
+    var item = cmdFiltered[i]; if (!item) return;
+    closeCommandPalette();
+    item.run();
+  }
+  window.runCommandPaletteItem = runCommandPaletteItem;
+  function commandPaletteKey(e) {
+    if (e.key === "ArrowDown") { e.preventDefault(); cmdIndex = Math.min(cmdFiltered.length - 1, cmdIndex + 1); cmdRender(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); cmdIndex = Math.max(0, cmdIndex - 1); cmdRender(); }
+    else if (e.key === "Enter") { e.preventDefault(); runCommandPaletteItem(cmdIndex); }
+    else if (e.key === "Escape") { e.preventDefault(); closeCommandPalette(); }
+  }
+  window.commandPaletteKey = commandPaletteKey;
+  function initCommandPalette() {
+    document.addEventListener("keydown", function(e) {
+      if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === "k") { e.preventDefault(); cmdOpen ? closeCommandPalette() : openCommandPalette(); return; }
+      if (e.key === "Escape" && cmdOpen) { e.preventDefault(); closeCommandPalette(); }
+    }, true);
+    document.addEventListener("keydown", function(e) {
+      var tag = e.target && e.target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable)) return;
+      if (e.key === "/") { e.preventDefault(); var si = uxById("searchIn"); if (si) { si.focus(); si.select(); } }
+      if (e.key === "n" && !e.metaKey && !e.ctrlKey && !e.altKey && currentTab !== "Settings") { e.preventDefault(); openCreateModal(); }
+    }, true);
+  }
+  window.initCommandPalette = initCommandPalette;
+
+  /* ---------- 11. My Day context panel ---------- */
+  function localDayKey(date) { return date.getFullYear()+"-"+pad2(date.getMonth()+1)+"-"+pad2(date.getDate()); }
+  function updateTodayPeek() {
+    var el = uxById("todayPeek"); if (!el || typeof appData === "undefined") return;
+    var today = getTZNow(), key = localDayKey(today), tasks = (appData.All || []).filter(function(t){ return t && !t.Удалена && isTaskActive(t); });
+    var due = [], overdue = [], doneToday = Number(localStorage.getItem("md_done_today_"+key) || 0);
+    tasks.forEach(function(t){ var d=parseRuDate(t.ДатаВыполнения); if(!d)return; var dk=localDayKey(d); if(dk===key)due.push(t); else if(dk<key)overdue.push(t); });
+    due.sort(function(a,b){ return (parseRuDate(a.ДатаВыполнения)||0)-(parseRuDate(b.ДатаВыполнения)||0); });
+    var buys=(appData.Buy||[]).filter(function(l){ return l && !l.Удалена && l.Статус!=="Завершен" && l.Статус!=="Отменен"; }).length;
+    var openTasks=due.length+overdue.length, tag=key;
+    var hello=today.getHours()<11?"Доброе утро":today.getHours()<17?"Хорошего дня":"Добрый вечер";
+    el.innerHTML='<div class="today-peek-main"><span class="today-peek-hello">'+hello+'</span><span class="today-peek-date">'+uxEsc(DAYS_RU[today.getDay()]+", "+pad2(today.getDate())+" "+MONTHS_RU[today.getMonth()])+'</span></div><div class="today-peek-stats"><button type="button" class="today-stat '+(overdue.length?"urgent":"")+'" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>'+overdue.length+'</b><small>просрочено</small></button><button type="button" class="today-stat" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'today\')"><b>'+due.length+'</b><small>на сегодня</small></button><button type="button" class="today-stat" onclick="switchTab(\'Buy\')"><b>'+buys+'</b><small>списка</small></button><span class="today-streak" title="Выполнено сегодня">✓ '+doneToday+'</span></div>';
+    el.classList.toggle("show", currentTab === "All" && !document.body.classList.contains("modal-open"));
+    el.setAttribute("data-day", tag);
+  }
+  window.updateTodayPeek = updateTodayPeek;
+  function completeDailyTask(id) {
+    var key=localDayKey(getTZNow()), k="md_done_today_"+key, n=Number(localStorage.getItem(k)||0);
+    try { localStorage.setItem(k,String(n+1)); } catch(e) {}
+    if(typeof updateTodayPeek==="function")updateTodayPeek();
+  }
+  window.completeDailyTask = completeDailyTask;
+
+  /* ---------- 12. Guided daily scenarios ---------- */
+  var scenarioStepIndex = 0;
+  function refreshScenarioDock() {
+    var el=uxById("scenarioDock"); if(!el)return;
+    el.classList.toggle("show", currentTab==="All" && !document.body.classList.contains("modal-open") && !document.body.classList.contains("tab-settings"));
+  }
+  window.refreshScenarioDock = refreshScenarioDock;
+  function runDailyScenario(name) {
+    var sc = uxById("scenarioNextBtn"); if(sc)sc.dataset.mode=name;
+    if(name==="shopping"){ switchTab("Buy"); setTimeout(function(){ if(!(appData.Buy||[]).some(function(x){return x&&!x.Удалена&&x.Статус!=="Завершен"&&x.Статус!=="Отменен";}))openCreateModal(); },240); return; }
+    switchTab("All");
+    setTimeout(function(){
+      var tasks=(appData.All||[]).filter(function(t){return t&&!t.Удалена&&isTaskActive(t);});
+      var now=getTZNow(), today=localDayKey(now);
+      tasks.sort(function(a,b){var da=parseRuDate(a.ДатаВыполнения),db=parseRuDate(b.ДатаВыполнения);return (da?da.getTime():Infinity)-(db?db.getTime():Infinity);});
+      var focus=name==="close"?tasks.filter(function(t){var d=parseRuDate(t.ДатаВыполнения);return !d||localDayKey(d)<=today;}):tasks.filter(function(t){var d=parseRuDate(t.ДатаВыполнения);return !d||localDayKey(d)<=today;});
+      if(!focus.length){ if(typeof showToast==="function")showToast(name==="close"?"На сегодня всё закрыто ✨":"План на сегодня пуст — отличное время для фокуса"); return; }
+      scenarioStepIndex=0;
+      var label=name==="close"?"Разберём незавершённые дела":"Начнём с ближайшего дела";
+      if(typeof showToast==="function")showToast(label+" · "+focus.length+" в списке");
+      var next=focus[0], found=(appData.All||[]).findIndex(function(t){return t&&t.Идентификатор===next.Идентификатор;});
+      if(found>=0){var w=document.querySelector('.sw-wrap[data-tab="All"][data-idx="'+found+'"]'); if(w&&w.scrollIntoView)w.scrollIntoView({behavior:"smooth",block:"center"}); setTimeout(function(){if(w&&w.classList.contains("stack-item")&&!w.classList.contains("stack-top")){var st=w.closest(".card-stack");if(st)setStackExpanded(st.getAttribute("data-stack-key"),true);}},250);}
+      var btn=uxById("scenarioNextBtn"); if(btn){btn.classList.add("show");btn.dataset.mode=name;btn.dataset.count=String(focus.length);}
+    },260);
+  }
+  window.runDailyScenario=runDailyScenario;
+  function scenarioNext() {
+    var b=uxById("scenarioNextBtn");if(!b)return;
+    var all=(appData.All||[]).filter(function(t){return t&&!t.Удалена&&isTaskActive(t);});
+    var now=getTZNow(),today=localDayKey(now);
+    var list=all.filter(function(t){var d=parseRuDate(t.ДатаВыполнения);return !d||localDayKey(d)<=today;});
+    if(b.dataset.mode==="close"){
+      var picked=list[scenarioStepIndex];
+      if(picked){picked.СтатусДела="Выполнено";picked.Выполнено=true;queueSheetUpsert("All",picked);saveSt();completeDailyTask(picked.Идентификатор);if(typeof uxCelebrateFrom==="function")uxCelebrateFrom(document.getElementById("todayPeek"));}
+      list=(appData.All||[]).filter(function(t){return t&&!t.Удалена&&isTaskActive(t);}).filter(function(t){var d=parseRuDate(t.ДатаВыполнения);return !d||localDayKey(d)<=today;});
+      if(!list.length){b.classList.remove("show");showToast("День закрыт — отличная работа ✨");if(typeof renderCurrentTab==="function")renderCurrentTab();return;}
+      scenarioStepIndex=-1;
+    }
+    scenarioStepIndex++;
+    if(scenarioStepIndex>=list.length){b.classList.remove("show");showToast("Отличная работа — обзор завершён ✨");return;}
+    var it=list[scenarioStepIndex], idx=appData.All.findIndex(function(t){return t&&t.Идентификатор===it.Идентификатор;});
+    if(idx>=0){var w=document.querySelector('.sw-wrap[data-tab="All"][data-idx="'+idx+'"]');if(w&&w.scrollIntoView)w.scrollIntoView({behavior:"smooth",block:"center"});}
+    showToast("Следующее дело · "+(scenarioStepIndex+1)+" из "+list.length);
+  }
+  window.scenarioNext=scenarioNext;
+  function updateScenarioNextVisibility(){var b=uxById("scenarioNextBtn");if(b&&currentTab!=="All")b.classList.remove("show");}
+  window.updateScenarioNextVisibility=updateScenarioNextVisibility;
+
+  /* ---------- 13. Native speech input ---------- */
+  function startSmartVoiceInput() {
+    var Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!Speech){if(typeof showToast==="function")showToast("Голосовой ввод недоступен в этом браузере");return;}
+    var rec=new Speech();rec.lang="ru-RU";rec.interimResults=true;rec.maxAlternatives=1;
+    var field=uxById("f_smart");if(!field)return;
+    var original=field.value||"";
+    rec.onstart=function(){document.body.classList.add("voice-listening");if(typeof showToast==="function")showToast("Слушаю… говорите естественно");};
+    rec.onresult=function(ev){var text="";for(var i=ev.resultIndex;i<ev.results.length;i++)text+=ev.results[i][0].transcript;field.value=(original?original+" ":"")+text;onSmartTaskInput(field.value);};
+    rec.onerror=function(ev){document.body.classList.remove("voice-listening");if(typeof showToast==="function")showToast(ev.error==="not-allowed"?"Разрешите микрофон для голосового ввода":"Не удалось распознать речь");};
+    rec.onend=function(){document.body.classList.remove("voice-listening");};
+    try{rec.start();}catch(e){if(typeof showToast==="function")showToast("Не удалось запустить микрофон");}
+  }
+  window.startSmartVoiceInput=startSmartVoiceInput;
+
+  /* ---------- 14. Reminder / task swipe gesture ---------- */
+  function initTaskDaySwipe() {
+    var x0=0,y0=0,t0=0,active=false,target=null;
+    document.addEventListener("pointerdown",function(e){
+      var c=e.target&&e.target.closest?e.target.closest(".task-stack .stack-top .card"):null;
+      if(!c||currentTab!=="All"||document.body.classList.contains("modal-open"))return;
+      target=c;x0=e.clientX;y0=e.clientY;t0=Date.now();active=true;
+    },{passive:true});
+    document.addEventListener("pointerup",function(e){
+      if(!active||!target)return;
+      var dx=e.clientX-x0,dy=e.clientY-y0,dt=Date.now()-t0,card=target;active=false;target=null;
+      if(Math.abs(dy)>58&&Math.abs(dy)>Math.abs(dx)*1.25&&dt<650){
+        var wrap=card.closest(".sw-wrap"),idx=wrap?Number(wrap.dataset.idx):-1,item=idx>=0?(appData.All||[])[idx]:null;
+        if(!item)return;
+        if(dy<0){
+          var d=new Date(getTZNow().getTime()+86400000);d.setHours(0,0,0,0);item.ДатаВыполнения=fmtRuDT(d);queueSheetUpsert("All",item);saveSt();renderCurrentTab();showToast("Перенесено на завтра");
+        }else{
+          var dd=new Date(getTZNow().getTime());dd.setHours(0,0,0,0);var plus=dd.getDay()===5?3:dd.getDay()===6?2:1;dd.setDate(dd.getDate()+plus);item.ДатаВыполнения=fmtRuDT(dd);queueSheetUpsert("All",item);saveSt();renderCurrentTab();showToast("Перенесено на следующий рабочий день");
+        }
+      }
+    },{passive:true});
+    document.addEventListener("pointercancel",function(){active=false;target=null;},{passive:true});
+  }
+  window.initTaskDaySwipe=initTaskDaySwipe;
+
   /* ---------- 7. IndexedDB snapshot ---------- */
   var uxIdbTimer = null, uxIdbDb = null;
   function uxIdbOpen(cb) {
@@ -460,10 +655,21 @@
       var sp = new URLSearchParams(location.search || "");
       var tab = sp.get("tab"), action = sp.get("action"), rem = sp.get("rem");
       var shared = [sp.get("title"), sp.get("text"), sp.get("url")].filter(function (x) { return !!x; }).join(" ").trim();
-      if (!tab && !action && !shared) return;
-      var valid = ["All", "Notes", "Vacations", "Expenses", "Buy", "Settings"];
+      var command = sp.get("command"), scenario = sp.get("scenario");
+      if (!tab && !action && !shared && !command && !scenario) return;
+      var valid = ["Today", "All", "Notes", "Vacations", "Expenses", "Buy", "Settings"];
       if (tab && valid.indexOf(tab) !== -1 && typeof switchTab === "function" && typeof currentTab !== "undefined" && tab !== currentTab) switchTab(tab);
       setTimeout(function () {
+        if (scenario) { runDailyScenario(scenario); return; }
+        if (command) {
+          if (command === "new-task") { switchTab("All"); setTimeout(openCreateModal, 100); }
+          else if (command === "new-note") { switchTab("Notes"); setTimeout(openCreateModal, 100); }
+          else if (command === "new-buy") { switchTab("Buy"); setTimeout(openCreateModal, 100); }
+          else if (command === "expenses") switchTab("Expenses");
+          else if (command === "sync") { if(typeof doPullRefresh==="function")doPullRefresh(); else syncSheetData(true); }
+          else if (command === "history") openSyncHistoryModal();
+          return;
+        }
         if (action === "new" || shared) {
           if (typeof openCreateModal === "function") openCreateModal();
           if (shared) setTimeout(function () {
@@ -483,6 +689,7 @@
     } catch (e) {}
   }
   window.handleLaunchParams = handleLaunchParams;
+  if (window && typeof window.addEventListener === "function") window.addEventListener("load", function(){ setTimeout(handleLaunchParams, 140); });
 
   /* ---------- 9. Card -> modal morph via View Transitions ---------- */
   var uxMorphSrc = null, uxMorphAt = 0, uxMorphBound = false;
