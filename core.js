@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261222m";
+var APP_VER = "20261222n";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -1708,15 +1708,16 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid) {
     });
     appData.Buy = newBuy;
   }
-  if (pendingSent.length) pendingSent.forEach(function(x) { if (typeof queueSheetUpsert === "function") queueSheetUpsert(x.kind, x.item); });
   if (allHasRemCol && allHasRemSentCol && !remSchemaMigrated) { try { localStorage.setItem("md_rem_schema_ver", "20261222"); } catch (e) {} }
+  return pendingSent;
 }
 async function fullSyncAndEnsure(id, expId, expGid, buyId, buyGid) {
-  await fullLoadAllSheets(id, expId, expGid, buyId, buyGid);
+  var pendingSent = await fullLoadAllSheets(id, expId, expGid, buyId, buyGid);
   var writeUrl = String(appSettings.gsheetWriteUrl || "").trim();
   if (writeUrl) {
     try { await sendGsPayload(writeUrl, { action: "ensure" }); } catch (e) {}
   }
+  if (pendingSent && pendingSent.length) pendingSent.forEach(function(x) { if (typeof queueSheetUpsert === "function") queueSheetUpsert(x.kind, x.item); });
   try {
     localStorage.setItem("md_inc_ver", "20261221inc1");
     localStorage.setItem("md_inc_src", [id, expId, expGid, buyId, buyGid].join("|"));
