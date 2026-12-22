@@ -284,6 +284,24 @@ function updateViewportVars() {
   }
   if (document.body.classList.contains("quick-input-active")) syncQuickInputVeil();
 }
+function resetKeyboardLayoutForModal() {
+  var ae = document.activeElement;
+  if (ae && ae.blur) { try { ae.blur(); } catch (e) {} }
+  document.documentElement.classList.remove("kb-list");
+  document.body.classList.remove("kb-list", "kb-open", "search-focused", "quick-input-active");
+  var fullH = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+  var rootStyle = document.documentElement.style;
+  if (fullH) {
+    rootStyle.setProperty("--vvh", Math.round(fullH) + "px");
+    lastVvh = Math.round(fullH);
+  }
+  rootStyle.setProperty("--vv-top", "0px");
+  rootStyle.setProperty("--kb-h", "0px");
+  lastVvTop = 0; lastKbH = 0; lastKbOpen = false; lastKbList = false; kbListScroll = 0;
+  setTimeout(updateViewportVars, 80);
+  setTimeout(updateViewportVars, 360);
+  setTimeout(updateViewportVars, 720);
+}
 function countFilterRules(node) {
   if (!node) return 0;
   if (node.type === "group") return (node.children || []).reduce(function(n, c) { return n + countFilterRules(c); }, 0);
@@ -2712,9 +2730,8 @@ function openModalSheet() {
   if (ov) ov.style.removeProperty("--modal-blur");
   if (mOpen) { mOpen.style.transform = ""; mOpen.style.transformOrigin = ""; mOpen.classList.remove("modal-dragging"); }
   suppressFocusUntil = Date.now() + 450;
-  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   lockBodyScroll();
-  updateViewportVars();
+  resetKeyboardLayoutForModal();
   ov.classList.remove("show");
   void ov.offsetWidth;
   ov.classList.add("show");
@@ -2745,6 +2762,7 @@ function closeModal(force) {
         var ovEl = document.getElementById("mOv"); if (ovEl) { ovEl.style.opacity = ""; ovEl.style.transition = ""; ovEl.style.removeProperty("--modal-blur"); }
         unlockBodyScroll();
         document.body.classList.remove("form-open", "quick-input-active");
+        resetKeyboardLayoutForModal();
         if (modalCtx.sh === "Expenses") { clearExpRowPending(false); expCtx.mode = null; expDraft = null; expRowSel.clear(); }
         if (modalCtx.sh === "Buy") { clearBuyPendingTimers(); buyCtx.mode = null; buyCtx.draft = null; buyCtx.itemDraft = null; buyRowSel.clear(); }
         if (pendingRenderDeferred) { pendingRenderDeferred = false; renderCurrentTab(); }
