@@ -2241,16 +2241,16 @@ input, textarea, [contenteditable="true"], [contenteditable=""] {
 
 /* ---------- 2026-12-22: cloud through black cards and header ---------- */
 html[data-theme="dark"] {
-  --card: rgba(0, 0, 0, 0.64);
-  --card-solid: rgba(0, 0, 0, 0.80);
-  --card-back-1: rgba(0, 0, 0, 0.52);
-  --card-back-2: rgba(0, 0, 0, 0.42);
+  --card: #000000;
+  --card-solid: #000000;
+  --card-back-1: #0b0b0c;
+  --card-back-2: #151517;
 }
 html[data-theme="light"] {
-  --card: rgba(255, 255, 255, 0.72);
-  --card-solid: rgba(255, 255, 255, 0.86);
-  --card-back-1: rgba(244, 246, 249, 0.62);
-  --card-back-2: rgba(232, 235, 241, 0.52);
+  --card: #f8f8fa;
+  --card-solid: #ffffff;
+  --card-back-1: #f0f1f4;
+  --card-back-2: #e6e8ee;
 }
 html[data-theme="dark"] .card,
 html[data-theme="dark"] .buy-row,
@@ -2288,3 +2288,12 @@ body.tab-expenses.exp-hdr-cover .hdr-blur::after {
 /* Inputs and selects keep opaque surfaces so the cloud stays behind them */
 .fc, .csel-btn, .exp-quick-field { background-color: var(--field-bg); }
 .dock-search { background-color: var(--dock-panel-bg); }
+
+/* Cards are opaque; content of back cards in a collapsed stack is fully hidden */
+.card-stack.collapsed .stack-item:not(.stack-top) .card > *,
+.card-stack.collapsed .stack-item:not(.stack-top) .buy-row > * {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  animation: none !important;
+}
+.card-stack.collapsed .stack-item:not(.stack-top) .prio-dot { display: none !important; }
