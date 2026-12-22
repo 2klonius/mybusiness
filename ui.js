@@ -227,6 +227,13 @@ function isEditableEl(el) {
   }
   return !!el.isContentEditable;
 }
+function syncQuickInputVeil() {
+  if (!document.body.classList.contains("quick-input-active")) return;
+  var m = document.getElementById("mSheet"), f = document.getElementById("wrap_er_qi");
+  if (!m || !f) return;
+  var mr = m.getBoundingClientRect(), fr = f.getBoundingClientRect();
+  if (mr.height > 0) m.style.setProperty("--qi-top", Math.max(0, Math.round(fr.top - mr.top)) + "px");
+}
 function updateViewportVars() {
   var vv = window.visualViewport;
   var layoutH = window.innerHeight || document.documentElement.clientHeight || 0;
@@ -275,6 +282,7 @@ function updateViewportVars() {
     lastKbList = kbList;
     updateStickyFade();
   }
+  if (document.body.classList.contains("quick-input-active")) syncQuickInputVeil();
 }
 function countFilterRules(node) {
   if (!node) return 0;
@@ -2736,7 +2744,7 @@ function closeModal(force) {
         if (m.style) { m.style.transform = ""; m.style.transformOrigin = ""; m.style.opacity = ""; m.style.transition = ""; }
         var ovEl = document.getElementById("mOv"); if (ovEl) { ovEl.style.opacity = ""; ovEl.style.transition = ""; ovEl.style.removeProperty("--modal-blur"); }
         unlockBodyScroll();
-        document.body.classList.remove("form-open");
+        document.body.classList.remove("form-open", "quick-input-active");
         if (modalCtx.sh === "Expenses") { clearExpRowPending(false); expCtx.mode = null; expDraft = null; expRowSel.clear(); }
         if (modalCtx.sh === "Buy") { clearBuyPendingTimers(); buyCtx.mode = null; buyCtx.draft = null; buyCtx.itemDraft = null; buyRowSel.clear(); }
         if (pendingRenderDeferred) { pendingRenderDeferred = false; renderCurrentTab(); }
@@ -5665,6 +5673,23 @@ function initViewport() {
   }
   document.addEventListener("focusin", onFocusDelta);
   document.addEventListener("focusout", onFocusDelta);
+  document.addEventListener("focusin", function(e) {
+    if (e.target && e.target.id === "er_qi") {
+      document.body.classList.add("quick-input-active");
+      syncQuickInputVeil();
+      setTimeout(syncQuickInputVeil, 60);
+    }
+  });
+  document.addEventListener("focusout", function(e) {
+    if (e.target && e.target.id === "er_qi") {
+      setTimeout(function() {
+        if (!document.activeElement || document.activeElement.id !== "er_qi") document.body.classList.remove("quick-input-active");
+      }, 0);
+    }
+  });
+  document.addEventListener("scroll", function(e) {
+    if (document.body.classList.contains("quick-input-active") && e.target && e.target.classList && e.target.classList.contains("exp-row-scroll")) syncQuickInputVeil();
+  }, true);
   document.addEventListener("visibilitychange", function() { if (!document.hidden) setTimeout(scheduleHeavy, 60); });
   updateViewportVars(); upd();
 }

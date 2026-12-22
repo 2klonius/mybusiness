@@ -2297,3 +2297,114 @@ body.tab-expenses.exp-hdr-cover .hdr-blur::after {
   animation: none !important;
 }
 .card-stack.collapsed .stack-item:not(.stack-top) .prio-dot { display: none !important; }
+
+/* ---------- 2026-12-22: gradient transparency for top panel and keyboard area ---------- */
+:root { --modal-veil-rgb: 24, 25, 29; }
+html[data-theme="light"] { --modal-veil-rgb: 255, 255, 255; }
+
+/* Header + grouping: gradient veil is BEHIND sticky date/employee headers, fades out fully */
+.hdr-blur::before {
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.96) 38%, rgba(0,0,0,0.72) 62%, rgba(0,0,0,0.34) 82%, rgba(0,0,0,0.08) 94%, transparent 100%) !important;
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.96) 38%, rgba(0,0,0,0.72) 62%, rgba(0,0,0,0.34) 82%, rgba(0,0,0,0.08) 94%, transparent 100%) !important;
+}
+.hdr-blur::after {
+  background: linear-gradient(180deg,
+    rgba(var(--bg-rgb), 0.78) 0%,
+    rgba(var(--bg-rgb), 0.68) 40%,
+    rgba(var(--bg-rgb), 0.44) 64%,
+    rgba(var(--bg-rgb), 0.18) 83%,
+    rgba(var(--bg-rgb), 0.04) 94%,
+    rgba(var(--bg-rgb), 0) 100%) !important;
+}
+body.tab-all .hdr-blur::before {
+  -webkit-mask-image: linear-gradient(180deg,
+    #000 0%,
+    rgba(0,0,0,0.98) calc(var(--hdr-h, 74px) - 18px),
+    rgba(0,0,0,0.86) calc(var(--hdr-h, 74px)),
+    rgba(0,0,0,0.62) calc(var(--hdr-h, 74px) + var(--date-h, 36px)),
+    rgba(0,0,0,0.28) calc(var(--hdr-h, 74px) + var(--date-h, 36px) + var(--emp-h, 38px)),
+    rgba(0,0,0,0.08) calc(100% - 8px),
+    transparent 100%) !important;
+  mask-image: linear-gradient(180deg,
+    #000 0%,
+    rgba(0,0,0,0.98) calc(var(--hdr-h, 74px) - 18px),
+    rgba(0,0,0,0.86) calc(var(--hdr-h, 74px)),
+    rgba(0,0,0,0.62) calc(var(--hdr-h, 74px) + var(--date-h, 36px)),
+    rgba(0,0,0,0.28) calc(var(--hdr-h, 74px) + var(--date-h, 36px) + var(--emp-h, 38px)),
+    rgba(0,0,0,0.08) calc(100% - 8px),
+    transparent 100%) !important;
+}
+body.tab-all .hdr-blur::after {
+  background: linear-gradient(180deg,
+    rgba(var(--bg-rgb), 0.80) 0%,
+    rgba(var(--bg-rgb), 0.72) calc(var(--hdr-h, 74px) - 16px),
+    rgba(var(--bg-rgb), 0.58) calc(var(--hdr-h, 74px)),
+    rgba(var(--bg-rgb), 0.36) calc(var(--hdr-h, 74px) + var(--date-h, 36px)),
+    rgba(var(--bg-rgb), 0.16) calc(var(--hdr-h, 74px) + var(--date-h, 36px) + var(--emp-h, 38px)),
+    rgba(var(--bg-rgb), 0.04) calc(100% - 8px),
+    rgba(var(--bg-rgb), 0) 100%) !important;
+}
+body.tab-expenses.exp-hdr-cover .hdr-blur::before {
+  -webkit-mask-image: linear-gradient(180deg,
+    #000 0%,
+    rgba(0,0,0,0.98) calc(var(--hdr-h, 74px) - 18px),
+    rgba(0,0,0,0.85) calc(var(--hdr-h, 74px)),
+    rgba(0,0,0,0.52) calc(var(--hdr-h, 74px) + var(--date-h, 36px)),
+    rgba(0,0,0,0.14) calc(100% - 8px),
+    transparent 100%) !important;
+  mask-image: linear-gradient(180deg,
+    #000 0%,
+    rgba(0,0,0,0.98) calc(var(--hdr-h, 74px) - 18px),
+    rgba(0,0,0,0.85) calc(var(--hdr-h, 74px)),
+    rgba(0,0,0,0.52) calc(var(--hdr-h, 74px) + var(--date-h, 36px)),
+    rgba(0,0,0,0.14) calc(100% - 8px),
+    transparent 100%) !important;
+}
+body.tab-expenses.exp-hdr-cover .hdr-blur::after {
+  background: linear-gradient(180deg,
+    rgba(var(--bg-rgb), 0.80) 0%,
+    rgba(var(--bg-rgb), 0.68) calc(var(--hdr-h, 74px) - 16px),
+    rgba(var(--bg-rgb), 0.50) calc(var(--hdr-h, 74px)),
+    rgba(var(--bg-rgb), 0.18) calc(var(--hdr-h, 74px) + var(--date-h, 36px)),
+    rgba(var(--bg-rgb), 0.03) calc(100% - 8px),
+    rgba(var(--bg-rgb), 0) 100%) !important;
+}
+
+/* Keyboard-open list header also fades instead of solid fill */
+body.kb-list .hdr {
+  background: linear-gradient(180deg,
+    rgba(var(--bg-rgb), 0.92) 0%,
+    rgba(var(--bg-rgb), 0.80) 52%,
+    rgba(var(--bg-rgb), 0.42) 78%,
+    rgba(var(--bg-rgb), 0.10) 92%,
+    rgba(var(--bg-rgb), 0) 100%) !important;
+}
+
+/* List search field: smooth transparency from keyboard top to above the field */
+.search-blur { height: calc(72px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); }
+.search-blur::after {
+  background: linear-gradient(to top,
+    rgba(var(--bg-rgb), 0.98) 0%,
+    rgba(var(--bg-rgb), 0.92) 16%,
+    rgba(var(--bg-rgb), 0.76) 36%,
+    rgba(var(--bg-rgb), 0.52) 56%,
+    rgba(var(--bg-rgb), 0.26) 76%,
+    rgba(var(--bg-rgb), 0.08) 90%,
+    rgba(var(--bg-rgb), 0) 100%) !important;
+}
+
+/* Expense quick input: reveal cloud behind modal with a gradient from keyboard to field top */
+body.kb-open.modal-open.quick-input-active #mainApp { visibility: hidden !important; }
+html:has(body.kb-open.modal-open.quick-input-active) { background-color: var(--bg) !important; }
+body.kb-open.modal-open.quick-input-active { background-color: transparent !important; }
+body.kb-open.modal-open.quick-input-active .modal-ov { background: transparent !important; }
+body.kb-open.modal-open.quick-input-active .modal.exp-row-modal {
+  background: linear-gradient(180deg,
+    transparent 0,
+    transparent var(--qi-top, 90px),
+    rgba(var(--modal-veil-rgb), 0.22) calc(var(--qi-top, 90px) + 9%),
+    rgba(var(--modal-veil-rgb), 0.58) calc(var(--qi-top, 90px) + 21%),
+    rgba(var(--modal-veil-rgb), 0.86) calc(var(--qi-top, 90px) + 36%),
+    rgba(var(--modal-veil-rgb), 0.97) calc(var(--qi-top, 90px) + 55%),
+    rgb(var(--modal-veil-rgb)) 100%) !important;
+}
