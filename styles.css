@@ -984,6 +984,7 @@ html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
 .buy-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 2px 2px 8px 0; background: transparent; }
 .buy-rows-list { display: flex; flex-direction: column; gap: 6px; }
 .buy-group-hdr { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: var(--muted); padding: 6px 4px 2px; text-transform: uppercase; letter-spacing: 0.3px; }
+.buy-group-rows { display: flex; flex-direction: column; gap: 6px; }
 .buy-group-hdr.bought-hdr { color: var(--ok); margin-top: 4px; }
 .buy-row-wrap { position: relative; border-radius: 14px; overflow: hidden; overflow: clip; contain: layout paint; }
 .buy-row-acts { position: absolute; inset: 0; z-index: 0; display: flex; align-items: center; padding: 0 8px; opacity: 0; visibility: hidden; pointer-events: none; }
@@ -1313,8 +1314,7 @@ body.syncing .sync-bar { opacity: 1; animation: syncSlide 1.2s linear infinite; 
 .card-stack.expanded .stack-body { animation: stackOpen 0.3s cubic-bezier(0.22, 1.25, 0.36, 1) both; }
 @keyframes stackOpen { from { opacity: 0.5; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
 /* Единые заголовки секций */
-.exp-today-head { position: relative; padding-left: 10px; }
-.exp-today-head::before, .grp-date::before, .vac-section-title::before { content: ""; position: absolute; left: 0; top: 5px; bottom: 4px; width: 3px; border-radius: 2px; background: var(--sec-c, var(--acc)); opacity: 0.85; }
+.grp-date::before, .vac-section-title::before { content: ""; position: absolute; left: 0; top: 5px; bottom: 4px; width: 3px; border-radius: 2px; background: var(--sec-c, var(--acc)); opacity: 0.85; }
 .grp-date { padding-left: 10px; --sec-c: var(--acc); }
 .grp-date.overdue { --sec-c: var(--err); }
 .exp-future-date { --sec-c: var(--info); }

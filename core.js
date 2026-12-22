@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261221ah";
+var APP_VER = "20261222a";
 var onlineMode = false, syncBusy = false;
 
 var ENUMS = {
@@ -947,7 +947,7 @@ function sheetItemFor(kind, it) {
           Идентификатор: x.Идентификатор || genUUID(),
           Товар: x.Товар || "",
           Количество: Number(x.Количество) || 0,
-          Единица: x.Единица || "шт",
+          Единица: x.Единица || "",
           Место: x.Место || "",
           Куплено: !!x.Куплено,
           Отменено: !!x.Отменено
@@ -1410,7 +1410,7 @@ function mapGSheetBuy(table) {
     var rowId = row[iRow] || "";
     if (!itemName && (!rowId || rowId === id + "-meta")) continue;
     var qty = expNum(row[iQty]);
-    var unit = String(row[iUnit] || "шт").trim() || "шт";
+    var unit = String(row[iUnit] == null ? "" : row[iUnit]).trim();
     var boughtRaw = String(row[iBought] || "").trim().toLowerCase();
     var cancelRaw = String(row[iCancel] || "").trim().toLowerCase();
     var isCanceled = BUY_BUY_TRUE.indexOf(cancelRaw) !== -1;

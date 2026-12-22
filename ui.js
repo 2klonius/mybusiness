@@ -951,9 +951,6 @@ function renderExpensesList(list) {
     if (d0 === t0) today.push(it); else if (d0 > t0) future.push(it); else past.push(it);
   });
   var todayDateTxt = fmtDateWithWeekday(fmtRuDT(now)).replace(/^Сегодня,\s*/i, "");
-  var todaySum = 0;
-  today.forEach(function(x) { todaySum += expenseTotal(x); });
-  todaySum = round2(todaySum);
   var dailyTotals = {};
   (appData.Expenses || []).forEach(function(it) {
     if (it.Удалена) return;
@@ -961,7 +958,7 @@ function renderExpensesList(list) {
     dailyTotals[k] = round2((dailyTotals[k] || 0) + expenseTotal(it));
   });
   function periodSumText(total) { return fmtMoney(total || 0); }
-  var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">Сегодня <span class="exp-rows-cnt">' + today.length + '</span></div></div><div class="exp-today-head-r">' + (today.length ? '<span class="exp-today-sum">' + esc(fmtMoney(todaySum)) + '</span>' : '') + '<div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div>' + (today.length ? '' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div></div>';
+  var html = '<section class="exp-today' + (today.length ? '' : ' exp-today-emptybar') + '"><div class="exp-today-head"><div class="exp-today-head-l"><div class="exp-today-title">Сегодня <span class="exp-rows-cnt">' + today.length + '</span></div></div><div class="exp-today-head-r">' + '<div class="exp-today-date exp-today-date-r">' + esc(todayDateTxt) + '</div>' + (today.length ? '' : '<button type="button" class="exp-today-add" onclick="openCreateExpense(true)" title="Добавить расход на сегодня" aria-label="Добавить расход на сегодня">' + PLUS_SVG + '</button>') + '</div></div>';
   if (today.length) html += '<div class="grid exp-today-grid">' + renderExpenseStacks(today, "Exp|today", dailyTotals, true) + '</div>';
   html += '</section>';
   function renderPeriodGroups(items, extraItems) {
@@ -3553,18 +3550,18 @@ function createBuyTaskFromListModal() {
   });
 }
 /* ---------- Списки ---------- */
-var buyCtx = { draft: null, idx: -1, isNew: false, mode: null, itemIdx: -1, itemNew: false, itemDraft: null, quickPlace: "", quickUnit: "шт", quickQty: 1, addPanelOpen: false };
+var buyCtx = { draft: null, idx: -1, isNew: false, mode: null, itemIdx: -1, itemNew: false, itemDraft: null, quickPlace: "", quickUnit: "", quickQty: 1, addPanelOpen: false };
 var buyRowSel = new Set();
 var buyPending = {};
 var BUY_CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
 var BUY_UNIT_DEFAULTS = [{ v: "шт", l: "шт" }, { v: "кг", l: "кг" }, { v: "упак", l: "упаковка" }];
 function buyUnitLabel(u) {
-  u = String(u || "шт");
+  u = String(u || "").trim();
   if (u === "упак" || u === "упаковка") return "упаковка";
   return u;
 }
 function buyUnitOptions(current) {
-  var seen = {}, out = [];
+  var seen = {}, out = [{ v: "", l: "— Пусто —" }];
   function add(v, l) {
     v = String(v || "").trim(); if (!v || v === "__new__") return;
     var k = v.toLowerCase().replace(/ё/g, "е"); if (k === "упаковка") k = "упак";
@@ -3584,7 +3581,8 @@ function buyQtyText(x) {
   x = x || {};
   var q = Number(x.Количество) || 0;
   var qs = Math.abs(q - Math.round(q)) < 0.001 ? String(Math.round(q)) : String(round2(q)).replace(".", ",");
-  return qs + " " + buyUnitLabel(x.Единица);
+  var unit = buyUnitLabel(x.Единица);
+  return qs + (unit ? " " + unit : "");
 }
 function buyItemState(x) {
   if (!x) return "normal";
@@ -3703,7 +3701,7 @@ function openBuyList(idx, isNewFlag) {
   if (!buyCtx.draft.Статус || buyCtx.draft.Статус === "Черновик") buyCtx.draft.Статус = "В работе";
   buyCtx.idx = idx; buyCtx.isNew = !!isNewFlag; buyCtx.mode = "list";
   buyCtx.itemDraft = null; buyCtx.itemIdx = -1; buyCtx.itemNew = false;
-  buyCtx.quickPlace = ""; buyCtx.quickUnit = "шт"; buyCtx.quickQty = 1; buyCtx.addPanelOpen = false;
+  buyCtx.quickPlace = ""; buyCtx.quickUnit = ""; buyCtx.quickQty = 1; buyCtx.addPanelOpen = false;
   modalCtx = { sh: "Buy", idx: idx, isNew: !!isNewFlag };
   cardDirty = false;
   renderBuyListModal(false);
@@ -3758,12 +3756,10 @@ function renderBuyListModal(animate, focusQuick) {
   var listKey = String((buyCtx.draft && buyCtx.draft.Идентификатор) || "");
   var allDraftGoods = (buyCtx.draft && buyCtx.draft.Товары) || [];
   data.groups.forEach(function(g) {
-    var key = "Buy|" + listKey + "|" + g.place;
-    var itemsHtml = g.items.map(function(r) { return buyRowHtml(r.x, r.i); });
-    var placeItems = allDraftGoods.filter(function(x) { return (String(x.Место || "").trim() || "Без группы") === g.place; });
-    var boughtCnt = placeItems.filter(function(x) { return x && x.Куплено && !x.Отменено; }).length;
-    var summary = "Отмечено " + boughtCnt + " из " + placeItems.length;
-    rowsHtml += cardStackHtml(key, g.place, g.items.length, itemsHtml, "buy-stack", summary);
+    var showHdr = g.place !== "Без группы" || data.groups.length > 1;
+    var hdrHtml = showHdr ? '<div class="buy-group-hdr"><span>' + esc(g.place) + '</span><span class="exp-group-count">' + g.items.length + '</span></div>' : "";
+    var itemsHtml = g.items.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
+    rowsHtml += hdrHtml + '<div class="buy-group-rows">' + itemsHtml + '</div>';
   });
   if (data.bought.length) rowsHtml += '<div class="buy-group-hdr bought-hdr"><span>Отмечено</span><span class="exp-group-count">' + data.bought.length + '</span></div>' + data.bought.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
   if (data.canceled.length) rowsHtml += '<div class="buy-group-hdr canceled-hdr"><span>Отменено</span><span class="exp-group-count">' + data.canceled.length + '</span></div>' + data.canceled.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
@@ -3957,7 +3953,7 @@ function normalizeBuyDraft(d) {
   if (!Array.isArray(d.Товары)) d.Товары = [];
   d.Товары.forEach(function(x) {
     if (!x.Идентификатор) x.Идентификатор = genUUID();
-    if (x.Единица === "__new__") x.Единица = "шт";
+    if (x.Единица === "__new__") x.Единица = "";
     if (x.Место === "__new__") x.Место = "";
     if (x.Отменено) x.Куплено = false;
     else if (x.Куплено) x.Отменено = false;
@@ -3987,7 +3983,7 @@ function quickAddBuyItem() {
   var inp = document.getElementById("bi_quick");
   var name = inp ? String(inp.value || "").trim().slice(0, 2000) : "";
   if (!name) { if (inp) inp.focus(); return; }
-  var item = { Идентификатор: genUUID(), Товар: name, Количество: 1, Единица: "шт", Место: "", Куплено: false, Отменено: false };
+  var item = { Идентификатор: genUUID(), Товар: name, Количество: 1, Единица: "", Место: "", Куплено: false, Отменено: false };
   if (!Array.isArray(buyCtx.draft.Товары)) buyCtx.draft.Товары = [];
   buyCtx.draft.Товары.push(item);
   cardDirty = true;
@@ -4014,14 +4010,14 @@ function openBuyItemModal(idx, isNew, ev, prefillName) {
   items = Array.isArray(buyCtx.draft.Товары) ? buyCtx.draft.Товары : [];
   buyCtx.mode = "item";
   var base, foundIdx = -1;
-  if (isNew) base = { Идентификатор: genUUID(), Товар: String(prefillName || "").trim().slice(0, 2000), Количество: 1, Единица: "шт", Место: "", Куплено: false, Отменено: false };
+  if (isNew) base = { Идентификатор: genUUID(), Товар: String(prefillName || "").trim().slice(0, 2000), Количество: 1, Единица: "", Место: "", Куплено: false, Отменено: false };
   else {
     for (var i = 0; i < items.length; i++) if (items[i].Идентификатор === targetId) { foundIdx = i; break; }
     if (foundIdx < 0) return;
     base = JSON.parse(JSON.stringify(items[foundIdx]));
     if (!base.Идентификатор) base.Идентификатор = genUUID();
     if (base.Место === "__new__") base.Место = "";
-    if (base.Единица === "__new__") base.Единица = "шт";
+    if (base.Единица === "__new__") base.Единица = "";
   }
   buyCtx.itemIdx = isNew ? -1 : foundIdx;
   buyCtx.itemNew = !!isNew;
@@ -4039,11 +4035,11 @@ function renderBuyItemModal() {
   document.body.classList.add("form-open");
   m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "buy-modal", "exp-stats-modal");
   m.classList.add("form-modal", "buy-item-modal");
-  var unitList = buyUnitOptions(d.Единица || "шт");
+  var unitList = buyUnitOptions(d.Единица || "");
   m.innerHTML = '<div class="m-head"><h2>' + (buyCtx.itemNew ? "Новый пункт" : "Пункт") + '</h2><div class="m-head-acts"><button type="button" class="close-round" title="Назад" onclick="returnToBuyList()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card"><div class="adv-body buy-item-form">' +
       '<div class="fg"><label>Пункт списка</label><div class="sugg-wrap"><textarea class="fc buy-item-name" id="bi_name" maxlength="2000" rows="3" placeholder="Например: паспорт, зарядное устройство..." data-sugg-box="sugg_bi_name" autocomplete="off" oninput="buyItemField(\'Товар\',this.value);autoGrowBuyItem(this);inlineSuggUpdate(this,\'product\')">' + esc(d.Товар || "") + '</textarea><div class="inline-sugg" id="sugg_bi_name"></div></div></div>' +
-      '<div class="row2"><div class="fg"><label>Количество</label><input type="text" inputmode="decimal" class="fc" id="bi_qty" value="' + esc(String(d.Количество || 1)) + '" oninput="buyItemField(\'Количество\',this.value)" /></div><div class="fg"><label>Единица</label>' + buildSelect("bi_unit", unitList, d.Единица || "шт", "onBuyUnitSelect(value)") + '</div></div>' +
+      '<div class="row2"><div class="fg"><label>Количество</label><input type="text" inputmode="decimal" class="fc" id="bi_qty" value="' + esc(String(d.Количество || 1)) + '" oninput="buyItemField(\'Количество\',this.value)" /></div><div class="fg"><label>Единица</label>' + buildSelect("bi_unit", unitList, d.Единица || "", "onBuyUnitSelect(value)") + '</div></div>' +
       '<div class="fg"><label>Группа</label>' + buildSelect("bi_place", buyPlaceOptions(d.Место || ""), d.Место || "", "buyItemPlaceChange(value)") + '</div>' +
     '</div></div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyItem()">Сохранить</button></div>';
@@ -4060,18 +4056,18 @@ function onBuyUnitSelect(value) {
   if (!buyCtx.itemDraft) return;
   if (value === "__new__") {
     var inp = document.getElementById("bi_unit");
-    var prev = inp ? (inp.getAttribute("data-prev") || "") : (buyCtx.itemDraft.Единица || "шт");
-    if (prev === "__new__") prev = "шт";
+    var prev = inp ? (inp.getAttribute("data-prev") || "") : (buyCtx.itemDraft.Единица || "");
+    if (prev === "__new__") prev = "";
     openValuePrompt("Новая единица измерения", "Название единицы", "", "Например: литр, упаковка", function(name) {
       if (!buyCtx.itemDraft) return;
       if (name && name !== "__new__") { addDictValue("buyUnits", name); buyCtx.itemDraft.Единица = name; }
-      else buyCtx.itemDraft.Единица = prev || "шт";
+      else buyCtx.itemDraft.Единица = prev || "";
       cardDirty = true;
       renderBuyItemModal();
     });
     return;
   }
-  buyCtx.itemDraft.Единица = value || "шт";
+  buyCtx.itemDraft.Единица = value || "";
   cardDirty = true;
 }
 function buyItemPlaceChange(value) {
@@ -4100,7 +4096,7 @@ function saveBuyItem() {
   var d = buyCtx.itemDraft; if (!d || !buyCtx.draft) return;
   d.Товар = String(d.Товар || "").replace(/\r\n/g, "\n").trim().slice(0, 2000) || "Без названия";
   d.Количество = Number(d.Количество) > 0 ? Number(d.Количество) : 1;
-  d.Единица = d.Единица === "__new__" ? "шт" : (d.Единица || "шт");
+  d.Единица = d.Единица === "__new__" ? "" : (d.Единица || "");
   d.Место = String(d.Место || "").trim().slice(0, 120);
   if (d.Место === "__new__") d.Место = "";
   if (d.Куплено) d.Отменено = false;

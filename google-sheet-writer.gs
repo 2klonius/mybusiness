@@ -1,4 +1,4 @@
-// Запись изменений приложения «Мои дела» в Google Таблицу (Apps Script).
+﻿// Запись изменений приложения «Мои дела» в Google Таблицу (Apps Script).
 // Листы: All (дела), Notes (блокнот), Vacations (отпуска).
 //
 // Как подключить:
@@ -121,8 +121,39 @@ function handleParams(p) {
   return handlePayload(payload);
 }
 
-function nowVer() { return String(Date.now()); }
+function nowVer() { return String(Math.round(Date.now()) + 62135596800000); }
 function svcCols(layout) { return { f1: layout.col["Для1С"], f2: layout.col["ДляPWA"], ver: layout.col["Версия"] }; }
+function forceTextRange(rng) {
+  try { rng.setNumberFormat("@"); } catch (e) {}
+  return rng;
+}
+function setTextCell(sh, row, col, val) {
+  forceTextRange(sh.getRange(row, col)).setValue(val === null || val === undefined ? "" : String(val));
+}
+function setTextRow(sh, row, vals) {
+  var rng = forceTextRange(sh.getRange(row, 1, 1, vals.length));
+  rng.setValues([vals]);
+}
+function appendTextRows(sh, startRow, rows) {
+  if (!rows || !rows.length) return;
+  var rng = forceTextRange(sh.getRange(startRow, 1, rows.length, rows[0].length));
+  rng.setValues(rows);
+}
+function numText(v) {
+  if (v === null || v === undefined || v === "") return "";
+  var s = String(v).trim().replace(/\u00a0/g, "").replace(/\s+/g, "").replace(",", ".");
+  var n = Number(s);
+  if (!isFinite(n)) return String(v).trim();
+  if (Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
+  return String(Math.round(n * 100) / 100);
+}
+function textDigits(v) {
+  var s = String(v === null || v === undefined ? "" : v).trim();
+  if (!s) return "";
+  var n = Number(s.replace(/\s+/g, "").replace(",", "."));
+  if (isFinite(n) && /^[+-]?[0-9\s,.]+$/.test(s)) return String(Math.round(n));
+  return s;
+}
 function setSvc(arr, layout, f1, f2, ver) {
   var c = svcCols(layout);
   if (c.f1) arr[c.f1 - 1] = f1 ? "1" : "0";
@@ -131,9 +162,9 @@ function setSvc(arr, layout, f1, f2, ver) {
 }
 function writeSvcRow(sh, row, layout, f1, f2, ver) {
   var c = svcCols(layout);
-  if (c.f1) sh.getRange(row, c.f1).setValue(f1 ? "1" : "0");
-  if (c.f2) sh.getRange(row, c.f2).setValue(f2 ? "1" : "0");
-  if (c.ver) sh.getRange(row, c.ver).setValue(ver || nowVer());
+  if (c.f1) setTextCell(sh, row, c.f1, f1 ? "1" : "0");
+  if (c.f2) setTextCell(sh, row, c.f2, f2 ? "1" : "0");
+  if (c.ver) setTextCell(sh, row, c.ver, ver || nowVer());
 }
 function sheetCellText(v, tz) {
   if (Object.prototype.toString.call(v) === "[object Date]") return Utilities.formatDate(v, tz || "GMT+3", "dd.MM.yyyy HH:mm:ss");
@@ -240,7 +271,7 @@ function handleAck(ss, sh, cfg, payload) {
           if (String(vals[r][iP] || "").trim() !== "1") continue;
           var idv = String(vals[r][iId] || "").trim();
           if (!wanted[idv]) continue;
-          sh.getRange(r + 1, iP + 1).setValue("0");
+          setTextCell(sh, r + 1, iP + 1, "0");
           updated++;
         }
       }
@@ -261,7 +292,7 @@ function handleAck(ss, sh, cfg, payload) {
           var did = String(dvals[dr][dId] || "").trim();
           if (!dw[did]) continue;
           if (dList >= 0 && kind && String(dvals[dr][dList] || "").trim().toLowerCase() !== kind.toLowerCase()) continue;
-          dsh.getRange(dr + 1, dP + 1).setValue("0");
+          setTextCell(dsh, dr + 1, dP + 1, "0");
           updated++;
         }
       }
@@ -354,7 +385,7 @@ function ensureDeletedSheet(ss, header) {
 function appendDeletedRows(sh, rows) {
   if (!sh || !rows || !rows.length) return;
   var start = sh.getLastRow() + 1;
-  sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+  appendTextRows(sh, start, rows);
 }
 var MAIN_DELETED_HEADER = ["ДатаУдаления", "Лист", "Идентификатор", "ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Период", "ТекстЗаписи", "ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий", "Напоминание", "Дата", "Для1С", "ДляPWA", "Версия"];
 function rowObjectsForIds(sh, cfg, ids) {
@@ -486,7 +517,7 @@ function buyListsFromSheet(sh, ids) {
           Идентификатор: rowId || (id + "-r" + list.Товары.length),
           Товар: itemName,
           Количество: Number(row[cQty]) || 0,
-          Единица: String(row[cUnit] || "шт"),
+          Единица: String(row[cUnit] == null ? "" : row[cUnit]),
           Место: row[cPlace] || "",
           Куплено: bought,
           Отменено: canceled
@@ -522,7 +553,7 @@ function archiveBuyDeleted(ss, sh, ids, items, tz) {
         var rowId = String(g.Идентификатор || (listId + "-r" + idx)).trim();
         var canceled = !!g.Отменено;
         var bought = !canceled && !!g.Куплено;
-        rows.push([delTs, name, dateVal, status, g.Товар || "", Number(g.Количество) || 0, g.Единица || "шт", g.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", deletedValText(list.Напоминание, tz), "1", "0", nowVer()]);
+        rows.push([delTs, name, dateVal, status, g.Товар || "", numText(g.Количество), g.Единица || "", g.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", deletedValText(list.Напоминание, tz), "1", "0", nowVer()]);
       });
     }
   });
@@ -580,7 +611,7 @@ function upsertBuy(sh, items, tz) {
     var name = list.Название || "Новый список", status = list.Статус || "Черновик";
     if (!goods.length) {
       var metaRow = mkRow(name, dateVal, status, "", "", "", "", "", listId, listId + "-meta", "", remVal, linksVal);
-      if (existing.length) { var mr = existing.shift(); sh.getRange(mr, 1, 1, layout.width).setValues([metaRow]); updated++; }
+      if (existing.length) { var mr = existing.shift(); setTextRow(sh, mr, metaRow); updated++; }
       else appended.push(metaRow);
     } else {
       for (var g = 0; g < goods.length; g++) {
@@ -588,8 +619,8 @@ function upsertBuy(sh, items, tz) {
         var rowId = String(it.Идентификатор || (listId + "-r" + g)).trim();
         var canceled = !!it.Отменено;
         var bought = !canceled && !!it.Куплено;
-        var vals = mkRow(name, dateVal, status, it.Товар || "", Number(it.Количество) || 0, it.Единица || "шт", it.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", remVal, linksVal);
-        if (existing.length) { var tr = existing.shift(); sh.getRange(tr, 1, 1, layout.width).setValues([vals]); updated++; }
+        var vals = mkRow(name, dateVal, status, it.Товар || "", numText(it.Количество), it.Единица || "", it.Место || "", bought ? "TRUE" : "FALSE", listId, rowId, canceled ? "TRUE" : "FALSE", remVal, linksVal);
+        if (existing.length) { var tr = existing.shift(); setTextRow(sh, tr, vals); updated++; }
         else appended.push(vals);
       }
     }
@@ -597,7 +628,7 @@ function upsertBuy(sh, items, tz) {
   }
   var dels = Object.keys(deleteSet).map(Number).sort(function(a, b) { return b - a; });
   dels.forEach(function(rr) { sh.deleteRow(rr); });
-  if (appended.length) sh.getRange(sh.getLastRow() + 1, 1, appended.length, layout.width).setValues(appended);
+  if (appended.length) appendTextRows(sh, sh.getLastRow() + 1, appended);
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: dels.length });
 }
@@ -610,14 +641,13 @@ function tzOffsetMs(date, tz) {
 }
 function appDateVal(s, tz) {
   if (!s) return "";
-  var m = String(s).match(/^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (!m) return s;
-  var hh = +(m[4] || 0), mi = +(m[5] || 0), ss = +(m[6] || 0);
-  if (!tz) return new Date(+m[3], +m[2] - 1, +m[1], hh, mi, ss);
-  var utcMs = Date.UTC(+m[3], +m[2] - 1, +m[1], hh, mi, ss);
-  var off = tzOffsetMs(new Date(utcMs), tz);
-  off = tzOffsetMs(new Date(utcMs - off), tz);
-  return new Date(utcMs - off);
+  if (Object.prototype.toString.call(s) === "[object Date]") return Utilities.formatDate(s, tz || "GMT+3", "dd.MM.yyyy HH:mm:ss");
+  var str = String(s).trim();
+  var m = str.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) return pad2(+m[1]) + "." + pad2(+m[2]) + "." + m[3] + " " + pad2(+(m[4] || 0)) + ":" + pad2(+(m[5] || 0)) + ":" + pad2(+(m[6] || 0));
+  var im = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (im) return im[3] + "." + im[2] + "." + im[1] + " " + pad2(+(im[4] || 0)) + ":" + pad2(+(im[5] || 0)) + ":" + pad2(+(im[6] || 0));
+  return str;
 }
 function expensesRowsMap(sh) {
   var lastRow = sh.getLastRow();
@@ -659,10 +689,10 @@ function upsertExpenses(sh, items, tz) {
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r] || {};
       var rowId = String(row.Идентификатор || (docId + "-r" + r)).trim();
-      var vals = mkRow(dateVal, num, row.ВидРасходаНаименование || "", Number(row.СуммаРасхода) || 0, row.Описание || "", docId, rowId, row.ВидРасхода || "");
+      var vals = mkRow(dateVal, num, row.ВидРасходаНаименование || "", numText(row.СуммаРасхода), row.Описание || "", docId, rowId, row.ВидРасхода || "");
       if (existing.length) {
         var targetRow = existing.shift();
-        sh.getRange(targetRow, 1, 1, layout.width).setValues([vals]);
+        setTextRow(sh, targetRow, vals);
         updated++;
       } else {
         appended.push(vals);
@@ -672,7 +702,7 @@ function upsertExpenses(sh, items, tz) {
   }
   var dels = Object.keys(deleteSet).map(Number).sort(function(a, b) { return b - a; });
   dels.forEach(function(rr) { sh.deleteRow(rr); });
-  if (appended.length) sh.getRange(sh.getLastRow() + 1, 1, appended.length, layout.width).setValues(appended);
+  if (appended.length) appendTextRows(sh, sh.getLastRow() + 1, appended);
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: dels.length });
 }
@@ -722,11 +752,11 @@ function archiveExpensesDeleted(ss, sh, ids, items, tz) {
     var num = doc.Номер || "";
     var lines = doc.Расходы || [];
     if (!lines.length) {
-      rows.push([delTs, dateVal, num, "", Number(doc.Сумма) || 0, doc.Содержание || "", docId, docId + "-meta", "", "1", "0", nowVer()]);
+      rows.push([delTs, dateVal, num, "", numText(doc.Сумма), doc.Содержание || "", docId, docId + "-meta", "", "1", "0", nowVer()]);
     } else {
       lines.forEach(function(r, idx) {
         r = r || {};
-        rows.push([delTs, dateVal, num, r.ВидРасходаНаименование || "", Number(r.СуммаРасхода) || 0, r.Описание || "", docId, r.Идентификатор || (docId + "-r" + idx), r.ВидРасхода || "", "1", "0", nowVer()]);
+        rows.push([delTs, dateVal, num, r.ВидРасходаНаименование || "", numText(r.СуммаРасхода), r.Описание || "", docId, r.Идентификатор || (docId + "-r" + idx), r.ВидРасхода || "", "1", "0", nowVer()]);
       });
     }
   });
@@ -848,7 +878,7 @@ function ensureMainSheetLayout(sh, cfg) {
 function fieldValue(cfg, it, f) {
   var v = it ? it[f] : "";
   if (v === undefined || v === null) v = "";
-  if (f === "КоличествоДней") v = Number(v) || 0;
+  if (f === "КоличествоДней") return numText(v) || "0";
   return v;
 }
 function rowValues(cfg, it) {
@@ -887,7 +917,7 @@ function upsert(sh, cfg, items) {
       for (var f = 0; f < cfg.fields.length; f++) {
         var name = cfg.fields[f], colNo = layout.col[name];
         if (!colNo) continue;
-        sh.getRange(row, colNo, 1, 1).setValue(fieldValue(cfg, it, name));
+        setTextCell(sh, row, colNo, fieldValue(cfg, it, name));
       }
       writeSvcRow(sh, row, layout, true, false, verNow);
       updated++;
@@ -906,7 +936,7 @@ function upsert(sh, cfg, items) {
   }
   if (appended.length) {
     var startRow = sh.getLastRow() + 1;
-    sh.getRange(startRow, 1, appended.length, layout.width).setValues(appended);
+    appendTextRows(sh, startRow, appended);
   }
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, updated: updated, appended: appended.length });
