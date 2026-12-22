@@ -529,14 +529,18 @@ function switchTab(tab, idx) {
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!reduceMotion && typeof document.startViewTransition === "function" && !document.hidden) {
     area.classList.remove("fade-out");
+    area.classList.add("vt-run");
+    var vtSeq = (window.__mdVtSeq || 0) + 1; window.__mdVtSeq = vtSeq;
+    var cleanVt = function() { if (window.__mdVtSeq === vtSeq) area.classList.remove("vt-run"); };
     try {
       var vt = document.startViewTransition(function() {
         renderCurrentTab();
         window.scrollTo(0, 0);
       });
-      if (vt && vt.finished && vt.finished.catch) vt.finished.catch(function() {});
+      if (vt && vt.finished && vt.finished.then) vt.finished.then(cleanVt, cleanVt);
+      setTimeout(cleanVt, 900);
       return;
-    } catch (e) {}
+    } catch (e) { cleanVt(); }
   }
   area.classList.add("fade-out");
   setTimeout(function() {

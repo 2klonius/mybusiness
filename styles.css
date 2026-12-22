@@ -2177,7 +2177,7 @@ html[data-ui="minimal"]::before { display: none; }
 @keyframes mdUndoIn { from { opacity: 0; transform: scale(0.72) rotate(-12deg); } to { opacity: 1; transform: none; } }
 
 /* View Transitions for tab content */
-#contentArea { view-transition-name: main-content; }
+#contentArea.vt-run { view-transition-name: main-content; }
 ::view-transition-group(main-content) { animation-duration: 0.28s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
 ::view-transition-old(main-content) { animation: mdVtOut 0.2s ease both; }
 ::view-transition-new(main-content) { animation: mdVtIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -2197,4 +2197,16 @@ html[data-ui="minimal"]::before { display: none; }
   .card-stack.collapsed.stack-n3 .stack-item:nth-child(3) { transform: translate3d(0, 13px, 0) scale(0.93) !important; }
   #fabBtn { transition: none !important; transform: none !important; }
   ::view-transition-group(main-content), ::view-transition-old(main-content), ::view-transition-new(main-content) { animation: none !important; }
+}
+
+/* ---------- 2026-12-22: выделение только в полях ввода ---------- */
+html, body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input, textarea, [contenteditable="true"], [contenteditable=""] {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
 }
