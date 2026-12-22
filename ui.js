@@ -778,7 +778,9 @@ function renderTodayPage(area) {
     return prioRank(a.it.Приоритет) - prioRank(b.it.Приоритет);
   }
   overdue.sort(cmpToday); dueToday.sort(cmpToday);
-  var taskRows = overdue.concat(dueToday), shownTasks = taskRows.slice(0, 6);
+  var taskRows = overdue.concat(dueToday);
+  var shownTasks = dueToday.slice(0, 6);
+  if (shownTasks.length < 6) shownTasks = shownTasks.concat(overdue.slice(0, 6 - shownTasks.length));
   var totalPlan = overdue.length + dueToday.length + doneToday;
   var pct = totalPlan ? Math.round(doneToday * 100 / totalPlan) : 0;
 
