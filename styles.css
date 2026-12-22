@@ -2419,3 +2419,146 @@ body.kb-open.modal-open.quick-input-active .modal.exp-row-modal {
     rgba(var(--modal-veil-rgb), 0.97) calc(var(--qi-top, 90px) + 55%),
     rgb(var(--modal-veil-rgb)) 100%) !important;
 }
+
+
+/* ================= 2026-12-22: пакет UX-эффектов и оптимизаций ================= */
+
+/* 1. Кольцо прогресса: светящаяся точка-комета */
+.conn-btn .conn-ring-dot { fill: #fff; stroke: none; pointer-events: none; opacity: 0; transition: opacity 0.12s ease; filter: drop-shadow(0 0 4px var(--acc-glow, rgba(255, 138, 26, 0.72))) drop-shadow(0 0 8px var(--acc-glow, rgba(255, 138, 26, 0.45))); }
+.conn-btn.state-ok .conn-ring-dot, .conn-btn.state-err .conn-ring-dot { display: none; }
+
+/* 2. Morph карточка → модалка */
+::view-transition-group(md-card-morph) { animation-duration: 0.34s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+::view-transition-old(md-card-morph) { animation: uxMorphOut 0.26s ease both; }
+::view-transition-new(md-card-morph) { animation: uxMorphIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes uxMorphOut { to { opacity: 0; transform: scale(0.96); } }
+@keyframes uxMorphIn { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
+
+/* 3. Галочка, частицы, haptic-эффект завершения */
+.card.sw-result .sw-result-txt { flex: 1 1 auto; }
+.card.sw-result .sw-ok-mark { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; flex: 0 0 26px; margin-right: 3px; border-radius: 50%; background: rgba(48, 209, 88, 0.16); color: var(--ok); }
+.sw-ok-mark svg { width: 20px; height: 20px; stroke-dasharray: 30; stroke-dashoffset: 30; animation: uxCheckDraw 0.36s 0.04s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+@keyframes uxCheckDraw { to { stroke-dashoffset: 0; } }
+.ux-burst { position: fixed; z-index: 10060; width: 0; height: 0; pointer-events: none; }
+.ux-burst i { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); opacity: 0; animation: uxBurst 0.62s cubic-bezier(0.16, 0.84, 0.44, 1) forwards; }
+.ux-burst i:nth-child(3n) { background: var(--acc); }
+.ux-burst i:nth-child(3n+1) { background: var(--info); width: 5px; height: 5px; }
+@keyframes uxBurst { 0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate3d(var(--dx), var(--dy), 0) scale(0.35) rotate(var(--rot)); } }
+
+/* 4. Тактильный spotlight под пальцем */
+.touch-spot { position: fixed; left: 0; top: 0; width: 144px; height: 144px; border-radius: 50%; pointer-events: none; z-index: 10055; opacity: 0; background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, var(--acc-s) 32%, transparent 68%); transition: opacity 0.18s ease; will-change: transform, opacity; }
+.touch-spot.show { opacity: 1; }
+html[data-theme="light"] .touch-spot { background: radial-gradient(circle, rgba(255, 122, 0, 0.18) 0%, rgba(255, 122, 0, 0.08) 34%, transparent 68%); }
+
+/* 5. Liquid Glass 2.0: блик по верхней кромке и хроматическая кайма */
+.dock, .page-picker, .modal { background-image: linear-gradient(158deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.035) 30%, rgba(255, 255, 255, 0.015) 55%, rgba(255, 255, 255, 0.05) 100%); }
+.dock { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.34) inset, 0 -1px 0 rgba(0, 0, 0, 0.25) inset, 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 34px rgba(0, 0, 0, 0.34); }
+.modal { box-shadow: 0 26px 70px rgba(0, 0, 0, 0.46), 0 4px 16px rgba(0, 0, 0, 0.34), 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 0 0 1px rgba(255, 255, 255, 0.04) inset; }
+html[data-theme="light"] .dock { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.85) inset, 0 -1px 0 rgba(10, 10, 20, 0.08) inset, 0 0 0 1px rgba(10, 10, 20, 0.05), 0 12px 30px rgba(10, 10, 20, 0.12); }
+html[data-theme="light"] .modal { box-shadow: 0 26px 70px rgba(10, 10, 20, 0.18), 0 4px 16px rgba(10, 10, 20, 0.10), 0 1px 0 #ffffff inset; }
+.dock-search:focus-within, .dock-btn:focus-visible, .modal:focus-within { box-shadow: 0 0 0 1px var(--acc-s), 0 0 0 4px var(--acc-s), 0 10px 28px rgba(0, 0, 0, 0.30); }
+
+/* 6. Физика веера стопок */
+.card-stack.expanded .stack-item { --ux-fan: 0deg; }
+.card-stack.expanded .stack-item:nth-child(2) { --ux-fan: -0.9deg; }
+.card-stack.expanded .stack-item:nth-child(3) { --ux-fan: 1.1deg; }
+.card-stack.expanded .stack-item:nth-child(n+4) { --ux-fan: 0.5deg; }
+.card-stack.expanded .stack-item { animation: uxStackFanIn 0.38s cubic-bezier(0.22, 1.28, 0.36, 1) both; }
+.card-stack.expanded .stack-item:nth-child(2) { animation-delay: 0.03s; }
+.card-stack.expanded .stack-item:nth-child(3) { animation-delay: 0.06s; }
+.card-stack.expanded .stack-item:nth-child(n+4) { animation-delay: 0.09s; }
+@keyframes uxStackFanIn {
+  0% { opacity: 0; transform: translateY(-9px) rotate(calc(var(--ux-fan) * 2.6)) scale(0.958); }
+  62% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+}
+
+/* 7. Умные липкие заголовки-пилюли */
+.grp-date { transition: opacity 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease, padding 0.22s ease, margin 0.22s ease; }
+.grp-date.is-stuck { background: var(--panel); margin: 0 -5px; padding: 3px 10px; border-radius: 13px; box-shadow: 0 5px 18px rgba(0, 0, 0, 0.22), 0 1px 0 rgba(255, 255, 255, 0.10) inset; }
+html[data-theme="light"] .grp-date.is-stuck { box-shadow: 0 5px 16px rgba(10, 10, 20, 0.10), 0 1px 0 rgba(255, 255, 255, 0.85) inset; }
+.grp-date.is-stuck .grp-date-title { font-size: 0.9em; }
+.grp-date .grp-date-title { transition: font-size 0.22s ease; }
+.grp-emp span { transition: opacity 0.22s ease, background-color 0.22s ease, padding 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease; }
+.grp-emp.is-stuck span { background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18), 0 1px 0 rgba(255, 255, 255, 0.08) inset; transform: scale(0.975); }
+
+/* 8. Умный быстрый ввод дела */
+.smart-add { display: flex; flex-direction: column; gap: 6px; }
+.smart-add-row { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border-radius: 15px; background: var(--panel); border: 1.5px solid var(--card-line); transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+.smart-add-row:focus-within { border-color: var(--acc); box-shadow: 0 0 0 4px var(--acc-s); }
+.smart-add-ico { font-size: 14px; line-height: 1; flex: 0 0 auto; }
+.smart-add-inp { flex: 1 1 auto; min-width: 0; height: 34px; border: none; background: transparent; color: var(--txt); font-family: inherit; font-size: 13.5px; font-weight: 600; outline: none; }
+.smart-add-inp::placeholder { color: var(--muted); opacity: 0.72; font-weight: 500; }
+.smart-add-btn { flex: 0 0 auto; height: 32px; padding: 0 11px; border: none; border-radius: 11px; background: var(--acc-s); color: var(--acc); font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s; }
+.smart-add-btn:active { transform: scale(0.94); background: var(--acc); color: #fff; }
+.smart-add-preview { display: none; flex-wrap: wrap; gap: 5px; padding: 0 2px; }
+.smart-add-preview.show { display: flex; animation: cselIn 0.16s ease both; }
+.smart-chip { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; background: var(--pill-bg); color: var(--txt); font-size: 11px; font-weight: 750; white-space: nowrap; }
+.smart-chip.smart-prio { background: rgba(255, 138, 26, 0.16); color: var(--acc); }
+.smart-chip.smart-cat { background: rgba(77, 163, 255, 0.14); color: var(--info); }
+.smart-chip.smart-date, .smart-chip.smart-time { background: rgba(48, 209, 88, 0.13); color: var(--ok); }
+.smart-chip.smart-emp { background: rgba(175, 122, 255, 0.15); color: #b388ff; }
+.smart-chip.smart-text { background: transparent; color: var(--muted); border: 1px dashed var(--card-line); }
+
+/* 9. Лента направления свайпа */
+.card.sw-drag-left { border-color: rgba(255, 154, 46, 0.58) !important; box-shadow: 0 0 0 1px rgba(255, 154, 46, 0.22), 0 8px 24px rgba(255, 138, 26, 0.18) !important; }
+.card.sw-drag-right { border-color: rgba(48, 209, 88, 0.58) !important; box-shadow: 0 0 0 1px rgba(48, 209, 88, 0.22), 0 8px 24px rgba(48, 209, 88, 0.16) !important; }
+.card.sw-dragging { will-change: transform; }
+
+/* 10. История синхронизации и конфликты */
+.settings-links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.ux-empty { padding: 26px 12px; text-align: center; color: var(--muted); font-size: 13px; font-weight: 650; }
+.ux-hist-body { display: flex; flex-direction: column; gap: 6px; }
+.ux-hist-row { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 14px; background: var(--panel); border: 1px solid var(--card-line); }
+.ux-hist-row.err { border-color: rgba(255, 69, 58, 0.32); background: rgba(255, 69, 58, 0.07); }
+.ux-hist-ico { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--acc-s); color: var(--acc); font-size: 14px; font-weight: 850; }
+.ux-hist-row.ok .ux-hist-ico { background: rgba(48, 209, 88, 0.14); color: var(--ok); }
+.ux-hist-row.err .ux-hist-ico { background: rgba(255, 69, 58, 0.14); color: var(--err); }
+.ux-hist-main { flex: 1 1 auto; min-width: 0; }
+.ux-hist-text { font-size: 12.8px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.ux-hist-meta { font-size: 10.8px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+.ux-hist-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); opacity: 0.5; flex: 0 0 7px; }
+.ux-hist-row.err .ux-hist-dot { background: var(--err); opacity: 1; }
+.ux-conflict-body { display: flex; flex-direction: column; gap: 10px; }
+.ux-conflict-card { display: flex; flex-direction: column; gap: 7px; padding: 11px; border-radius: 16px; background: var(--panel); border: 1.5px solid rgba(255, 154, 46, 0.32); }
+.ux-conflict-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.ux-conflict-kind { font-size: 11px; font-weight: 850; color: var(--acc); background: var(--acc-s); padding: 2px 8px; border-radius: 999px; }
+.ux-conflict-fields { font-size: 10.5px; font-weight: 650; color: var(--muted); }
+.ux-conflict-side { padding: 7px 9px; border-radius: 11px; background: var(--panel-2); border: 1px solid var(--card-line); }
+.ux-conflict-side.mine { border-left: 3px solid var(--acc); }
+.ux-conflict-side.remote { border-left: 3px solid var(--info); }
+.ux-side-lbl { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.ux-side-txt { font-size: 12.5px; font-weight: 650; line-height: 1.35; margin-top: 2px; overflow-wrap: anywhere; }
+.ux-conflict-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ux-conflict-actions .btn { flex: 1 1 auto; min-height: 36px; padding: 8px 10px; font-size: 12px; }
+
+/* 15. Виртуализация длинных списков */
+body.list-long .sw-wrap, body.list-long .buy-row-wrap { content-visibility: auto; contain-intrinsic-size: auto 84px; }
+
+/* 16. Меньше тяжёлых blur-слоёв: оставляем аккуратное стекло без SVG-рефракции */
+.icon-btn, .close-round, .dock-btn, .dock-search, .adv-toggle, .gh-close, .page-picker {
+  -webkit-backdrop-filter: blur(12px) saturate(165%) !important;
+  backdrop-filter: blur(12px) saturate(165%) !important;
+}
+.dock-btn, .dock-search { -webkit-backdrop-filter: blur(15px) saturate(170%) !important; backdrop-filter: blur(15px) saturate(170%) !important; }
+.page-picker { -webkit-backdrop-filter: blur(16px) saturate(170%) !important; backdrop-filter: blur(16px) saturate(170%) !important; }
+.hdr-blur::before { -webkit-backdrop-filter: blur(10px) saturate(1.12) !important; backdrop-filter: blur(10px) saturate(1.12) !important; }
+.bottom-fade::before { -webkit-backdrop-filter: blur(11px) saturate(1.12) !important; backdrop-filter: blur(11px) saturate(1.12) !important; }
+
+/* 17. will-change только во время анимации */
+#fabBtn { will-change: auto; }
+#fabBtn.fab-tracking { will-change: transform; }
+.card-stack.stack-rise, .card-stack.expanded .stack-item { will-change: auto; }
+
+/* 20. Тёмная/светлая адаптация новых элементов */
+html[data-theme="light"] .smart-chip.smart-emp { color: #6f42c1; background: rgba(111, 66, 193, 0.10); }
+html[data-theme="light"] .ux-conflict-card { border-color: rgba(232, 111, 0, 0.28); }
+html[data-theme="light"] .grp-emp.is-stuck span { box-shadow: 0 4px 12px rgba(10, 10, 20, 0.09), 0 1px 0 rgba(255, 255, 255, 0.85) inset; }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(md-card-morph), ::view-transition-old(md-card-morph), ::view-transition-new(md-card-morph),
+  .card.sw-result .sw-ok-mark, .sw-ok-mark svg, .ux-burst i, .card-stack.expanded .stack-item { animation: none !important; }
+  .touch-spot { transition: none !important; }
+  .sw-ok-mark svg { stroke-dashoffset: 0; }
+}
+

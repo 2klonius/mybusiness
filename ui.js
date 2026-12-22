@@ -189,12 +189,14 @@ function updateStickyFade() {
   var dateH = parseFloat(cs.getPropertyValue("--date-h")) || 36;
   var empH = parseFloat(cs.getPropertyValue("--emp-h")) || 38;
   document.querySelectorAll(".grp-date").forEach(function(el) {
-    var over = hdrH - el.getBoundingClientRect().top;
+    var r = el.getBoundingClientRect(), over = hdrH - r.top;
     el.style.opacity = over > 0.5 ? String(Math.max(0, 1 - over / dateH)) : "";
+    el.classList.toggle("is-stuck", over >= -1 && over < 10 && r.top >= hdrH - 2);
   });
   document.querySelectorAll(".grp-emp").forEach(function(el) {
-    var over = (hdrH + dateH) - el.getBoundingClientRect().top;
+    var r = el.getBoundingClientRect(), over = (hdrH + dateH) - r.top;
     el.style.opacity = over > 0.5 ? String(Math.max(0, 1 - over / empH)) : "";
+    el.classList.toggle("is-stuck", over >= -1 && over < 10 && r.top >= (hdrH + dateH) - 2);
   });
 }
 function initStickyFade() {
@@ -769,6 +771,7 @@ function renderCurrentTab() {
       return;
     }
     var rawHas = raw.some(function(x) { return !x.Удалена; });
+    document.body.classList.remove("list-long");
     document.body.classList.add("empty-list");
     area.innerHTML = emptyStateHtml(currentTab, !!(rawHas || searchQuery || quickFilter.length));
     updateHeaderHeight();
@@ -778,6 +781,7 @@ function renderCurrentTab() {
     return;
   }
   document.body.classList.remove("empty-list");
+  document.body.classList.toggle("list-long", list.length > 120);
   if (currentTab === "Expenses") {
     area.innerHTML = renderExpensesList(list);
   } else if (currentTab === "Buy") {
@@ -828,6 +832,7 @@ function renderCurrentTab() {
   stackRiseKey = "";
   maybeShowStackHint();
   maybeShowGestureHint();
+  if (typeof animateCounters === "function") { try { animateCounters(area); } catch (e) {} }
   if (currentTab === "All") requestAnimationFrame(function() { maybeLoadMoreAllList(); });
 }
 var SW_ICONS = {
@@ -2140,6 +2145,7 @@ function bindCards(root) {
     var leftAct = wrap.querySelector(".sw-left"), rightAct = wrap.querySelector(".sw-right");
     var openShift = (tab === "All" || tab === "Buy") ? 136 : 84;
     var sx = 0, sy = 0, lastY = 0, dx = 0, baseOffset = 0, startOffset = 0, swipeSide = 0, dragging = false, moved = false, lpTimer = null, pressTimer = null, lpFired = false, hotAction = "", paintState = false;
+    var lastMoveT = 0, lastMoveX = 0, vx = 0;
     var paintAnchorRect = null, paintOrig = null, curX = 0, curY = 0;
     function setStackDx(d) { if (isStackTopWrap && stackEl && stackEl.classList.contains("collapsed")) stackEl.style.setProperty("--stack-dx", d + "px"); }
     function stackSelectTargets() {
@@ -2163,6 +2169,8 @@ function bindCards(root) {
       setStackDx(off);
       wrap.classList.toggle("sw-open-r", off > 8); wrap.classList.toggle("sw-open-l", off < -8);
       if (off !== 0) wrap.classList.remove("sw-closing");
+      card.classList.toggle("sw-drag-left", off < -6);
+      card.classList.toggle("sw-drag-right", off > 6);
       applyActionFit(off);
     }
     function clearHot() {
@@ -2186,7 +2194,7 @@ function bindCards(root) {
     wrap._resetOffset = function() {
       clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot();
       mdStopSelectionAutoScroll();
-      card.classList.remove("sw-dragging", "sel-pressing");
+      card.classList.remove("sw-dragging", "sel-pressing", "sw-drag-left", "sw-drag-right");
       if (stackEl && isStackTopWrap) stackEl.classList.remove("stack-swiping");
       if (baseOffset !== 0) {
         wrap.classList.add("sw-closing");
@@ -2239,6 +2247,7 @@ function bindCards(root) {
         }
       }
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; curX = e.clientX; curY = e.clientY; dx = baseOffset; startOffset = baseOffset;
+      lastMoveT = (window.performance && performance.now) ? performance.now() : Date.now(); lastMoveX = e.clientX; vx = 0;
       mdStopSelectionAutoScroll();
       groupStack = (stackEl && isStackTopWrap && stackEl.classList.contains("collapsed")) ? stackEl : null;
       dragging = false; moved = false; lpFired = false; clearHot();
@@ -2275,6 +2284,9 @@ function bindCards(root) {
     card.addEventListener("pointermove", function(e) {
       if (sx === 0 && sy === 0) return;
       curX = e.clientX; curY = e.clientY;
+      var __mt = (window.performance && performance.now) ? performance.now() : Date.now();
+      if (lastMoveT) { var __dt = Math.max(1, __mt - lastMoveT); vx = (e.clientX - lastMoveX) / __dt; }
+      lastMoveT = __mt; lastMoveX = e.clientX;
       if (lpFired) {
         if (e.cancelable) e.preventDefault();
         paintMarquee(e.clientX, e.clientY);
@@ -2307,6 +2319,7 @@ function bindCards(root) {
         card.style.transform = "translateX(" + dx + "px)";
         setStackDx(dx);
         wrap.classList.toggle("sw-open-r", dx > 8); wrap.classList.toggle("sw-open-l", dx < -8);
+        card.classList.toggle("sw-drag-left", dx < -6); card.classList.toggle("sw-drag-right", dx > 6);
         applyActionFit(dx);
         var movingBack = startOffset !== 0 && ((startOffset > 0 && dx < startOffset - 2) || (startOffset < 0 && dx > startOffset + 2));
         wrap.classList.toggle("sw-closing", movingBack);
@@ -2341,11 +2354,12 @@ function bindCards(root) {
           return;
         }
         clearHot();
+        var isFlingLeft = vx < -0.48, isFlingRight = vx > 0.48;
         if (startOffset !== 0) {
-          var reversed = startOffset > 0 ? dx < startOffset - 5 : dx > startOffset + 5;
+          var reversed = startOffset > 0 ? (dx < startOffset - 5 || (isFlingLeft && dx <= startOffset)) : (dx > startOffset + 5 || (isFlingRight && dx >= startOffset));
           setCardOffset(reversed ? 0 : startOffset);
-        } else if (dx <= -42) { setCardOffset(-openShift); }
-        else if (dx >= 42) { setCardOffset(openShift); }
+        } else if (dx <= -42 || (isFlingLeft && dx <= -14)) { setCardOffset(-openShift); }
+        else if (dx >= 42 || (isFlingRight && dx >= 14)) { setCardOffset(openShift); }
         else { setCardOffset(0); }
       } else if (!lpFired && sx !== 0) {
         if (baseOffset !== 0) {
@@ -2365,14 +2379,15 @@ function bindCards(root) {
           else openEdit(tab, idx);
         }
       }
+      card.classList.remove("sw-drag-left", "sw-drag-right");
       groupStack = null;
-      sx = 0; sy = 0; dragging = false; moved = false;
+      sx = 0; sy = 0; dragging = false; moved = false; vx = 0;
     }
     card.addEventListener("pointerup", endGesture);
     card.addEventListener("pointercancel", function() {
       clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot(); sx = 0; sy = 0; dragging = false; moved = false; lpFired = false;
       mdStopSelectionAutoScroll();
-      card.classList.remove("sw-dragging", "sel-pressing");
+      card.classList.remove("sw-dragging", "sel-pressing", "sw-drag-left", "sw-drag-right");
       if (groupStack) groupStack.classList.remove("stack-swiping");
       card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
       setCardOffset(0); groupStack = null;
@@ -2532,7 +2547,8 @@ function paintPendingRow(rec, i, fresh) {
   c.classList.add("sw-result");
   var elapsed = fresh ? 0 : Math.max(0, Date.now() - rec.startedAt);
   var num = Math.max(0, Math.ceil((3000 - elapsed) / 1000));
-  c.innerHTML = '<div class="sw-result-txt ' + rec.cls + '">' + esc(rec.msg) + '</div>' +
+  var okMark = rec.cls === "ok" ? '<span class="sw-ok-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12.8 10.1 17.6 19 7.4"/></svg></span>' : "";
+  c.innerHTML = okMark + '<div class="sw-result-txt ' + rec.cls + '">' + esc(rec.msg) + '</div>' +
     '<button type="button" class="sw-undo" onclick="undoPendingSwipe(' + rec.id + ',event)" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" title="Отменить действие" aria-label="Отменить действие в течение 3 секунд">' +
     '<svg class="sw-undo-ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="sw-undo-track" cx="20" cy="20" r="17"/><circle class="sw-undo-prog" cx="20" cy="20" r="17"/></svg><span class="sw-undo-num">' + num + '</span></button>';
   if (!fresh) {
@@ -2623,6 +2639,12 @@ function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
   });
   pendingSwipes.push(rec);
   targets.forEach(function(i) { paintPendingRow(rec, i, true); });
+  if (rec.cls === "ok" && typeof uxCelebrateFrom === "function") {
+    try {
+      var cel = document.querySelector('.sw-wrap[data-tab="' + tabAt + '"][data-idx="' + (targets[0] || 0) + '"] .card') || document.getElementById("contentArea");
+      uxCelebrateFrom(cel);
+    } catch (e) {}
+  }
   rec.tick = setInterval(function() {
     if (rec.done) return;
     var left = pendingLeft(rec);
@@ -2942,6 +2964,7 @@ function renderSettings(area) {
   var lastTs = (typeof sheetLastTs === "function") ? sheetLastTs() : 0;
   if (!lastTs) { var ud = parseRuDate(upd); if (ud) lastTs = ud.getTime(); }
   var lastUpdTxt = lastTs ? (function() { var d = new Date(lastTs); return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear() + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); })() : "не обновлялось";
+  var conflictCount = (typeof readSheetConflicts === "function") ? readSheetConflicts().length : 0;
   area.innerHTML = '<div class="grid">' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3></div>' +
     '<div class="fg"><div class="tbl-tag">Дела · Блокнот · Отпуска</div><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
@@ -2957,7 +2980,10 @@ function renderSettings(area) {
     '<div class="card settings-card"><h3>Оформление и регион</h3>' +
     '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
     '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)") + '</div></div></div>' +
-    '<div class="card settings-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="settings-note">Обновлено: ' + esc(lastUpdTxt) + ' · версия ' + esc(APP_VER) + '</div><button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
+    '<div class="card settings-card"><h3>Синхронизация и данные</h3><div class="settings-note">Обновлено: ' + esc(lastUpdTxt) + ' · версия ' + esc(APP_VER) + '</div>' +
+    '<div class="settings-links"><button type="button" class="btn btn-sec btn-sm" onclick="openSyncHistoryModal()">История синхронизации</button>' +
+    (conflictCount ? '<button type="button" class="btn btn-del btn-sm" onclick="openConflictResolver()">Конфликты · ' + conflictCount + '</button>' : '') +
+    '<button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
   updateTaskStatusNote();
 }
 function refreshFormSummary() {
@@ -3103,6 +3129,7 @@ function openEdit(sh, idx, isNewFlag) {
   if (sh === "All") {
     m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новое дело" : "Дело") + '</h2>' + headActs + '</div>' +
       cardOpen +
+      '<div class="smart-add" id="smartAdd"><div class="smart-add-row"><span class="smart-add-ico" aria-hidden="true">✨</span><input type="text" class="smart-add-inp" id="f_smart" placeholder="завтра 10:00 позвонить маме #дом !высокий" autocomplete="off" spellcheck="false" oninput="onSmartTaskInput(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();applySmartTaskInput();}" /><button type="button" class="smart-add-btn" onclick="applySmartTaskInput()" title="Заполнить поля из строки">Заполнить</button></div><div class="smart-add-preview" id="smartPreview"></div></div>' +
       '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело..." oninput="autoGrow(this)">' + esc(it.ТекстДела || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span></div>' +
       panelOpenTag +
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
@@ -3223,7 +3250,8 @@ function saveTask(i) {
     it.Напоминание = ""; it.НапоминаниеОтправлено = false;
   }
   var taskId = it.Идентификатор || genUUID();
-  Object.assign(it, { ДатаВыполнения: execVal, Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim().slice(0, 1000), Приоритет: document.getElementById("f_p").value, СтатусДела: document.getElementById("f_s").value, Идентификатор: taskId });
+  var newTaskStatus = document.getElementById("f_s").value;
+  Object.assign(it, { ДатаВыполнения: execVal, Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim().slice(0, 1000), Приоритет: document.getElementById("f_p").value, СтатусДела: newTaskStatus, Идентификатор: taskId });
   applyTaskListLinks(taskId, taskListDraft || []);
   taskListDraft = [];
   var deletedNotes = [];
@@ -3239,6 +3267,7 @@ function saveTask(i) {
   deletedNotes.forEach(function(nt) { if (nt && nt.Идентификатор) queueSheetDelete("Notes", nt); });
   if (typeof updateReminderBadge === "function") updateReminderBadge();
   if (typeof checkDueReminders === "function") checkDueReminders();
+  if (newTaskStatus === "Выполнено" && typeof uxCelebrateFrom === "function") { try { uxCelebrateFrom(document.querySelector("#mSheet .m-foot .btn-pri")); } catch (e) {} }
   cardDirty = false; closeModal(true); animateListChange(function() { renderCurrentTab(); }); showToast("Сохранено");
 }
 function saveNote(i) {
@@ -5818,6 +5847,7 @@ function initDockSwipe() {
   syncTabUI(currentTab);
   initLockScreen();
   if (typeof consumeReminderParam === "function") consumeReminderParam();
+  if (typeof handleLaunchParams === "function") handleLaunchParams();
   startSyncLoop();
   if (appSettings.pushEnabled && typeof schedulePushSync === "function") schedulePushSync();
   if (typeof checkDueReminders === "function") checkDueReminders();
@@ -5829,6 +5859,7 @@ function initDockSwipe() {
   initDockSwipe();
   initStackTilt();
   initFabMagnet();
+  if (typeof animateCounters === "function") { try { animateCounters(document.getElementById("contentArea")); } catch (e) {} }
   setTimeout(function() {
     document.getElementById("mainApp").classList.add("revealed");
     if (sp) {

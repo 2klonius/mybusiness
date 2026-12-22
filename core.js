@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261222o";
+var APP_VER = "20261222p";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -134,11 +134,25 @@ if (sortRules.Buy && sortRules.Buy.length === 1 && sortRules.Buy[0].field === "�
 var MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 var DAYS_RU = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
 
+var SYNC_HISTORY_KEY = "md_sync_history";
+function readSyncHistory() {
+  try { var h = JSON.parse(localStorage.getItem(SYNC_HISTORY_KEY) || "[]"); return Array.isArray(h) ? h : []; } catch (e) { return []; }
+}
+function pushSyncHistory(kind, ok, text) {
+  try {
+    var h = readSyncHistory();
+    h.unshift({ t: Date.now(), kind: kind || "sync", ok: ok !== false, text: String(text || "").slice(0, 220) });
+    if (h.length > 40) h = h.slice(0, 40);
+    localStorage.setItem(SYNC_HISTORY_KEY, JSON.stringify(h));
+    if (typeof window !== "undefined" && typeof window.refreshSyncHistoryUI === "function") { try { window.refreshSyncHistoryUI(); } catch (e2) {} }
+  } catch (e) {}
+}
 function saveSt() {
   localStorage.setItem("md_data", JSON.stringify(appData));
   localStorage.setItem("md_upd", fmtRuDT(getTZNow()));
   localStorage.setItem("md_upd_ts", String(Date.now()));
   if (appSettings.pushEnabled && typeof schedulePushSync === "function") schedulePushSync();
+  if (typeof scheduleIdbSnapshot === "function") { try { scheduleIdbSnapshot(); } catch (e) {} }
 }
 function saveCfg() {
   localStorage.setItem("md_cfg", JSON.stringify(appSettings));
@@ -185,10 +199,39 @@ function applyUiPrefs() {
   root.setAttribute("data-ui", "glass");
   root.setAttribute("data-density", "normal");
 }
+function applyDayAccent(eff) {
+  try {
+    eff = eff || resolveEffectiveTheme();
+    var h = getTZNow().getHours();
+    var band = h < 6 ? "night" : h < 10 ? "morning" : h < 16 ? "day" : h < 20 ? "evening" : "night";
+    var dark = {
+      night:   { acc: "#ff8a4c", accS: "rgba(255,138,76,0.20)", glow: "rgba(255,138,76,0.52)", ci: "rgba(255,138,76,0.36)", cs: "rgba(255,138,76,0.14)" },
+      morning: { acc: "#ffa033", accS: "rgba(255,160,51,0.22)", glow: "rgba(255,160,51,0.58)", ci: "rgba(255,166,76,0.38)", cs: "rgba(255,160,51,0.15)" },
+      day:     { acc: "#ff9626", accS: "rgba(255,150,38,0.22)", glow: "rgba(255,150,38,0.55)", ci: "rgba(255,146,54,0.38)", cs: "rgba(255,146,54,0.145)" },
+      evening: { acc: "#ff703d", accS: "rgba(255,112,61,0.22)", glow: "rgba(255,112,61,0.58)", ci: "rgba(255,124,74,0.40)", cs: "rgba(255,112,61,0.15)" }
+    };
+    var light = {
+      night:   { acc: "#cf6a00", accS: "rgba(207,106,0,0.15)", glow: "rgba(207,106,0,0.38)", ci: "rgba(207,106,0,0.30)", cs: "rgba(207,106,0,0.12)" },
+      morning: { acc: "#dd6b00", accS: "rgba(221,107,0,0.15)", glow: "rgba(221,107,0,0.40)", ci: "rgba(221,107,0,0.32)", cs: "rgba(221,107,0,0.125)" },
+      day:     { acc: "#e86f00", accS: "rgba(232,111,0,0.15)", glow: "rgba(232,111,0,0.40)", ci: "rgba(255,137,34,0.34)", cs: "rgba(255,137,34,0.125)" },
+      evening: { acc: "#d95b12", accS: "rgba(217,91,18,0.15)", glow: "rgba(217,91,18,0.40)", ci: "rgba(217,91,18,0.32)", cs: "rgba(217,91,18,0.125)" }
+    };
+    var pal = (eff === "light" ? light : dark)[band] || (eff === "light" ? light.day : dark.day);
+    var root = document.documentElement;
+    root.setAttribute("data-daypart", band);
+    root.style.setProperty("--acc", pal.acc);
+    root.style.setProperty("--acc-s", pal.accS);
+    root.style.setProperty("--acc-glow", pal.glow);
+    root.style.setProperty("--acc-txt", "#ffffff");
+    root.style.setProperty("--md-cloud-ink", pal.ci);
+    root.style.setProperty("--md-cloud-soft", pal.cs);
+  } catch (e) {}
+}
 function applyThemeDynamic(showMsg) {
   var eff = resolveEffectiveTheme();
   document.documentElement.setAttribute("data-theme", eff);
   applyUiPrefs();
+  applyDayAccent(eff);
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", eff === "light" ? "#ffffff" : "#000000");
   if (showMsg) showToast("Тема: " + (themeMode === "auto" ? "Авто (" + (eff === "light" ? "светлая" : "тёмная") + ")" : (eff === "light" ? "Светлая" : "Тёмная")));
@@ -808,13 +851,27 @@ var CONN_ICO_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 var CONN_ICO_ERR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="9" y1="11" x2="15" y2="17" stroke-width="2.6"/><line x1="15" y1="11" x2="9" y2="17" stroke-width="2.6"/></svg>';
 var connState = { hold: false, holdTimer: null, mode: "" };
 var syncProgress = { active: false, kind: "", pct: 0, label: "", phase: null, startedAt: 0 };
-var CONN_RING_SVG = '<svg class="conn-ring" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><circle class="conn-ring-track" cx="22" cy="22" r="19.4" pathLength="100"></circle><circle class="conn-ring-fill" cx="22" cy="22" r="19.4" pathLength="100" transform="rotate(-90 22 22)"></circle></svg>';
+var CONN_RING_SVG = '<svg class="conn-ring" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><circle class="conn-ring-track" cx="22" cy="22" r="19.4" pathLength="100"></circle><circle class="conn-ring-fill" cx="22" cy="22" r="19.4" pathLength="100" transform="rotate(-90 22 22)"></circle><circle class="conn-ring-dot" cx="22" cy="2.6" r="2.2"></circle></svg>';
 function connRingSet(b, pct) {
   if (!b) return;
   pct = Math.max(0, Math.min(100, Number(pct) || 0));
   var fill = b.querySelector(".conn-ring-fill");
   if (fill) fill.style.strokeDashoffset = String(100 - pct);
+  var dot = b.querySelector(".conn-ring-dot");
+  if (dot) {
+    var ang = pct / 100 * Math.PI * 2 - Math.PI / 2;
+    dot.setAttribute("cx", (22 + 19.4 * Math.cos(ang)).toFixed(2));
+    dot.setAttribute("cy", (22 + 19.4 * Math.sin(ang)).toFixed(2));
+    dot.style.opacity = pct > 0 ? "1" : "0";
+  }
   b.setAttribute("data-progress", String(Math.round(pct)));
+}
+function syncProgressHaptic(fromPct, toPct) {
+  try {
+    if (typeof navigator === "undefined" || !navigator.vibrate) return;
+    var a = Math.floor((Number(fromPct) || 0) / 25), b = Math.floor(Math.min(100, Number(toPct) || 0) / 25);
+    for (var i = a + 1; i <= b && i <= 4; i++) navigator.vibrate(i === 4 ? [14, 26, 18] : 10);
+  } catch (e) {}
 }
 function connRingJump(pct) {
   var b = document.getElementById("connBadge"); if (!b) return;
@@ -856,14 +913,16 @@ function syncProgressStart(kind, label) {
 function syncProgressSet(pct, label) {
   if (!syncProgress.active) return;
   pct = Math.max(0, Math.min(100, Number(pct) || 0));
+  var prev = syncProgress.pct;
   syncProgress.pct = pct;
+  if (pct > prev) syncProgressHaptic(prev, pct);
   if (label) syncProgress.label = label;
   syncProgressRender();
 }
 function syncProgressAdvance(pct, label) {
   if (!syncProgress.active) return;
   pct = Math.max(0, Math.min(100, Number(pct) || 0));
-  if (pct > syncProgress.pct) syncProgress.pct = pct;
+  if (pct > syncProgress.pct) { syncProgressSet(pct, label); return; }
   if (label) syncProgress.label = label;
   syncProgressRender();
 }
@@ -884,7 +943,7 @@ function syncProgressFinish(ok) {
   if (!syncProgress.active) return;
   syncProgress.active = false;
   syncProgress.phase = null;
-  if (ok) syncProgress.pct = 100;
+  if (ok) { if (syncProgress.pct < 100) syncProgressHaptic(syncProgress.pct, 100); syncProgress.pct = 100; }
   var b = document.getElementById("connBadge");
   if (b && (b.classList.contains("state-loading") || b.classList.contains("state-ok") || b.classList.contains("state-err"))) connRingSet(b, ok ? 100 : syncProgress.pct);
 }
@@ -1140,7 +1199,7 @@ async function sendGsPayload(url, payload) {
 var gsFlushPromise = null, gsFlushSchedule = null;
 function scheduleBackgroundFlush() {
   if (!navigator.onLine || !String(appSettings.gsheetWriteUrl || "").trim()) return;
-  if (gsFlushSchedule) return;
+  if (gsFlushSchedule) clearTimeout(gsFlushSchedule);
   gsFlushSchedule = setTimeout(function() {
     gsFlushSchedule = null;
     if (!navigator.onLine || !String(appSettings.gsheetWriteUrl || "").trim()) return;
@@ -1151,7 +1210,7 @@ function scheduleBackgroundFlush() {
       if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
       if (typeof refreshConnBadge === "function") refreshConnBadge(true);
     });
-  }, 0);
+  }, 350);
 }
 function flushGsQueue() {
   if (gsFlushPromise) return gsFlushPromise;
@@ -1200,9 +1259,11 @@ function flushGsQueue() {
         syncProgressSet(100, "Выгрузка завершена");
         if (ownProgress) syncProgressFinish(true);
       }
+      pushSyncHistory("upload", true, "Выгружено операций: " + doneOps);
       return true;
     } catch (e) {
       if (ownProgress) syncProgressFinish(false);
+      pushSyncHistory("upload", false, "Ошибка выгрузки: " + ((e && e.message) || e));
       throw e;
     }
   })();
@@ -1679,6 +1740,64 @@ function removeIdsFromArray(arr, ids) {
     if (!arr[i] || set[String(arr[i].Идентификатор || "")]) arr.splice(i, 1);
   }
 }
+var SHEET_CONFLICTS_KEY = "md_conflicts";
+var CONFLICT_FIELDS = {
+  All: ["ТекстДела", "ДатаВыполнения", "Категория", "Исполнитель", "Приоритет", "СтатусДела", "Напоминание"],
+  Notes: ["ТекстЗаписи", "Период"],
+  Vacations: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"],
+  Expenses: ["Содержание", "Дата", "Сумма", "Номер"],
+  Buy: ["Название", "Дата", "Статус", "Напоминание"]
+};
+function readSheetConflicts() {
+  try { var a = JSON.parse(localStorage.getItem(SHEET_CONFLICTS_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function writeSheetConflicts(list) { try { localStorage.setItem(SHEET_CONFLICTS_KEY, JSON.stringify(list || [])); } catch (e) {} }
+function findPendingSheetItem(kind, id) {
+  var q = readGsQueue();
+  for (var i = 0; i < q.length; i++) {
+    var x = q[i];
+    if (x && (x.kind || "All") === kind && x.action !== "delete" && x.item && String(x.item.Идентификатор || "") === String(id)) return x.item;
+  }
+  return null;
+}
+function findAppItem(kind, id) {
+  var arr = (appData && appData[kind]) || [];
+  for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === String(id)) return arr[i];
+  return null;
+}
+function conflictFieldsDiff(kind, local, remote) {
+  var fields = CONFLICT_FIELDS[kind] || [], diffs = [];
+  fields.forEach(function(f) {
+    var a = String(local && local[f] != null ? local[f] : "").trim();
+    var b = String(remote && remote[f] != null ? remote[f] : "").trim();
+    if (a !== b) diffs.push(f);
+  });
+  return diffs;
+}
+function registerSheetConflict(kind, id, local, remote, fields) {
+  var list = readSheetConflicts();
+  list = list.filter(function(c) { return !(c && c.kind === kind && String(c.id) === String(id)); });
+  list.unshift({ kind: kind, id: String(id), local: local || {}, remote: remote || {}, fields: fields || [], ts: Date.now() });
+  if (list.length > 20) list = list.slice(0, 20);
+  writeSheetConflicts(list);
+  try { setTimeout(function() { if (typeof window !== "undefined" && typeof window.onSyncConflicts === "function") window.onSyncConflicts(); }, 0); } catch (e) {}
+}
+function filterIncomingConflicts(kind, items) {
+  var out = [];
+  (items || []).forEach(function(it) {
+    if (!it || !it.Идентификатор) return;
+    var id = String(it.Идентификатор);
+    var pending = findPendingSheetItem(kind, id);
+    if (!pending) { out.push(it); return; }
+    var local = findAppItem(kind, id) || pending;
+    var diffs = conflictFieldsDiff(kind, local, it);
+    if (!diffs.length) { out.push(it); return; }
+    var cLocal, cRemote;
+    try { cLocal = JSON.parse(JSON.stringify(local)); cRemote = JSON.parse(JSON.stringify(it)); } catch (e) { cLocal = local; cRemote = it; }
+    registerSheetConflict(kind, id, cLocal, cRemote, diffs);
+  });
+  return out;
+}
 function applyIncrementalResponse(kind, resp) {
   if (!resp || resp.serviceReady !== true) return { serviceReady: false, ids: [], deletedIds: [] };
   var header = resp.header || [], rows = resp.rows || [], deleted = (resp.deleted || []).map(function(x) { return String(x || "").trim(); }).filter(function(x) { return !!x; });
@@ -1691,31 +1810,31 @@ function applyIncrementalResponse(kind, resp) {
     tasks.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.All)) appData.All = [];
     removeIdsFromArray(appData.All, deleted);
-    upsertById(appData.All, tasks.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }), preserveReminder);
+    upsertById(appData.All, filterIncomingConflicts("All", tasks.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })), preserveReminder);
   } else if (kind === "Notes") {
     var notes = rows.length ? mapGSheetNotes(table) : [];
     notes.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Notes)) appData.Notes = [];
     removeIdsFromArray(appData.Notes, deleted);
-    upsertById(appData.Notes, notes.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }), preserveNoteFields);
+    upsertById(appData.Notes, filterIncomingConflicts("Notes", notes.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })), preserveNoteFields);
   } else if (kind === "Vacations") {
     var vacs = rows.length ? mapGSheetVacations(table) : [];
     vacs.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Vacations)) appData.Vacations = [];
     removeIdsFromArray(appData.Vacations, deleted);
-    upsertById(appData.Vacations, vacs.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    upsertById(appData.Vacations, filterIncomingConflicts("Vacations", vacs.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })));
   } else if (kind === "Expenses") {
     var docs = rows.length ? mapGSheetExpenses(table) : [];
     docs.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Expenses)) appData.Expenses = [];
     removeIdsFromArray(appData.Expenses, deleted);
-    upsertById(appData.Expenses, docs.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    upsertById(appData.Expenses, filterIncomingConflicts("Expenses", docs.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })));
   } else if (kind === "Buy") {
     var lists = rows.length ? mapGSheetBuy(table) : [];
     lists.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Buy)) appData.Buy = [];
     removeIdsFromArray(appData.Buy, deleted);
-    upsertById(appData.Buy, lists.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }), preserveReminder);
+    upsertById(appData.Buy, filterIncomingConflicts("Buy", lists.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })), preserveReminder);
   }
   return { serviceReady: true, ids: changedIds, deletedIds: deleted };
 }
@@ -1975,11 +2094,13 @@ async function syncSheetDataImpl(manual) {
     if (typeof checkDueReminders === "function") checkDueReminders();
     if (["All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
     syncProgressSet(100, "Готово");
+    pushSyncHistory("download", true, "Данные обновлены · дел " + (appData.All || []).length + ", расходов " + (appData.Expenses || []).length);
     syncOk = true;
     return true;
   } catch (e) {
     onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    pushSyncHistory("download", false, "Ошибка загрузки: " + ((e && e.message) || e));
     return false;
   } finally {
     syncBusy = false;
