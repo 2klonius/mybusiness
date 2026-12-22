@@ -73,7 +73,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261222n";
+var APP_VER = "20261222o";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -807,8 +807,90 @@ var CONN_ICO_REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 var CONN_ICO_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><polyline points="8.5 13.5 10.8 15.8 15.2 11.4" stroke-width="2.6"/></svg>';
 var CONN_ICO_ERR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a6 6 0 0 1-1.4-11.84"/><path d="M9.5 5.5A6 6 0 0 1 18 10h-.5a4.5 4.5 0 0 1 3.1 7.77"/><line x1="9" y1="11" x2="15" y2="17" stroke-width="2.6"/><line x1="15" y1="11" x2="9" y2="17" stroke-width="2.6"/></svg>';
 var connState = { hold: false, holdTimer: null, mode: "" };
+var syncProgress = { active: false, kind: "", pct: 0, label: "", phase: null, startedAt: 0 };
+var CONN_RING_SVG = '<svg class="conn-ring" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><circle class="conn-ring-track" cx="22" cy="22" r="19.4" pathLength="100"></circle><circle class="conn-ring-fill" cx="22" cy="22" r="19.4" pathLength="100" transform="rotate(-90 22 22)"></circle></svg>';
+function connRingSet(b, pct) {
+  if (!b) return;
+  pct = Math.max(0, Math.min(100, Number(pct) || 0));
+  var fill = b.querySelector(".conn-ring-fill");
+  if (fill) fill.style.strokeDashoffset = String(100 - pct);
+  b.setAttribute("data-progress", String(Math.round(pct)));
+}
+function connRingJump(pct) {
+  var b = document.getElementById("connBadge"); if (!b) return;
+  b.classList.add("ring-no-anim");
+  connRingSet(b, pct);
+  try { void b.offsetWidth; } catch (e) {}
+  b.classList.remove("ring-no-anim");
+}
 function connSetIcon(b, ico) {
-  b.innerHTML = ico + '<span class="q-cnt-badge" id="connQueueCnt"></span>';
+  var host = b.querySelector(".conn-ico");
+  if (!host) {
+    b.innerHTML = CONN_RING_SVG + '<span class="conn-ico"></span><span class="q-cnt-badge" id="connQueueCnt"></span>';
+    host = b.querySelector(".conn-ico");
+  }
+  if (host) host.innerHTML = ico;
+  else b.innerHTML = ico;
+}
+function syncProgressLabelFor(kind) { return kind === "upload" ? "Выгрузка изменений" : "Загрузка из Google Таблицы"; }
+function syncProgressRender() {
+  var b = document.getElementById("connBadge"); if (!b) return;
+  if (b.classList.contains("state-loading") || b.classList.contains("state-pull")) connRingSet(b, syncProgress.pct);
+  if (syncProgress.active && b.classList.contains("state-loading")) {
+    var pct = Math.round(syncProgress.pct);
+    var txt = (syncProgress.label || syncProgressLabelFor(syncProgress.kind)) + " — " + pct + "%";
+    b.title = txt; b.setAttribute("aria-label", txt);
+  }
+}
+function syncProgressStart(kind, label) {
+  syncProgress.active = true;
+  syncProgress.kind = kind || "download";
+  syncProgress.pct = 0;
+  syncProgress.label = label || syncProgressLabelFor(syncProgress.kind);
+  syncProgress.phase = null;
+  syncProgress.startedAt = Date.now();
+  connRingJump(0);
+  if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+  syncProgressRender();
+}
+function syncProgressSet(pct, label) {
+  if (!syncProgress.active) return;
+  pct = Math.max(0, Math.min(100, Number(pct) || 0));
+  syncProgress.pct = pct;
+  if (label) syncProgress.label = label;
+  syncProgressRender();
+}
+function syncProgressAdvance(pct, label) {
+  if (!syncProgress.active) return;
+  pct = Math.max(0, Math.min(100, Number(pct) || 0));
+  if (pct > syncProgress.pct) syncProgress.pct = pct;
+  if (label) syncProgress.label = label;
+  syncProgressRender();
+}
+function syncProgressPhase(from, to, label) {
+  if (!syncProgress.active) return;
+  from = Math.max(0, Math.min(100, Number(from) || 0));
+  to = Math.max(from, Math.min(100, Number(to) || 0));
+  syncProgress.phase = { from: from, to: to };
+  syncProgressSet(from, label);
+}
+function syncProgressPhaseAt(f, label) {
+  if (!syncProgress.active || !syncProgress.phase) return;
+  f = Math.max(0, Math.min(1, Number(f) || 0));
+  var ph = syncProgress.phase;
+  syncProgressSet(ph.from + (ph.to - ph.from) * f, label);
+}
+function syncProgressFinish(ok) {
+  if (!syncProgress.active) return;
+  syncProgress.active = false;
+  syncProgress.phase = null;
+  if (ok) syncProgress.pct = 100;
+  var b = document.getElementById("connBadge");
+  if (b && (b.classList.contains("state-loading") || b.classList.contains("state-ok") || b.classList.contains("state-err"))) connRingSet(b, ok ? 100 : syncProgress.pct);
+}
+function connProgressTitle(label, pct) {
+  pct = Math.round(Math.max(0, Math.min(100, Number(pct) || 0)));
+  return (label || "Обновление…") + (pct > 0 ? " — " + pct + "%" : "…");
 }
 function connBadgeSet(mode, p) {
   connState.mode = mode;
@@ -817,6 +899,7 @@ function connBadgeSet(mode, p) {
   b.style.removeProperty("--conn-deg");
   if (mode === "hidden") {
     b.style.display = "none"; connSetIcon(b, CONN_ICO_OFF);
+    connRingSet(b, syncProgress.active ? syncProgress.pct : 0);
     b.title = "Синхронизация"; b.setAttribute("aria-label", "Синхронизация");
     return;
   }
@@ -826,19 +909,26 @@ function connBadgeSet(mode, p) {
     b.classList.add("state-pull"); if (ready) b.classList.add("ready");
     connSetIcon(b, CONN_ICO_REFRESH);
     b.style.setProperty("--conn-deg", Math.round((p && p.deg) || 0) + "deg");
+    connRingSet(b, p && typeof p.pct === "number" ? p.pct : 0);
     b.title = ready ? "Отпустите для обновления" : "Потяните для обновления";
-    b.setAttribute("aria-label", ready ? "Отпустите для обновления" : "Потяните для обновления");
+    b.setAttribute("aria-label", b.title);
   } else if (mode === "loading") {
     b.classList.add("state-loading"); connSetIcon(b, CONN_ICO_REFRESH);
-    b.title = "Обновление…"; b.setAttribute("aria-label", "Обновление…");
+    var pct = (p && typeof p.pct === "number") ? p.pct : (syncProgress.active ? syncProgress.pct : 0);
+    var lbl = (p && p.label) || (syncProgress.active ? syncProgress.label : "Обновление");
+    connRingSet(b, pct);
+    b.title = connProgressTitle(lbl, pct); b.setAttribute("aria-label", b.title);
   } else if (mode === "ok") {
     b.classList.add("state-ok"); connSetIcon(b, CONN_ICO_OK);
-    b.title = "Обновлено"; b.setAttribute("aria-label", "Обновлено");
+    connRingSet(b, 100);
+    b.title = "Обновлено — 100%"; b.setAttribute("aria-label", b.title);
   } else if (mode === "err") {
     b.classList.add("state-err"); connSetIcon(b, CONN_ICO_ERR);
+    connRingSet(b, 100);
     b.title = "Не удалось обновить"; b.setAttribute("aria-label", "Не удалось обновить");
   } else {
     b.classList.add("state-offline", "offline"); connSetIcon(b, CONN_ICO_OFF);
+    connRingSet(b, 0);
     var tt = (typeof navigator !== "undefined" && !navigator.onLine) ? "Нет сети" : (typeof readGsQueue === "function" && readGsQueue().length ? "Есть неотправленные изменения" : "Нет связи с Google Таблицей");
     b.title = tt; b.setAttribute("aria-label", tt);
   }
@@ -1066,35 +1156,55 @@ function scheduleBackgroundFlush() {
 function flushGsQueue() {
   if (gsFlushPromise) return gsFlushPromise;
   var p = (async function() {
-    if (!readGsQueue().length) return true;
+    var initialQ = readGsQueue();
+    if (!initialQ.length) return true;
     if (!navigator.onLine) throw new Error("нет сети");
     var url = String(appSettings.gsheetWriteUrl || "").trim();
     if (!url) throw new Error("укажите URL для записи (Apps Script) в настройках");
-    var guard = 0;
-    while (guard++ < 300) {
-      var q = readGsQueue();
-      if (!q.length) break;
-      var first = q[0], kind = first.kind || "All", action = first.action;
-      var selected = [], items = [], ids = [];
-      for (var i = 0; i < q.length && selected.length < 40; i++) {
-        var op = q[i];
-        if ((op.kind || "All") !== kind || op.action !== action) continue;
-        selected.push(op);
-        if (action === "delete") {
-          if (op.id) ids.push(op.id);
-          if (op.item) items.push(op.item);
-        } else if (op.item) {
-          items.push(op.item);
+    var trackProgress = !syncProgress.active || syncProgress.kind === "upload";
+    var ownProgress = trackProgress && !syncProgress.active;
+    if (ownProgress) syncProgressStart("upload", "Выгрузка изменений");
+    var totalOps = initialQ.length, doneOps = 0, guard = 0;
+    try {
+      while (guard++ < 300) {
+        var q = readGsQueue();
+        if (!q.length) break;
+        var first = q[0], kind = first.kind || "All", action = first.action;
+        var selected = [], items = [], ids = [];
+        for (var i = 0; i < q.length && selected.length < 40; i++) {
+          var op = q[i];
+          if ((op.kind || "All") !== kind || op.action !== action) continue;
+          selected.push(op);
+          if (action === "delete") {
+            if (op.id) ids.push(op.id);
+            if (op.item) items.push(op.item);
+          } else if (op.item) {
+            items.push(op.item);
+          }
+        }
+        if (!selected.length) break;
+        var payload = action === "delete" ? { action: "delete", sheet: kind, ids: ids, items: items } : { action: "upsert", sheet: kind, items: items };
+        await sendGsPayload(url, payload);
+        var done = {};
+        selected.forEach(function(x) { done[x.opId] = 1; });
+        writeGsQueue(readGsQueue().filter(function(x) { return !done[x.opId]; }));
+        doneOps += selected.length;
+        var rem = readGsQueue().length;
+        if (rem) totalOps = doneOps + rem;
+        if (trackProgress) {
+          var pct = totalOps > 0 ? Math.round(doneOps / totalOps * 100) : 100;
+          syncProgressSet(rem ? Math.min(99, pct) : 100, rem ? "Выгрузка изменений" : "Изменения отправлены");
         }
       }
-      if (!selected.length) break;
-      var payload = action === "delete" ? { action: "delete", sheet: kind, ids: ids, items: items } : { action: "upsert", sheet: kind, items: items };
-      await sendGsPayload(url, payload);
-      var done = {};
-      selected.forEach(function(x) { done[x.opId] = 1; });
-      writeGsQueue(readGsQueue().filter(function(x) { return !done[x.opId]; }));
+      if (trackProgress) {
+        syncProgressSet(100, "Выгрузка завершена");
+        if (ownProgress) syncProgressFinish(true);
+      }
+      return true;
+    } catch (e) {
+      if (ownProgress) syncProgressFinish(false);
+      throw e;
     }
-    return true;
   })();
   gsFlushPromise = p;
   p.then(function() {
@@ -1112,10 +1222,12 @@ async function pushPendingToSheetManual() {
   try {
     await flushGsQueue();
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    if (typeof refreshConnBadge === "function") refreshConnBadge(true);
     showToast("Отправлено");
     return true;
   } catch (e) {
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    if (typeof refreshConnBadge === "function") refreshConnBadge(true);
     showToast("Не удалось записать: " + gsheetErrText(e));
     return false;
   }
@@ -1612,23 +1724,31 @@ async function applyIncrementalChanges() {
   if (!url) return { needFull: true, failed: false, serviceNotReady: false };
   var kinds = ["All", "Notes", "Vacations", "Expenses", "Buy"];
   var resps = null;
+  syncProgressPhaseAt(0.08, "Загрузка изменений");
   try {
     var all = await fetchGsJsonp(url, { action: "changesAll" }, 20000);
     if (all && all.ok === true && all.sheets) {
       resps = kinds.map(function(kind) {
         return all.sheets[kind] || { ok: false, error: "нет данных листа " + kind };
       });
+      syncProgressPhaseAt(0.72, "Загрузка изменений");
     }
   } catch (e) {}
   if (!resps) {
+    var incDone = 0;
     resps = await Promise.all(kinds.map(function(kind) {
-      return fetchGsJsonp(url, { action: "changes", sheet: kind }, 12000);
+      return fetchGsJsonp(url, { action: "changes", sheet: kind }, 12000).then(function(r) {
+        incDone++; syncProgressPhaseAt(0.15 + 0.55 * incDone / kinds.length, "Загрузка изменений"); return r;
+      }, function(e) {
+        incDone++; syncProgressPhaseAt(0.15 + 0.55 * incDone / kinds.length, "Загрузка изменений"); throw e;
+      });
     }));
   }
   for (var i = 0; i < resps.length; i++) {
     if (!resps[i] || resps[i].ok !== true) throw new Error((resps[i] && resps[i].error) || "ошибка запроса изменений");
     if (resps[i].serviceReady !== true) return { needFull: true, failed: false, serviceNotReady: true };
   }
+  syncProgressPhaseAt(0.8, "Применение изменений");
   var acks = [];
   for (var j = 0; j < resps.length; j++) {
     var applied = applyIncrementalResponse(kinds[j], resps[j]);
@@ -1637,15 +1757,23 @@ async function applyIncrementalChanges() {
     }
   }
   if (acks.length) await Promise.all(acks);
+  syncProgressPhaseAt(1, "Изменения применены");
   return { needFull: false, failed: false, serviceNotReady: false };
 }
-async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid) {
-  var expPromise = expId ? fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid).then(function(t) { return { ok: true, list: mapGSheetExpenses(t) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
-  var buyPromise = buyId ? fetchGSheetTable(buyId, GSHEET_BUY_SHEET, 30000, buyGid).then(function(t) { return { ok: true, list: mapGSheetBuy(t), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
+async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
+  pFrom = pFrom == null ? 4 : pFrom; pTo = pTo == null ? 68 : pTo;
+  syncProgressPhase(pFrom, pTo, "Загрузка из Google Таблицы");
+  var totalFetches = 3 + (expId ? 1 : 0) + (buyId ? 1 : 0), fetchedCount = 0;
+  function fetched() { fetchedCount++; syncProgressPhaseAt(totalFetches ? fetchedCount / totalFetches : 1, "Загрузка из Google Таблицы"); }
+  function tracked(promise) {
+    return promise.then(function(v) { fetched(); return v; }, function(e) { fetched(); throw e; });
+  }
+  var expPromise = expId ? tracked(fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid)).then(function(t) { return { ok: true, list: mapGSheetExpenses(t) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
+  var buyPromise = buyId ? tracked(fetchGSheetTable(buyId, GSHEET_BUY_SHEET, 30000, buyGid)).then(function(t) { return { ok: true, list: mapGSheetBuy(t), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
   var tables = await Promise.all([
-    fetchGSheetTable(id, "All", 45000),
-    fetchGSheetTable(id, "Notes", 20000),
-    fetchGSheetTable(id, "Vacations", 20000)
+    tracked(fetchGSheetTable(id, "All", 45000)),
+    tracked(fetchGSheetTable(id, "Notes", 20000)),
+    tracked(fetchGSheetTable(id, "Vacations", 20000))
   ]);
   var allHasRemCol = sheetTableHasColumn(tables[0], "Напоминание");
   var allHasRemSentCol = sheetTableHasColumn(tables[0], "НапоминаниеОтправлено");
@@ -1709,12 +1837,14 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid) {
     appData.Buy = newBuy;
   }
   if (allHasRemCol && allHasRemSentCol && !remSchemaMigrated) { try { localStorage.setItem("md_rem_schema_ver", "20261222"); } catch (e) {} }
+  syncProgressPhaseAt(1, "Загрузка из Google Таблицы");
   return pendingSent;
 }
-async function fullSyncAndEnsure(id, expId, expGid, buyId, buyGid) {
-  var pendingSent = await fullLoadAllSheets(id, expId, expGid, buyId, buyGid);
+async function fullSyncAndEnsure(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
+  var pendingSent = await fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo);
   var writeUrl = String(appSettings.gsheetWriteUrl || "").trim();
   if (writeUrl) {
+    syncProgressAdvance(Math.min(72, (pTo == null ? 68 : pTo) + 4), "Проверка структуры таблицы");
     try { await sendGsPayload(writeUrl, { action: "ensure" }); } catch (e) {}
   }
   if (pendingSent && pendingSent.length) pendingSent.forEach(function(x) { if (typeof queueSheetUpsert === "function") queueSheetUpsert(x.kind, x.item); });
@@ -1749,11 +1879,14 @@ async function syncSheetDataImpl(manual) {
   syncBusy = true; onlineMode = false;
   try { document.body.classList.add("syncing"); } catch (e) {}
   var hadQueue = readGsQueue().length > 0;
+  var syncOk = false;
   if (typeof updateTaskStatusNote === "function") updateTaskStatusNote(hadQueue ? "Отправка изменений…" : "Загрузка из Google Таблицы…");
-  refreshConnBadge(true);
   try {
+    syncProgressStart(hadQueue ? "upload" : "download", hadQueue ? "Выгрузка изменений" : "Загрузка из Google Таблицы");
+    refreshConnBadge(true);
     if (hadQueue) {
       await flushGsQueue();
+      syncProgressSet(100, "Изменения отправлены");
       saveSt();
       localStorage.setItem("md_sync_ts", String(Date.now()));
       lastStaleLockAt = 0;
@@ -1762,6 +1895,7 @@ async function syncSheetDataImpl(manual) {
       if (typeof updateReminderBadge === "function") updateReminderBadge();
       if (typeof checkDueReminders === "function") checkDueReminders();
       if (["All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
+      syncOk = true;
       return true;
     }
     var incVer = "20261221inc1";
@@ -1769,11 +1903,12 @@ async function syncSheetDataImpl(manual) {
     var prevVer = "", prevSrc = "";
     try { prevVer = localStorage.getItem("md_inc_ver") || ""; prevSrc = localStorage.getItem("md_inc_src") || ""; } catch (e) {}
     var needInitial = prevVer !== incVer || prevSrc !== srcSig;
-    if (needInitial) await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid);
+    if (needInitial) await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid, 4, 68);
     var incFailTs = 0;
     try { incFailTs = Number(localStorage.getItem("md_inc_fail_ts") || 0); } catch (e) {}
     var skipInc = !manual && incFailTs > 0 && (Date.now() - incFailTs < 5 * 60 * 1000);
     if (!skipInc) {
+      syncProgressPhase(needInitial ? 74 : 8, needInitial ? 88 : 80, "Загрузка изменений");
       var inc = { needFull: false, failed: false, serviceNotReady: false };
       try {
         inc = await applyIncrementalChanges();
@@ -1782,8 +1917,9 @@ async function syncSheetDataImpl(manual) {
         try { localStorage.setItem("md_inc_fail_ts", String(Date.now())); } catch (e2) {}
       }
       if (inc.needFull) {
-        if (!needInitial) await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid);
+        if (!needInitial) await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid, 10, 68);
         if (inc.serviceNotReady && !inc.failed) {
+          syncProgressPhase(74, 88, "Загрузка изменений");
           try {
             var inc2 = await applyIncrementalChanges();
             if (!inc2.needFull) { try { localStorage.removeItem("md_inc_fail_ts"); } catch (e3) {} }
@@ -1795,8 +1931,9 @@ async function syncSheetDataImpl(manual) {
         try { localStorage.removeItem("md_inc_fail_ts"); } catch (e6) {}
       }
     } else if (!needInitial) {
-      await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid);
+      await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid, 10, 68);
     }
+    syncProgressPhase(90, 97, "Загрузка справочников");
     var localDictItems = dictLocalItems();
     var dictsDirty = false, dictFetchTs = 0, dictSynced = false;
     try {
@@ -1807,6 +1944,7 @@ async function syncSheetDataImpl(manual) {
     var needDictFetch = manual || dictsDirty || !dictSynced || (Date.now() - dictFetchTs > 5 * 60 * 1000);
     if (needDictFetch) {
       var dictRes = await fetchGSheetTable(id, "Dictionaries", 20000).then(function(t) { return { ok: true, table: t }; }, function() { return { ok: false }; });
+      syncProgressPhaseAt(0.5, "Загрузка справочников");
       var dictHas = false, dictMerged = 0;
       if (dictRes && dictRes.ok && dictRes.table) {
         dictHas = dictTableHasValues(dictRes.table);
@@ -1816,9 +1954,15 @@ async function syncSheetDataImpl(manual) {
         localStorage.setItem("md_dict_fetch_ts", String(Date.now()));
         if (dictRes && dictRes.ok) localStorage.setItem("md_dicts_synced", "1");
       } catch (e) {}
-      if (localDictItems.length && (dictsDirty || !dictHas)) await pushDictsSnapshot();
+      if (localDictItems.length && (dictsDirty || !dictHas)) {
+        syncProgressPhaseAt(0.7, "Отправка справочников");
+        await pushDictsSnapshot();
+      }
+      syncProgressPhaseAt(1, "Справочники загружены");
     } else if (localDictItems.length && dictsDirty) {
+      syncProgressPhaseAt(0.7, "Отправка справочников");
       await pushDictsSnapshot();
+      syncProgressPhaseAt(1, "Справочники загружены");
     }
     saveSt();
     var now = Date.now();
@@ -1830,6 +1974,8 @@ async function syncSheetDataImpl(manual) {
     if (typeof updateReminderBadge === "function") updateReminderBadge();
     if (typeof checkDueReminders === "function") checkDueReminders();
     if (["All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
+    syncProgressSet(100, "Готово");
+    syncOk = true;
     return true;
   } catch (e) {
     onlineMode = false;
@@ -1837,6 +1983,7 @@ async function syncSheetDataImpl(manual) {
     return false;
   } finally {
     syncBusy = false;
+    syncProgressFinish(syncOk);
     try { document.body.classList.remove("syncing"); } catch (e) {}
     if (manual) { try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {} }
     if (window.__initialSyncPending) {

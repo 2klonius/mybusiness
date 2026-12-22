@@ -139,14 +139,25 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
 }
 .icon-btn svg { width: 23px; height: 23px; }
 .icon-btn:active { transform: scale(0.88); background: var(--acc-s); color: var(--acc); }
-.conn-btn { color: #8e8e93 !important; transition: color 0.2s ease, background 0.2s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
-.conn-btn svg { transform-origin: 50% 50%; }
-.conn-btn.state-pull svg { transform: rotate(var(--conn-deg, 0deg)); transition: transform 0.06s linear; }
+.conn-btn { --conn-deg: 0deg; color: #8e8e93 !important; overflow: visible; transition: color 0.2s ease, background 0.2s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+.conn-btn .conn-ico { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.conn-btn .conn-ico svg { width: 23px; height: 23px; transform-origin: 50% 50%; }
+.conn-btn .conn-ring { position: absolute; left: -2px; top: -2px; width: 44px; height: 44px; z-index: 2; pointer-events: none; opacity: 0; overflow: visible; transition: opacity 0.16s ease; }
+.conn-btn .conn-ring-track { fill: none; stroke: rgba(255, 255, 255, 0.15); stroke-width: 4; }
+html[data-theme="light"] .conn-btn .conn-ring-track { stroke: rgba(0, 0, 0, 0.12); }
+.conn-btn .q-cnt-badge { z-index: 3; }
+.conn-btn .conn-ring-fill { fill: none; stroke: var(--acc); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 0.3s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.2s ease, filter 0.2s ease; filter: drop-shadow(0 0 3px rgba(255, 138, 26, 0.6)); }
+.conn-btn.ring-no-anim .conn-ring-fill { transition: none !important; }
+.conn-btn.state-pull .conn-ico svg { transform: rotate(var(--conn-deg, 0deg)); transition: transform 0.06s linear; }
+.conn-btn.state-pull .conn-ring-fill { transition: stroke-dashoffset 0.06s linear, stroke 0.2s ease; }
 .conn-btn.state-pull.ready { color: var(--acc) !important; background: var(--acc-s); }
 .conn-btn.state-loading { color: var(--acc) !important; background: var(--acc-s); }
-.conn-btn.state-loading svg { animation: connSpin 0.8s linear infinite; }
+.conn-btn.state-loading .conn-ico svg { animation: connSpin 0.8s linear infinite; }
 .conn-btn.state-ok { color: var(--ok) !important; background: rgba(48, 209, 88, 0.16); }
 .conn-btn.state-err { color: var(--err) !important; background: rgba(255, 69, 58, 0.16); }
+.conn-btn.state-loading .conn-ring, .conn-btn.state-pull .conn-ring, .conn-btn.state-ok .conn-ring, .conn-btn.state-err .conn-ring { opacity: 1; }
+.conn-btn.state-ok .conn-ring-fill { stroke: var(--ok); filter: drop-shadow(0 0 3px rgba(48, 209, 88, 0.55)); }
+.conn-btn.state-err .conn-ring-fill { stroke: var(--err); filter: drop-shadow(0 0 3px rgba(255, 69, 58, 0.55)); }
 @keyframes connSpin { to { transform: rotate(-360deg); } }
 .quick-bar { display: flex; align-items: center; gap: 6px; margin: 0; }
 .q-btn.overdue { color: var(--err); }
@@ -905,7 +916,7 @@ html[data-theme="light"] .exp-rows-fade.bottom { background: linear-gradient(0de
   100% { opacity: 0; transform: scale(11); }
 }
 @keyframes cardInLite { from { opacity: 0.2; } to { opacity: 1; } }
-body.app-hidden .prio-dot, body.app-hidden .conn-btn.state-loading svg,
+body.app-hidden .prio-dot, body.app-hidden .conn-btn.state-loading .conn-ico svg,
 body.app-hidden .lock-ico, body.app-hidden .lock-face.scanning, body.app-hidden .lock-check.show { animation-play-state: paused !important; }
 .lock-ov:not(.show) .lock-ico, .lock-ov:not(.show) .lock-face.scanning, .lock-ov:not(.show) .lock-check.show { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
@@ -919,7 +930,7 @@ body.app-hidden .lock-ico, body.app-hidden .lock-face.scanning, body.app-hidden 
 .icon-btn { width: 40px; height: 40px; }
 .icon-btn svg { width: 21px; height: 21px; }
 .q-btn.overdue svg { width: 25px; height: 25px; }
-.conn-btn.state-loading svg { animation: connSpin 1.9s linear infinite; }
+.conn-btn.state-loading .conn-ico svg { animation: connSpin 1.4s linear infinite; }
 .grp-date { height: var(--date-h); font-size: 17px; font-weight: 780; }
 .grp-emp { height: var(--emp-h); font-size: 14px; font-weight: 680; }
 .card { padding: 10px 13px; border-radius: 18px; gap: 5px; }

@@ -5366,7 +5366,7 @@ function updatePull(d) {
   if (dist > 4) {
     var ready = dist >= 56;
     setPtrHintState(ready ? "Отпустите для обновления" : "Потяните вниз…", Math.min(0.85, 0.28 + dist / 110), ready);
-    connBadgeSet("pull", { ready: ready, deg: Math.round(Math.min(dist / 56, 1) * 180 + Math.max(0, dist - 56) * 1.5) });
+    connBadgeSet("pull", { ready: ready, pct: Math.round(Math.min(dist / 56, 1) * 100), deg: Math.round(Math.min(dist / 56, 1) * 180 + Math.max(0, dist - 56) * 1.5) });
   } else {
     setPtrHintState("", 0, false);
     refreshConnBadge(true);
