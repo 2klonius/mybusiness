@@ -73,8 +73,8 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "All", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261222c";
-var onlineMode = false, syncBusy = false;
+var APP_VER = "20261222d";
+var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
   ПриоритетыДела: ["Высокий", "Средний", "Низкий"],
@@ -1001,15 +1001,7 @@ function queueSheetChange(kind, action, data) {
   writeGsQueue(q);
   if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
   if (typeof refreshConnBadge === "function") refreshConnBadge(true);
-  if (navigator.onLine && String(appSettings.gsheetWriteUrl || "").trim()) {
-    flushGsQueue().then(function() {
-      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
-    }, function() {
-      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
-    });
-  }
+  scheduleBackgroundFlush();
 }
 function queueSheetUpsert(kind, item) { if (item && item.Идентификатор) queueSheetChange(kind, "upsert", sheetItemFor(kind, item)); }
 function queueSheetDelete(kind, itemOrId) {
@@ -1029,15 +1021,7 @@ function queueSheetDelete(kind, itemOrId) {
   writeGsQueue(q);
   if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
   if (typeof refreshConnBadge === "function") refreshConnBadge(true);
-  if (navigator.onLine && String(appSettings.gsheetWriteUrl || "").trim()) {
-    flushGsQueue().then(function() {
-      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
-    }, function() {
-      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
-    });
-  }
+  scheduleBackgroundFlush();
 }
 function queueTaskPush(item) { queueSheetUpsert("All", item); }
 async function sendGsPayload(url, payload) {
@@ -1061,7 +1045,22 @@ async function sendGsPayload(url, payload) {
   if (!j.ok) throw new Error(j.error || "ошибка записи в таблицу");
   return j;
 }
-var gsFlushPromise = null;
+var gsFlushPromise = null, gsFlushSchedule = null;
+function scheduleBackgroundFlush() {
+  if (!navigator.onLine || !String(appSettings.gsheetWriteUrl || "").trim()) return;
+  if (gsFlushSchedule) return;
+  gsFlushSchedule = setTimeout(function() {
+    gsFlushSchedule = null;
+    if (!navigator.onLine || !String(appSettings.gsheetWriteUrl || "").trim()) return;
+    flushGsQueue().then(function() {
+      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+    }, function() {
+      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+    });
+  }, 0);
+}
 function flushGsQueue() {
   if (gsFlushPromise) return gsFlushPromise;
   var p = (async function() {
@@ -1096,7 +1095,10 @@ function flushGsQueue() {
     return true;
   })();
   gsFlushPromise = p;
-  p.then(function() { if (gsFlushPromise === p) gsFlushPromise = null; }, function() { if (gsFlushPromise === p) gsFlushPromise = null; });
+  p.then(function() {
+    if (gsFlushPromise === p) gsFlushPromise = null;
+    if (readGsQueue().length) scheduleBackgroundFlush();
+  }, function() { if (gsFlushPromise === p) gsFlushPromise = null; });
   return p;
 }
 async function pushPendingToSheetManual() {
@@ -1708,7 +1710,14 @@ async function fullSyncAndEnsure(id, expId, expGid, buyId, buyGid) {
     localStorage.setItem("md_inc_src", [id, expId, expGid, buyId, buyGid].join("|"));
   } catch (e) {}
 }
-async function syncSheetData(manual) {
+function syncSheetData(manual) {
+  if (activeSyncPromise) return activeSyncPromise;
+  var p = syncSheetDataImpl(manual);
+  activeSyncPromise = p;
+  p.then(function() { if (activeSyncPromise === p) activeSyncPromise = null; }, function() { if (activeSyncPromise === p) activeSyncPromise = null; });
+  return p;
+}
+async function syncSheetDataImpl(manual) {
   if (syncBusy) return false;
   if (!manual && document.body.classList.contains("modal-open")) return false;
   if (!manual && typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;

@@ -351,7 +351,7 @@ html[data-theme="light"] .bottom-fade::after {
 }
 .search-clr svg { width: 19px; height: 19px; }
 .page-picker {
-  position: fixed; left: max(12px, calc(50% - 260px - var(--sbw, 0px) / 2)); bottom: calc(82px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); z-index: 55;
+  position: fixed; left: max(12px, calc(50% - 260px - var(--sbw, 0px) / 2)); bottom: calc(75px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); z-index: 55;
   width: 240px; padding: 8px; border-radius: 26px; background: var(--dd-bg); border: none;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28); max-height: calc(var(--vvh, 100vh) - 160px); overflow-y: auto;
   display: flex; flex-direction: column; gap: 2px;
@@ -936,7 +936,8 @@ body.app-hidden .lock-ico, body.app-hidden .lock-face.scanning, body.app-hidden 
 .exp-card-info { gap: 6px; }
 .exp-today { background: rgba(255, 138, 26, 0.13); }
 html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
-.dock { height: 48px; min-height: 48px; max-height: 48px; gap: 7px; width: calc(100% - 20px); bottom: calc(9px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); }
+.dock { height: 48px; min-height: 48px; max-height: 48px; gap: 7px; width: calc(100% - 20px); bottom: calc(9px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); align-items: flex-end; }
+.dock > *:not(#fabBtn) { margin-bottom: -7px; }
 .dock-btn { width: 48px; height: 48px; min-height: 48px; max-height: 48px; flex: 0 0 48px; }
 .dock-btn svg { width: 23px; height: 23px; }
 .dock-search { height: 48px; min-height: 48px; max-height: 48px; border-radius: 24px; padding: 0 5px; }
@@ -946,7 +947,7 @@ html[data-theme="light"] .exp-today { background: rgba(255, 122, 0, 0.10); }
 .search-clr svg { width: 16px; height: 16px; }
 .app-wrap { padding-bottom: calc(86px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); }
 .bottom-fade { height: calc(98px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); }
-.page-picker { bottom: calc(68px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); box-shadow: none; }
+.page-picker { bottom: calc(61px + env(safe-area-inset-bottom) + var(--kb-h, 0px)); box-shadow: none; }
 .modal-ov { background: transparent !important; }
 .pin-pad { grid-template-columns: repeat(3, 86px); gap: 12px; }
 .pin-key { width: 86px; height: 86px; font-size: 34px; }
@@ -2025,7 +2026,7 @@ textarea.buy-item-name { width: 100%; min-height: 92px; max-height: 190px; paddi
 /* FAB on all tabs: orange accent with white icon */
 #fabBtn {
   width: 62px !important; height: 62px !important; min-width: 62px !important; min-height: 62px !important; max-height: 62px !important; flex: 0 0 62px !important;
-  margin: -7px 0 -7px 0;
+  margin: 0 0 -7px 0 !important; align-self: flex-end;
   background-color: #ff8a1a !important;
   background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 60%) !important;
   color: #fff !important;

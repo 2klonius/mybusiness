@@ -837,7 +837,7 @@ function cardTask(it) {
     var ltxt = ln.length === 1 ? ln[0] : (ln.length + " " + pluralRu(ln.length, ["список", "списка", "списков"]));
     p += '<span class="pill c-blu wrap" title="' + esc(ln.join(", ")) + '">📋 ' + esc(ltxt) + '</span>';
   }
-  if (it.Напоминание) p += '<span class="pill c-blu">🔔 ' + fmtDate(it.Напоминание, true) + '</span>';
+  if (it.Напоминание) p += '<span class="pill c-blu" title="Есть напоминание" aria-label="Есть напоминание">🔔</span>';
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
   return wrapSwipe(dot + '<div class="card-top"><div class="card-title">' + linkify(it.ТекстДела || "Без названия") + '</div></div><div class="pills">' + p + '</div>', "All", it._i, done, selectedSet.has(it._i), pCls);
 }
@@ -3656,7 +3656,7 @@ function cardBuy(it) {
     var ttxt = tn.length === 1 ? tn[0] : (tn.length + " " + pluralRu(tn.length, ["дело", "дела", "дел"]));
     p += '<span class="pill c-grn wrap" title="' + esc(tn.join(", ")) + '">📋 ' + esc(ttxt) + '</span>';
   }
-  if (it.Напоминание) p += '<span class="pill c-blu">🔔 ' + fmtDate(it.Напоминание, true) + '</span>';
+  if (it.Напоминание) p += '<span class="pill c-blu" title="Есть напоминание" aria-label="Есть напоминание">🔔</span>';
   var done = it.Статус === "Завершен" || it.Статус === "Отменен";
   var cntHtml = '<div class="buy-card-count' + (bought ? "" : " zero") + '" title="Отмечено в списке">' + BUY_CHECK_SVG + '<span>' + bought + ' из ' + total + '</span></div>';
   return wrapSwipe('<div class="buy-card-top"><div class="card-title">' + esc(it.Название || "Новый список") + '</div>' + cntHtml + '</div><div class="pills">' + p + '</div>', "Buy", it._i, done, selectedSet.has(it._i), "");
