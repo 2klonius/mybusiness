@@ -2086,34 +2086,62 @@ textarea.buy-item-name { width: 100%; min-height: 92px; max-height: 190px; paddi
 
 /* ---------- 2026-12-22: живой интерфейс, живые стопки, aurora, view transitions ---------- */
 
-/* Ambient aurora: soft accent-driven glow behind the whole app */
-html::before {
-  content: "";
-  position: fixed;
-  inset: -12%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(38% 34% at 18% 18%, rgba(74, 150, 255, 0.15), transparent 70%),
-    radial-gradient(34% 30% at 86% 24%, rgba(226, 193, 90, 0.10), transparent 72%),
-    radial-gradient(46% 40% at 62% 88%, rgba(255, 138, 26, 0.10), transparent 72%);
-  background:
-    radial-gradient(38% 34% at 18% 18%, color-mix(in srgb, var(--acc) 15%, transparent), transparent 70%),
-    radial-gradient(34% 30% at 86% 24%, color-mix(in srgb, var(--acc2, var(--acc)) 11%, transparent), transparent 72%),
-    radial-gradient(46% 40% at 62% 88%, color-mix(in srgb, var(--acc) 9%, transparent), transparent 72%);
-  filter: blur(10px);
-  opacity: 0.9;
-  transform: translate3d(-1%, -1%, 0) scale(1.02);
-  animation: mdAurora 24s ease-in-out infinite alternate;
-  will-change: transform;
+/* Ambient cloud: pale orange blurred cloud slowly drifting behind the app */
+html {
+  --md-cloud-ink: rgba(255, 146, 54, 0.30);
+  --md-cloud-soft: rgba(255, 146, 54, 0.115);
+}
+html[data-theme="light"] {
+  --md-cloud-ink: rgba(255, 137, 34, 0.26);
+  --md-cloud-soft: rgba(255, 137, 34, 0.095);
+}
+html[data-theme="dark"] {
+  --md-cloud-ink: rgba(255, 154, 74, 0.28);
+  --md-cloud-soft: rgba(255, 154, 74, 0.10);
 }
 body { background-color: transparent; }
-html[data-theme="light"]::before { opacity: 0.8; }
-html[data-ui="minimal"]::before { display: none; }
-@keyframes mdAurora {
-  0% { transform: translate3d(-1.5%, -1%, 0) scale(1.02) rotate(0deg); }
-  50% { transform: translate3d(1.6%, 1.2%, 0) scale(1.07) rotate(1.4deg); }
-  100% { transform: translate3d(-1%, 1.6%, 0) scale(1.035) rotate(-1deg); }
+html::before, html::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side at 50% 50%, var(--md-cloud-ink) 0%, var(--md-cloud-soft) 42%, transparent 76%);
+  filter: blur(74px) saturate(1.05);
+  will-change: transform, border-radius, opacity;
+}
+html::before {
+  width: min(88vw, 820px);
+  height: min(74vh, 720px);
+  left: -12%;
+  top: -10%;
+  border-radius: 44% 56% 62% 38% / 47% 39% 61% 53%;
+  animation: mdCloudA 29s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+html::after {
+  width: min(76vw, 680px);
+  height: min(62vh, 600px);
+  right: -14%;
+  bottom: -16%;
+  border-radius: 58% 42% 38% 62% / 40% 55% 45% 60%;
+  opacity: 0.82;
+  animation: mdCloudB 37s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+html[data-ui="minimal"]::before, html[data-ui="minimal"]::after { display: none; }
+@keyframes mdCloudA {
+  0% { transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg); border-radius: 44% 56% 62% 38% / 47% 39% 61% 53%; opacity: 0.78; }
+  17% { transform: translate3d(16vw, 9vh, 0) scale(1.12) rotate(8deg); border-radius: 58% 42% 45% 55% / 55% 48% 52% 45%; opacity: 0.92; }
+  36% { transform: translate3d(42vw, -3vh, 0) scale(0.92) rotate(-7deg); border-radius: 40% 60% 55% 45% / 42% 58% 42% 58%; opacity: 0.66; }
+  55% { transform: translate3d(50vw, 24vh, 0) scale(1.16) rotate(11deg); border-radius: 62% 38% 49% 51% / 58% 42% 58% 42%; opacity: 0.86; }
+  76% { transform: translate3d(24vw, 34vh, 0) scale(0.89) rotate(-11deg); border-radius: 48% 52% 38% 62% / 46% 60% 40% 54%; opacity: 0.62; }
+  100% { transform: translate3d(5vw, 14vh, 0) scale(1.06) rotate(4deg); border-radius: 54% 46% 60% 40% / 50% 44% 56% 50%; opacity: 0.84; }
+}
+@keyframes mdCloudB {
+  0% { transform: translate3d(0vw, 0vh, 0) scale(0.96) rotate(0deg); border-radius: 58% 42% 38% 62% / 40% 55% 45% 60%; opacity: 0.62; }
+  20% { transform: translate3d(-22vw, -17vh, 0) scale(1.12) rotate(-9deg); border-radius: 46% 54% 60% 40% / 58% 42% 58% 42%; opacity: 0.8; }
+  43% { transform: translate3d(-36vw, -31vh, 0) scale(0.91) rotate(8deg); border-radius: 63% 37% 47% 53% / 44% 57% 43% 56%; opacity: 0.55; }
+  64% { transform: translate3d(-10vw, -18vh, 0) scale(1.17) rotate(-6deg); border-radius: 41% 59% 56% 44% / 60% 40% 55% 45%; opacity: 0.76; }
+  84% { transform: translate3d(-28vw, 5vh, 0) scale(1.03) rotate(10deg); border-radius: 53% 47% 36% 64% / 42% 58% 42% 58%; opacity: 0.86; }
+  100% { transform: translate3d(-7vw, 12vh, 0) scale(0.97) rotate(-4deg); border-radius: 49% 51% 59% 41% / 56% 44% 53% 47%; opacity: 0.6; }
 }
 
 /* Living stacks: subtle fan + pointer tilt on collapsed stacks */
@@ -2185,7 +2213,7 @@ html[data-ui="minimal"]::before { display: none; }
 @keyframes mdVtIn { from { opacity: 0; transform: translateY(6px) scale(0.992); } }
 
 @media (prefers-reduced-motion: reduce) {
-  html::before,
+  html::before, html::after,
   .card-stack.stack-rise .stack-top::after,
   .card.sw-result .sw-result-txt,
   .buy-row.buy-result .sw-result-txt,
