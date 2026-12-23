@@ -1,4 +1,4 @@
-﻿function isTaskActive(it) {
+function isTaskActive(it) {
   return !it.Удалена && it.СтатусДела !== "Выполнено" && it.СтатусДела !== "Отменено";
 }
 function getTaskDayState(it) {
@@ -89,8 +89,8 @@ function mdStartSelectionAutoScroll(anchorEl, getPoint, repaint, onScroll) {
   __selAuto = { token: token, raf: requestAnimationFrame(step) };
 }
 var expandedStacks = new Set(), stackRiseKey = "";
-try { localStorage.removeItem("md_stack_open"); } catch (e) {}
-function saveExpandedStacks() { try { localStorage.removeItem("md_stack_open"); } catch (e) {} }
+try { var __so = JSON.parse(sessionStorage.getItem("md_stack_open") || "[]"); if (Array.isArray(__so)) __so.forEach(function(k) { expandedStacks.add(String(k)); }); } catch (e) {}
+function saveExpandedStacks() { try { sessionStorage.setItem("md_stack_open", JSON.stringify(Array.from(expandedStacks))); } catch (e) {} }
 function resetGroupingForRefresh() {}
 function stackGroupPrefix(key) {
   key = String(key || "");
@@ -161,6 +161,7 @@ function cardStackHtml(key, title, count, itemHtmlList, extraCls, summary) {
   var open = expandedStacks.has(key);
   var cls = "card-stack " + (open ? "expanded" : "collapsed") + " stack-n" + Math.min(3, n);
   if (extraCls) cls += " " + extraCls;
+  if (list.some(function(h) { return String(h).indexOf("away-card") !== -1; })) cls += " away-stack";
   if (stackRiseKey && stackRiseKey === key) { cls += " stack-rise"; stackRiseKey = ""; }
   var items = list.map(addStackItemClass);
   if (items.length) items[0] = items[0].replace(/^<div class="([^"]*stack-top[^"]*)"/, '<div class="$1" data-stack-count="' + n + '"');
@@ -455,6 +456,12 @@ function toggleQuickFilterByUser(code) {
     animateListChange(function() { renderCurrentTab(); });
   }
 }
+function cmpFilterOp(op, x, y) {
+  if (op === "gt") return x > y;
+  if (op === "lt") return x < y;
+  if (op === "gte") return x >= y;
+  return x <= y;
+}
 function evalFilterNode(node, row) {
   if (!node) return true;
   if (node.type === "group") {
@@ -470,11 +477,11 @@ function evalFilterNode(node, row) {
   if (node.op === "neq") return a !== b;
   if (node.field === "Сумма" || node.field === "СуммаРасхода" || node.field === "КоличествоДней") {
     var na = expNum(raw), nb = expNum(v);
-    return node.op === "gt" ? na > nb : na < nb;
+    return cmpFilterOp(node.op, na, nb);
   }
   var da = parseRuDate(raw), db = parseRuDate(v);
-  if (da && db) return node.op === "gt" ? da > db : da < db;
-  return node.op === "gt" ? a > b : a < b;
+  if (da && db) return cmpFilterOp(node.op, da.getTime(), db.getTime());
+  return cmpFilterOp(node.op, a, b);
 }
 function compareRows(a, b, rules) {
   var prMap = { "Высокий": 1, "Средний": 2, "Низкий": 3 };
@@ -523,9 +530,6 @@ function syncTabUI(tab) {
   updateFabForTab(tab);
   renderActiveFilterChips();
   renderQuickBar();
-  if (typeof updateTodayPeek === "function") updateTodayPeek();
-  if (typeof updateScenarioNextVisibility === "function") updateScenarioNextVisibility();
-  if (typeof refreshScenarioDock === "function") refreshScenarioDock();
   if (typeof refreshConnBadge === "function") refreshConnBadge();
 }
 function updateFabForTab(tab) {
@@ -536,7 +540,7 @@ function updateFabForTab(tab) {
     Notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="18" y2="12"/></svg>',
     Vacations: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>',
     Expenses: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/><line x1="15" y1="15" x2="18" y2="15"/></svg>',
-    Buy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4 6l1 1 2-2"/><path d="M4 12l1 1 2-2"/><path d="M4 18l1 1 2-2"/></svg>'
+    Buy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7h11"/><path d="M10 17h11"/><path d="M2.5 7l2.2 2.2L8.5 5"/><path d="M2.5 17l2.2 2.2L8.5 15"/></svg>'
   };
   var labels = { Today: "Новое дело", All: "Новое дело", Notes: "Новая заметка", Vacations: "Новый отпуск", Expenses: "Новый расход", Buy: "Новый список" };
   btn.innerHTML = icons[tab] || icons.All;
@@ -558,7 +562,7 @@ function switchTab(tab, idx) {
   closePageChooser();
   if (currentTab === tab) return;
   expandedStacks.clear();
-  try { localStorage.removeItem("md_stack_open"); } catch (e) {}
+  try { sessionStorage.removeItem("md_stack_open"); } catch (e) {}
   var aeCur = document.activeElement;
   if (aeCur && aeCur.blur && (aeCur.tagName === "INPUT" || aeCur.tagName === "TEXTAREA")) { try { aeCur.blur(); } catch (e) {} }
   if (typeof updateViewportVars === "function") updateViewportVars();
@@ -569,7 +573,7 @@ function switchTab(tab, idx) {
   syncTabUI(tab);
   var area = document.getElementById("contentArea");
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!reduceMotion && typeof document.startViewTransition === "function" && !document.hidden) {
+  if (false) {
     area.classList.remove("fade-out");
     area.classList.add("vt-run");
     var vtSeq = (window.__mdVtSeq || 0) + 1; window.__mdVtSeq = vtSeq;
@@ -584,12 +588,8 @@ function switchTab(tab, idx) {
       return;
     } catch (e) { cleanVt(); }
   }
-  area.classList.add("fade-out");
-  setTimeout(function() {
-    renderCurrentTab();
-    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
-    requestAnimationFrame(function() { area.classList.remove("fade-out"); });
-  }, 160);
+  renderCurrentTab();
+  window.scrollTo(0, 0);
 }
 function toggleGroupCollapse(key, hdrEl) {
   if (collapsedGroups.has(key)) collapsedGroups.delete(key); else collapsedGroups.add(key);
@@ -675,8 +675,17 @@ function collectFilterRules(node, path, out) {
     out.push({ path: path, field: node.field, op: node.op, val: node.val });
   }
 }
-var FILTER_OP_SHORT = { contains: "содержит", not_contains: "не содержит", eq: "=", neq: "≠", gt: ">", lt: "<" };
-var FILTER_FIELD_SHORT = { "СтатусДела": "Статус", "Наименование": "Название" };
+var FILTER_OP_SHORT = { contains: "содержит", not_contains: "не содержит", eq: "=", neq: "≠", gt: ">", gte: "≥", lt: "<", lte: "≤" };
+var FILTER_FIELD_SHORT = {
+  ТекстДела: "Текст дела", ДатаВыполнения: "Дата выполнения", СтатусДела: "Статус", Приоритет: "Приоритет",
+  Категория: "Категория", Исполнитель: "Исполнитель", ТекстЗаписи: "Текст записи", Период: "Дата записи",
+  Сотрудник: "Сотрудник", ДатаНачала: "Дата начала", ДатаОкончания: "Дата окончания", КоличествоДней: "Количество дней",
+  Статус: "Статус", Комментарий: "Комментарий", Содержание: "Содержание", Дата: "Дата", Сумма: "Сумма",
+  Номер: "Номер", ВидРасхода: "Вид расхода", СуммаРасхода: "Сумма расхода", Название: "Название", Наименование: "Название"
+};
+function fieldItemsFor(tab) {
+  return (FIELDS_MAP[tab] || []).map(function(f) { return { v: f, l: FILTER_FIELD_SHORT[f] || f }; });
+}
 function renderActiveFilterChips() {
   var box = document.getElementById("activeFilters"); if (!box) return;
   if (currentTab === "Settings") { box.innerHTML = ""; box.style.display = "none"; return; }
@@ -799,7 +808,7 @@ function renderTodayPage(area) {
     var goods = l.Товары || [], bought = 0;
     goods.forEach(function(g) { if (g && g.Куплено && !g.Отменено) bought++; });
     var d = parseRuDate(l.Дата), isToday = !!(d && todayKeyOf(d) === tKey);
-    if (!closed || isToday) listRows.push({ it: l, idx: idx, bought: bought, total: goods.length, isToday: isToday, closed: closed });
+    if (!closed && d && todayKeyOf(d) <= tKey) listRows.push({ it: l, idx: idx, bought: bought, total: goods.length, isToday: isToday, closed: closed });
   });
   listRows.sort(function(a, b) {
     if (a.isToday !== b.isToday) return a.isToday ? -1 : 1;
@@ -846,25 +855,25 @@ function renderTodayPage(area) {
       if (it.Приоритет === "Высокий") meta.push('<span class="tt-prio">высокий</span>');
       if (it.Исполнитель) meta.push('<span>' + esc(it.Исполнитель) + '</span>');
       var idStr = String(it.Идентификатор || '');
-      return '<div class="today-task' + (isOver ? ' overdue' : '') + '" onclick="openEdit(\'All\',' + r.idx + ')">' +
-        '<button type="button" class="today-task-check" data-id="' + esc(idStr) + '" onclick="event.stopPropagation();todayCompleteTask(\'' + esc(idStr) + '\')" aria-label="Выполнить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>' +
+      var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
+      var dotT = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
+      var inner = dotT + '<button type="button" class="today-task-check" data-id="' + esc(idStr) + '" onclick="event.stopPropagation();todayCompleteTask(\'' + esc(idStr) + '\')" aria-label="Выполнить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>' +
         '<div class="today-task-body"><div class="today-task-title">' + linkify(it.ТекстДела || "Без названия") + '</div>' + (meta.length ? '<div class="today-task-meta">' + meta.join('<i></i>') + '</div>' : '') + '</div>' +
-        (tm ? '<span class="today-task-when">' + tm + '</span>' : '') + '</div>';
+        (tm ? '<span class="today-task-when">' + tm + '</span>' : '');
+      return wrapSwipe('<div class="today-task' + (isOver ? ' overdue' : '') + '">' + inner + '</div>', "All", r.idx, false, false, pCls);
     }).join('') + '</div>';
     if (taskRows.length > shownTasks.length) tasksHtml += '<button type="button" class="bento-more" onclick="switchTab(\'All\')">Ещё ' + (taskRows.length - shownTasks.length) + ' →</button>';
   } else {
     tasksHtml += '<div class="bento-empty">На сегодня дел нет' + (noDate ? ' · без даты: ' + noDate : '') + '</div>';
   }
-  tasksHtml += '<button type="button" class="bento-add" onclick="openCreateModal()"><span>＋</span> Добавить дело</button></section>';
+  tasksHtml += '</section>';
 
   var expHtml = '<section class="bento-card bento-expenses"><div class="bento-head"><h3>Расходы</h3><button type="button" class="bento-link" onclick="switchTab(\'Expenses\')">Открыть →</button></div>' +
     '<div class="bento-big">' + esc(fmtMoney(round2(expSum))) + '</div>' +
-    '<div class="bento-sub">' + (expToday.length ? pluralRu(expToday.length, ["операция", "операции", "операций"]) + ' сегодня' : 'Сегодня расходов нет') + '</div>';
-  if (expToday.length) {
-    expHtml += '<div class="bento-mini-list">' + expToday.slice(0, 2).map(function(r) {
-      return '<button type="button" class="bento-mini-row" onclick="openExpenseDoc(' + r.idx + ')"><span class="bento-mini-name">' + esc(expenseContentText(r.it)) + '</span><b>' + esc(fmtMoney(expenseTotal(r.it))) + '</b></button>';
-    }).join('') + '</div>';
-  }
+    '';
+  var tyNames = [];
+  expToday.forEach(function(r) { expDocTypeNames(r.it).split(", ").forEach(function(n) { if (n && tyNames.indexOf(n) === -1) tyNames.push(n); }); });
+  expHtml += '<div class="bento-types">' + esc(tyNames.join(", ") || "Сегодня расходов нет") + '</div>';
   expHtml += '</section>';
 
   var listsHtml = '<section class="bento-card bento-lists"><div class="bento-head"><h3>Списки' + (activeLists.length ? ' <span class="bento-badge">' + activeLists.length + '</span>' : '') + '</h3><button type="button" class="bento-link" onclick="switchTab(\'Buy\')">Открыть →</button></div>';
@@ -882,13 +891,13 @@ function renderTodayPage(area) {
   if (vacNow.length) {
     vacHtml += '<div class="bento-vac-list">' + vacNow.slice(0, 3).map(function(r) {
       var v = r.it, de = parseRuDate(v.ДатаОкончания);
-      return '<button type="button" class="bento-vac-row now" onclick="openEdit(\'Vacations\',' + r.idx + ')"><span class="bento-vac-dot"></span><span class="bento-vac-body"><b>' + esc(v.Сотрудник || "Сотрудник") + '</b><small>в отпуске' + (de ? ' до ' + de.getDate() + ' ' + MONTHS_RU[de.getMonth()] : '') + '</small></span></button>';
+      return '<button type="button" class="bento-vac-row now" onclick="openEdit(\'Vacations\',' + r.idx + ')"><span class="bento-vac-dot"></span><span class="bento-vac-body"><b>' + esc(v.Сотрудник || "Сотрудник") + '</b><small>' + (de ? 'до ' + de.getDate() + ' ' + MONTHS_RU[de.getMonth()] : 'в отпуске сейчас') + '</small></span></button>';
     }).join('') + '</div>';
   }
   if (vacSoon.length) {
     vacHtml += '<div class="bento-vac-list">' + vacSoon.slice(0, vacNow.length ? 1 : 3).map(function(r) {
       var v = r.it, ds = parseRuDate(v.ДатаНачала) || parseRuDate(v.Дата);
-      return '<button type="button" class="bento-vac-row" onclick="openEdit(\'Vacations\',' + r.idx + ')"><span class="bento-vac-dot soon"></span><span class="bento-vac-body"><b>' + esc(v.Сотрудник || "Сотрудник") + '</b><small>через ' + r.days + ' ' + pluralRu(r.days, ["день", "дня", "дней"]) + (ds ? ' · ' + ds.getDate() + ' ' + MONTHS_RU[ds.getMonth()] : '') + '</small></span></button>';
+      return '<button type="button" class="bento-vac-row" onclick="openEdit(\'Vacations\',' + r.idx + ')"><span class="bento-vac-dot soon"></span><span class="bento-vac-body"><b>' + esc(v.Сотрудник || "Сотрудник") + '</b><small>с ' + (ds ? ds.getDate() + ' ' + MONTHS_RU[ds.getMonth()] : '') + '</small></span></button>';
     }).join('') + '</div>';
   }
   if (!vacNow.length && !vacSoon.length) vacHtml += '<div class="bento-empty">Сегодня все на месте</div>';
@@ -904,6 +913,7 @@ function renderTodayPage(area) {
   notesHtml += '</section>';
 
   area.innerHTML = '<div class="today-bento">' + heroHtml + tasksHtml + expHtml + listsHtml + vacHtml + notesHtml + '</div>';
+  bindCards(area);
 }
 function renderCurrentTab() {
   renderActiveFilterChips();
@@ -916,9 +926,6 @@ function renderCurrentTab() {
     document.body.classList.remove("list-long");
     renderTodayPage(area);
     updateHeaderHeight();
-    if (typeof updateTodayPeek === "function") updateTodayPeek();
-    if (typeof updateScenarioNextVisibility === "function") updateScenarioNextVisibility();
-    if (typeof refreshScenarioDock === "function") refreshScenarioDock();
     if (typeof animateCounters === "function") { try { animateCounters(area); } catch (e) {} }
     return;
   }
@@ -968,7 +975,6 @@ function renderCurrentTab() {
     document.body.classList.remove("list-long");
     document.body.classList.add("empty-list");
     area.innerHTML = emptyStateHtml(currentTab, !!(rawHas || searchQuery || quickFilter.length));
-    if (typeof updateTodayPeek === "function") updateTodayPeek();
     updateHeaderHeight();
     if (document.body.classList.contains("kb-list")) {
       var awKb = document.querySelector("#mainApp .app-wrap"); if (awKb) awKb.scrollTop = 0;
@@ -1028,8 +1034,6 @@ function renderCurrentTab() {
   maybeShowStackHint();
   maybeShowGestureHint();
   if (typeof animateCounters === "function") { try { animateCounters(area); } catch (e) {} }
-  if (typeof updateTodayPeek === "function") updateTodayPeek();
-  if (typeof updateScenarioNextVisibility === "function") updateScenarioNextVisibility();
   if (currentTab === "All") requestAnimationFrame(function() { maybeLoadMoreAllList(); });
 }
 var SW_ICONS = {
@@ -1070,8 +1074,25 @@ function wrapSwipe(innerHtml, tab, idx, isDone, isSel, extraCls) {
   var uid = (appData[tab] && appData[tab][idx] && appData[tab][idx].Идентификатор) || (tab + "_" + idx);
   return '<div class="sw-wrap" data-tab="' + tab + '" data-idx="' + idx + '" data-uid="' + esc(uid) + '"><div class="sw-actions sw-left">' + rAct + '</div><div class="sw-actions sw-right">' + lAct + '</div><div class="' + cls + '">' + innerHtml + '</div></div>';
 }
+function isOnLeaveOrSoon(emp) {
+  var name = String(emp || "").trim(); if (!name) return false;
+  var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var hit = false;
+  (appData.Vacations || []).forEach(function(v) {
+    if (hit || !v || v.Удалена || v.Статус === "Отменен") return;
+    if (String(v.Сотрудник || "").trim() !== name) return;
+    var ds = parseRuDate(v.ДатаНачала) || parseRuDate(v.Дата), de = parseRuDate(v.ДатаОкончания) || ds;
+    if (!ds) return;
+    var s0 = new Date(ds.getFullYear(), ds.getMonth(), ds.getDate()).getTime();
+    var e0 = de ? new Date(de.getFullYear(), de.getMonth(), de.getDate()).getTime() : s0;
+    if (s0 <= t0 && e0 >= t0) hit = true;
+    else if (s0 > t0 && s0 - t0 <= 30 * 86400000) hit = true;
+  });
+  return hit;
+}
 function cardTask(it) {
   var done = it.СтатусДела === "Выполнено" || it.СтатусДела === "Отменено";
+  var away = isOnLeaveOrSoon(it.Исполнитель);
   var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
   var p = '<span class="pill c-red">' + fmtDate(it.ДатаВыполнения, true) + '</span>';
   if (it.Категория) p += '<span class="pill c-amb">' + esc(it.Категория) + '</span>';
@@ -1083,7 +1104,7 @@ function cardTask(it) {
   }
   if (it.Напоминание) p += '<span class="pill c-blu" title="Есть напоминание" aria-label="Есть напоминание">🔔</span>';
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
-  return wrapSwipe(dot + '<div class="card-top"><div class="card-title">' + linkify(it.ТекстДела || "Без названия") + '</div></div><div class="pills">' + p + '</div>', "All", it._i, done, selectedSet.has(it._i), pCls);
+  return wrapSwipe(dot + '<div class="card-top"><div class="card-title">' + linkify(it.ТекстДела || "Без названия") + '</div></div><div class="pills">' + p + '</div>', "All", it._i, done, selectedSet.has(it._i), pCls + (away ? " away-card" : ""));
 }
 function cardNote(it) {
   var dtPill = '<div class="pills"><span class="pill c-gry">' + fmtDate(it.Период, true) + '</span></div>';
@@ -2775,7 +2796,8 @@ function commitPendingSwipe(rec) {
     else if (ch.kind === "Expenses") queueSheetUpsert("Expenses", ch.item);
     else if (ch.kind === "Buy") queueSheetUpsert("Buy", ch.item);
   });
-  if (currentTab !== rec.tabAt) return;
+  var onToday = currentTab === "Today" && rec.tabAt === "All";
+  if (currentTab !== rec.tabAt && !onToday) return;
   if (document.body.classList.contains("modal-open")) { pendingRenderDeferred = true; return; }
   var sk = "";
   (rec.wraps || []).forEach(function(w) { if (sk) return; var st = w && w.closest ? w.closest(".card-stack") : null; if (st) sk = st.getAttribute("data-stack-key") || ""; });
@@ -2785,7 +2807,7 @@ function commitPendingSwipe(rec) {
     if (tSt) sk = tSt.getAttribute("data-stack-key") || "";
   }
   if (sk) stackRiseKey = sk;
-  var done = function() { if (currentTab === rec.tabAt) renderCurrentTab(); };
+  var done = function() { if (currentTab === rec.tabAt || (currentTab === "Today" && rec.tabAt === "All")) renderCurrentTab(); };
   if (rec.remove) animateRemoveWraps(rec.wraps, done); else animateListChange(done);
 }
 function restorePendingCards(rec) {
@@ -2907,7 +2929,7 @@ function execSwipe(act, idx, ev) {
   var isRemoval = act === "done" || act === "cancel" || act === "delNote" || act === "buyDone" || act === "buyCancel";
   var resCls = (act === "done" || act === "approveVac" || act === "buyDone") ? "ok" : (act === "postpone" ? "warn" : "err");
   var msg = (actNames[act] || "Выполнено") + (targets.length > 1 ? " (" + targets.length + ")" : "");
-  showSwipeResultThen(targets, msg, resCls, isRemoval, currentTab, { changes: changes });
+  showSwipeResultThen(targets, msg, resCls, isRemoval, currentTab === "Today" ? "All" : currentTab, { changes: changes });
   if (act === "done" && typeof completeDailyTask === "function") {
     targets.forEach(function(i) { var task = appData.All && appData.All[i]; if (task && task.Идентификатор) completeDailyTask(task.Идентификатор); });
   }
@@ -3117,7 +3139,7 @@ function renderFilterNode(node, path, flds, opItems) {
   return '<div class="rule-box"><div class="rule-top">' + buildSelect("", flds, node.field, "setFilterRuleField(" + pStr + ",value)") + mv + xBtn(delJs) + '</div><div class="row2">' + buildSelect("", opItems, node.op, "getNodeByPath(filterTree[currentTab]," + pStr + ").op=value") + filterValueControl(node, pStr) + '</div></div>';
 }
 function renderSortBody() {
-  var sr = sortRules[currentTab], flds = FIELDS_MAP[currentTab], dirItems = [{ v: "asc", l: "По возр. ↑" }, { v: "desc", l: "По убыв. ↓" }];
+  var sr = sortRules[currentTab], flds = fieldItemsFor(currentTab), dirItems = [{ v: "asc", l: "По возр. ↑" }, { v: "desc", l: "По убыв. ↓" }];
   var rows = sr.map(function(r, idx) {
     return '<div class="sort-item"><div class="sort-row"><span class="badge">' + (idx + 1) + '</span>' + buildSelect("", flds, r.field, "sortRules[currentTab][" + idx + "].field=value") + xBtn("sortRules[currentTab].splice(" + idx + ",1);openFilterSortModal('sort')") + '</div><div class="sort-row">' + buildSelect("", dirItems, r.dir, "sortRules[currentTab][" + idx + "].dir=value") + moveBtns("moveSortRule(" + idx + ",-1)", "moveSortRule(" + idx + ",1)", idx > 0, idx < sr.length - 1) + '</div></div>';
   }).join("");
@@ -3125,7 +3147,7 @@ function renderSortBody() {
 }
 function openFilterSortModal(tab) {
   if (tab) filterSortTab = tab;
-  var flds = FIELDS_MAP[currentTab], opItems = OPS.map(function(o) { return { v: o.id, l: o.name }; });
+  var flds = fieldItemsFor(currentTab), opItems = OPS.map(function(o) { return { v: o.id, l: o.name }; });
   var active = filterSortTab === "sort" ? "sort" : "filter";
   var bodyHtml = active === "sort" ? renderSortBody() : renderFilterNode(filterTree[currentTab], [], flds, opItems);
   var resetJs = active === "sort" ? "sortRules=JSON.parse(JSON.stringify(DEFAULT_SORTS));openFilterSortModal('sort')" : "filterTree=JSON.parse(JSON.stringify(DEFAULT_FILTERS));openFilterSortModal('filter')";
@@ -3165,10 +3187,6 @@ function renderSettings(area) {
   if (!lastTs) { var ud = parseRuDate(upd); if (ud) lastTs = ud.getTime(); }
   var lastUpdTxt = lastTs ? (function() { var d = new Date(lastTs); return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear() + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); })() : "не обновлялось";
   var conflictCount = (typeof readSheetConflicts === "function") ? readSheetConflicts().length : 0;
-  var accents = [{id:"orange",label:"Тёплый янтарь",ico:"◉"},{id:"blue",label:"Северный синий",ico:"◌"},{id:"gold",label:"Шампань",ico:"◍"}];
-  var styles = [{id:"glass",label:"Liquid Glass",ico:"◈"},{id:"focus",label:"Focus",ico:"◎"},{id:"night",label:"Night Ops",ico:"☾"},{id:"paper",label:"Paper",ico:"▤"}];
-  var accentHtml = '<div class="theme-options">' + accents.map(function(x){return '<button type="button" class="theme-swatch '+(appSettings.accent===x.id?'active':'')+' theme-'+x.id+'" onclick="setAccentMode(\''+x.id+'\')"><i></i><span>'+x.label+'</span></button>';}).join('') + '</div>';
-  var styleHtml = '<div class="style-options">' + styles.map(function(x){return '<button type="button" class="style-option '+(appSettings.uiStyle===x.id?'active':'')+' style-'+x.id+'" onclick="setUiStyle(\''+x.id+'\')"><span>'+x.ico+'</span><b>'+x.label+'</b></button>';}).join('') + '</div>';
   area.innerHTML = '<div class="grid">' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3></div>' +
     '<div class="fg"><div class="tbl-tag">Дела · Блокнот · Отпуска</div><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
@@ -3182,8 +3200,7 @@ function renderSettings(area) {
     faceBtn +
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
     '<div class="card settings-card"><h3>Оформление и регион</h3>' +
-    '<div class="settings-subtitle">Палитра</div>' + accentHtml + '<div class="settings-subtitle">Характер интерфейса</div>' + styleHtml +
-    '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
+        '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
     '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)") + '</div></div></div>' +
     '<div class="card settings-card"><h3>Синхронизация и данные</h3><div class="settings-note">Обновлено: ' + esc(lastUpdTxt) + ' · версия ' + esc(APP_VER) + '</div>' +
     '<div class="settings-links"><button type="button" class="btn btn-sec btn-sm" onclick="openSyncHistoryModal()">История синхронизации</button>' +
@@ -3334,8 +3351,7 @@ function openEdit(sh, idx, isNewFlag) {
   if (sh === "All") {
     m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новое дело" : "Дело") + '</h2>' + headActs + '</div>' +
       cardOpen +
-      '<div class="smart-add" id="smartAdd"><div class="smart-add-row"><span class="smart-add-ico" aria-hidden="true">✨</span><input type="text" class="smart-add-inp" id="f_smart" placeholder="завтра 10:00 позвонить маме #дом !высокий" autocomplete="off" spellcheck="false" oninput="onSmartTaskInput(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();applySmartTaskInput();}" /><button type="button" class="smart-voice-btn" onclick="startSmartVoiceInput()" title="Голосовой ввод" aria-label="Голосовой ввод"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1a6.5 6.5 0 0 0 13 0v-1M12 18v3.5M9 21.5h6"/></svg></button><button type="button" class="smart-add-btn" onclick="applySmartTaskInput()" title="Заполнить поля из строки">Заполнить</button></div><div class="smart-add-preview" id="smartPreview"></div></div>' +
-      '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело..." oninput="autoGrow(this)">' + esc(it.ТекстДела || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span></div>' +
+      '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело..." oninput="autoGrow(this);onSmartTaskInput(this.value)">' + esc(it.ТекстДела || "") + '</textarea><button type="button" class="smart-star-btn" onclick="applySmartTaskInput()" title="Распознать и заполнить поля" aria-label="Распознать и заполнить поля"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg></button><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span></div><div class="smart-add-preview" id="smartPreview"></div>' +
       panelOpenTag +
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
       '<div class="fg"><label>Категория</label>' + buildSelect("f_c", appendNewOpt(d.categories, "Новая категория"), it.Категория || "Общее", "onTaskCategorySelect(value)") + '</div>' +
@@ -6063,13 +6079,9 @@ function initDockSwipe() {
   initModalSwipe();
   initEdgeGestures();
   initDockSwipe();
-  if (typeof initCommandPalette === "function") initCommandPalette();
-  if (typeof initTaskDaySwipe === "function") initTaskDaySwipe();
   initStackTilt();
   initFabMagnet();
   if (typeof animateCounters === "function") { try { animateCounters(document.getElementById("contentArea")); } catch (e) {} }
-  if (typeof updateTodayPeek === "function") updateTodayPeek();
-  if (typeof refreshScenarioDock === "function") refreshScenarioDock();
   setTimeout(function() {
     document.getElementById("mainApp").classList.add("revealed");
     if (sp) {

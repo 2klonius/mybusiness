@@ -43,8 +43,8 @@ var appSettings = Object.assign({
   pushUrl: PUSH_WORKER_DEFAULT_URL, pushEnabled: false,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
-if (["blue", "gold", "orange"].indexOf(appSettings.accent) === -1) appSettings.accent = "orange";
-if (["glass", "focus", "night", "paper"].indexOf(appSettings.uiStyle) === -1) appSettings.uiStyle = "glass";
+appSettings.accent = "orange";
+appSettings.uiStyle = "glass";
 if (["normal", "compact"].indexOf(appSettings.density) === -1) appSettings.density = "normal";
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
@@ -72,7 +72,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261222s";
+var APP_VER = "20261223d";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -92,7 +92,8 @@ var FIELDS_MAP = {
 var OPS = [
   { id: "contains", name: "Содержит" }, { id: "not_contains", name: "Не содержит" },
   { id: "eq", name: "Равно (=)" }, { id: "neq", name: "Не равно (≠)" },
-  { id: "gt", name: "Больше (>)" }, { id: "lt", name: "Меньше (<)" }
+  { id: "gt", name: "Больше (>)" }, { id: "gte", name: "Больше или равно (≥)" },
+  { id: "lt", name: "Меньше (<)" }, { id: "lte", name: "Меньше или равно (≤)" }
 ];
 var DEFAULT_FILTERS = {
   All: { type: "group", op: "AND", children: [
@@ -433,6 +434,7 @@ function initLockScreen() {
   updateLockUI();
   requestAnimationFrame(fitLockScale);
   setTimeout(fitLockScale, 60);
+  if (hasFace() && window.PublicKeyCredential) setTimeout(function() { if (!LOCK.busy && !LOCK.faceAttempted) verifyFaceID(); }, 500);
 }
 function pinPress(d) {
   if (LOCK.busy) return;
@@ -2133,15 +2135,6 @@ async function syncSheetDataImpl(manual) {
       await flushGsQueue();
       syncProgressSet(100, "Изменения отправлены");
       saveSt();
-      localStorage.setItem("md_sync_ts", String(Date.now()));
-      lastStaleLockAt = 0;
-      onlineMode = true;
-      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-      if (typeof updateReminderBadge === "function") updateReminderBadge();
-      if (typeof checkDueReminders === "function") checkDueReminders();
-      if (["Today", "All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
-      syncOk = true;
-      return true;
     }
     var incVer = "20261221inc1";
     var srcSig = [id, expId, expGid, buyId, buyGid].join("|");

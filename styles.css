@@ -2813,3 +2813,48 @@ html[data-ui="night"] .bento-hero { background:linear-gradient(125deg, var(--acc
   .bento-hello { font-size:20px; }
 }
 
+
+/* 20261223a: блуждающее фиолетовое свечение рядом с оранжевым, как на заставке */
+body::before, body::after { content:""; position:fixed; z-index:-1; width:62vmax; height:62vmax; border-radius:50%; pointer-events:none; filter:blur(70px); opacity:.34; }
+body::before { left:-18vmax; top:-14vmax; background:radial-gradient(circle, #8b5cf6 0%, rgba(139,92,246,0) 70%); animation:mdDriftV 26s ease-in-out infinite alternate; }
+body::after { right:-20vmax; bottom:-16vmax; background:radial-gradient(circle, var(--acc) 0%, rgba(255,150,38,0) 70%); animation:mdDriftO 30s ease-in-out infinite alternate; }
+@keyframes mdDriftV { 0% { transform:translate(0,0) scale(1); } 100% { transform:translate(38vmax,22vmax) scale(1.15); } }
+@keyframes mdDriftO { 0% { transform:translate(0,0) scale(1); } 100% { transform:translate(-30vmax,-18vmax) scale(1.1); } }
+/* звёзды распознавания */
+.ta-wrap { position:relative; }
+.smart-star-btn { position:absolute; right:10px; bottom:34px; width:36px; height:36px; border-radius:50%; border:0; display:flex; align-items:center; justify-content:center; background:var(--acc); color:#fff; cursor:pointer; box-shadow:0 4px 14px var(--acc-glow); z-index:2; }
+.smart-star-btn svg { width:18px; height:18px; }
+.smart-star-btn:active { transform:scale(.9); }
+.smart-add-preview { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.smart-add-preview:empty { display:none; }
+.smart-chip { border:1px solid var(--acc-s); background:var(--acc-s); color:var(--acc); border-radius:999px; padding:4px 10px; font:650 12px/1.2 inherit; cursor:pointer; }
+.smart-chip.inactive { background:transparent; color:var(--muted); border-color:var(--card-brd); text-decoration:line-through; }
+.smart-chip.smart-text { cursor:default; background:transparent; color:var(--muted); border-color:transparent; }
+/* Мой день: градиент приоритета на карточках дел */
+.sw-wrap.prio-high .card { background:linear-gradient(90deg, rgba(255,70,70,.22), rgba(255,70,70,0) 70%), var(--card-solid); }
+.sw-wrap.prio-mid .card { background:linear-gradient(90deg, rgba(255,160,38,.18), rgba(255,160,38,0) 70%), var(--card-solid); }
+.sw-wrap.prio-low .card { background:linear-gradient(90deg, rgba(120,190,255,.16), rgba(120,190,255,0) 70%), var(--card-solid); }
+.today-task-check { position:relative; z-index:1; }
+.bento-types { margin-top:10px; font-size:13px; color:var(--muted); line-height:1.4; }
+.bento-empty { font-size:13px; color:var(--muted); }
+.today-bento .sw-wrap { margin-bottom:6px; }
+.today-bento .sw-wrap .card { padding:8px 10px; }
+.today-bento .today-task { background:transparent; padding:0; }
+
+/* 20261223b: отпускники и скоро в отпуске — серый фон карточек и стопок */
+.card.away-card { background:linear-gradient(0deg, rgba(120,128,140,.38), rgba(120,128,140,.38)), var(--card-solid) !important; }
+.card-stack.away-stack .stack-body { filter:none; }
+
+/* 20261223c: быстрее переходы, крупнее заголовок и кнопки, прозрачные группировки, градиентная нижняя панель */
+.main.fade-out { opacity: 0.6; transform: none; }
+.main { transition: opacity 0.12s linear; }
+.app-wrap { transition: none; }
+#mainApp.list-enter .app-wrap { animation-duration: 0.32s; }
+.hdr h1 { font-size: 31px !important; }
+.icon-btn { width: 46px !important; height: 46px !important; }
+body.tab-all .icon-btn, body.tab-buy .icon-btn, body.tab-notes .icon-btn, body.tab-vacations .icon-btn, body.tab-expenses .icon-btn { transform: scale(1.06); }
+.grp-date { background: color-mix(in srgb, var(--bg) 62%, transparent) !important; backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%); }
+.grp-emp { background: color-mix(in srgb, var(--bg) 48%, transparent) !important; backdrop-filter: blur(12px) saturate(150%); -webkit-backdrop-filter: blur(12px) saturate(150%); }
+.dock, .dock-search { background-color: transparent !important; }
+.dock { background: linear-gradient(180deg, rgba(10,10,14,0) 0%, rgba(10,10,14,.55) 45%, rgba(10,10,14,.75) 100%) !important; backdrop-filter: blur(16px) saturate(170%); -webkit-backdrop-filter: blur(16px) saturate(170%); }
+.dock-search { background: color-mix(in srgb, var(--card-solid) 55%, transparent) !important; backdrop-filter: blur(16px) saturate(170%); -webkit-backdrop-filter: blur(16px) saturate(170%); }

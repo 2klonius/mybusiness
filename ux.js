@@ -55,6 +55,7 @@
       spot.style.transform = "translate3d(" + (px - 72) + "px," + (py - 72) + "px,0)";
     }
     function onMove(e) {
+      if (e.pointerType && e.pointerType !== "mouse" && e.pointerType !== "pen") return;
       var t = e.target && e.target.closest ? e.target.closest(sel) : null;
       if (!t) { hide(); return; }
       px = e.clientX; py = e.clientY;
@@ -96,42 +97,90 @@
     };
     return map.hasOwnProperty(t) ? map[t] : null;
   }
-  function parseSmartTaskInput(raw) {
-    var out = { text: String(raw || "").trim(), date: "", hasDate: false, hasTime: false, priority: "", category: "", executor: "", chips: [] };
+  var smartInactive = {};
+  function smartChipActive(id) { return !smartInactive[id]; }
+  function parseSmartTaskInput(raw, inactive) {
+    var inactiveMap = inactive || smartInactive || {};
+    function isOn(id) { return !inactiveMap[id]; }
+    var out = { text: String(raw || "").trim(), date: "", hasDate: false, hasTime: false, priority: "", category: "", executor: "", hasRem: false, chips: [], act: { date: false, time: false, priority: false, category: false, executor: false, rem: false } };
     var s = " " + String(raw || "").replace(/\s+/g, " ").trim() + " ";
     if (!String(raw || "").trim()) { out.text = ""; return out; }
-    function removeRe(re, fn) {
+    function removeRe(re, fn, keepIfFalse) {
       s = s.replace(re, function () {
         var args = Array.prototype.slice.call(arguments);
-        if (fn) fn(args);
+        var res = fn ? fn(args) : true;
+        if (res === false) return args[0];
         return " ";
       });
     }
     removeRe(/(^|\s)!([^\s!]+)(?=\s)/gi, function (a) {
       var t = smartNorm(a[2]);
       var p = "";
-      if (/^(высок|выс|в|1|high|важно|важн)/.test(t)) p = "Высокий";
+      if (/^(высок|выс|в|1|high|важно|важн|срочно)/.test(t)) p = "Высокий";
       else if (/^(сред|с|2|medium|обычн)/.test(t)) p = "Средний";
-      else if (/^(низк|низ|н|3|low)/.test(t)) p = "Низкий";
-      if (p) { out.priority = p; out.chips.push({ type: "prio", label: "Приоритет: " + p }); }
+      else if (/^(низк|низ|н|3|low|неважно|несрочно)/.test(t)) p = "Низкий";
+      if (!p) return true;
+      var id = "prio:" + p, act = isOn(id);
+      out.priority = p; out.act.priority = out.act.priority || act;
+      if (!out.chips.some(function (c) { return c.id === id; })) out.chips.push({ id: id, type: "prio", label: "Приоритет: " + p, active: act });
+      return act;
+    });
+    removeRe(/(^|\s)(срочно|важно|важное)(?=\s)/gi, function (a) {
+      var id = "prio:Высокий", act = isOn(id);
+      out.priority = "Высокий"; out.act.priority = out.act.priority || act;
+      if (!out.chips.some(function (c) { return c.id === id; })) out.chips.push({ id: id, type: "prio", label: "Приоритет: Высокий", active: act });
+      return act;
+    });
+    removeRe(/(^|\s)(неважно|не\s+срочно)(?=\s)/gi, function (a) {
+      var id = "prio:Низкий", act = isOn(id);
+      out.priority = "Низкий"; out.act.priority = out.act.priority || act;
+      if (!out.chips.some(function (c) { return c.id === id; })) out.chips.push({ id: id, type: "prio", label: "Приоритет: Низкий", active: act });
+      return act;
     });
     removeRe(/(^|\s)#([^\s#]+)(?=\s)/g, function (a) {
       var v = String(a[2] || "").replace(/^#+/, "");
-      if (!v) return;
+      if (!v) return true;
       var dict = (typeof getDicts === "function") ? getDicts().categories : [];
       var match = smartMatchDict(dict, v) || (v.charAt(0).toUpperCase() + v.slice(1));
-      if (!out.category) { out.category = match; out.chips.push({ type: "cat", label: "Категория: " + match }); }
+      var id = "cat:" + smartNorm(match), act = isOn(id);
+      if (!out.category) out.category = match;
+      out.act.category = out.act.category || act;
+      if (!out.chips.some(function (c) { return c.id === id; })) out.chips.push({ id: id, type: "cat", label: "Категория: " + match, active: act });
+      return act;
     });
     removeRe(/(^|\s)@([^\s@]+)(?=\s)/g, function (a) {
       var v = String(a[2] || "").replace(/^@+/, "");
-      if (!v) return;
+      if (!v) return true;
       var dict = (typeof getDicts === "function") ? getDicts().employees : [];
       var match = smartMatchDict(dict, v) || v;
-      if (!out.executor) { out.executor = match; out.chips.push({ type: "emp", label: "Исполнитель: " + match }); }
+      var id = "emp:" + smartNorm(match), act = isOn(id);
+      if (!out.executor) out.executor = match;
+      out.act.executor = out.act.executor || act;
+      if (!out.chips.some(function (c) { return c.id === id; })) out.chips.push({ id: id, type: "emp", label: "Исполнитель: " + match, active: act });
+      return act;
+    });
+    removeRe(/(^|\s)(напомни|напомнить|напоминание|напоминай)(?=\s)/gi, function () {
+      var id = "rem:on", act = isOn(id);
+      out.hasRem = true; out.act.rem = out.act.rem || act;
+      if (!out.chips.some(function (c) { return c.id === id; })) out.chips.push({ id: id, type: "rem", label: "Напоминание", active: act });
+      return act;
     });
     var now = (typeof getTZNow === "function") ? getTZNow() : new Date();
     var base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     var dateObj = null;
+    function dateLabel(dd) {
+      try {
+        if (typeof fmtRuDT === "function" && typeof fmtDateCompact === "function") return fmtDateCompact(fmtRuDT(dd), false);
+      } catch (e) {}
+      return dd.toLocaleDateString();
+    }
+    function pushDate(dd, id) {
+      var act = isOn(id);
+      if (act && !dateObj) dateObj = dd;
+      out.hasDate = true; out.act.date = out.act.date || act;
+      if (!out.chips.some(function (c) { return c.id === id; })) out.chips.push({ id: id, type: "date", label: "Дата: " + dateLabel(dd), active: act });
+      return act;
+    }
     removeRe(/(^|\s)(через\s+неделю|через\s+\d+\s*дн[а-я]*|послезавтра|сегодня|завтра)(?=\s)/gi, function (a) {
       var t = smartNorm(a[2]);
       var dd = new Date(base.getFullYear(), base.getMonth(), base.getDate());
@@ -140,41 +189,42 @@
       else if (t === "послезавтра") dd.setDate(dd.getDate() + 2);
       else if (t.indexOf("неделю") !== -1) dd.setDate(dd.getDate() + 7);
       else { var m = t.match(/(\d+)/); dd.setDate(dd.getDate() + (m ? Number(m[1]) : 1)); }
-      if (!dateObj) dateObj = dd;
-      out.hasDate = true;
-      out.chips.push({ type: "date", label: "Дата: " + (typeof fmtDateCompact === "function" ? fmtDateCompact((typeof fmtRuDT === "function" ? fmtRuDT(dd) : dd.toLocaleString()), false) : dd.toLocaleDateString()) });
+      return pushDate(dd, "date:" + (typeof fmtRuDT === "function" ? fmtRuDT(dd).slice(0, 10) : t));
     });
     removeRe(/(^|\s)(понедельник|вторник|среда|среду|четверг|пятница|пятницу|суббота|субботу|воскресенье|пн|вт|ср|чт|пт|сб|вс)(?=\s)/gi, function (a) {
       var t = smartNorm(a[2]), wd = smartWeekdayIndex(t);
-      if (wd === null) return;
+      if (wd === null) return true;
       var dd = new Date(base.getFullYear(), base.getMonth(), base.getDate());
       var add = (wd - dd.getDay() + 7) % 7; if (add === 0) add = 7;
       dd.setDate(dd.getDate() + add);
-      if (!dateObj) dateObj = dd;
-      out.hasDate = true;
-      out.chips.push({ type: "date", label: "Дата: " + (typeof fmtDateCompact === "function" ? fmtDateCompact((typeof fmtRuDT === "function" ? fmtRuDT(dd) : dd.toLocaleString()), false) : dd.toLocaleDateString()) });
+      return pushDate(dd, "date:" + (typeof fmtRuDT === "function" ? fmtRuDT(dd).slice(0, 10) : t));
     });
     removeRe(/(^|\s)(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?(?=\s)/g, function (a) {
       var d = Number(a[2]), m = Number(a[3]), yRaw = a[4];
       var y = yRaw ? Number(yRaw) : now.getFullYear();
       if (y < 100) y += 2000;
       var dd = new Date(y, m - 1, d);
-      if (dd.getFullYear() !== y || dd.getMonth() !== m - 1 || dd.getDate() !== d) return;
-      if (!dateObj) dateObj = dd;
-      out.hasDate = true;
-      out.chips.push({ type: "date", label: "Дата: " + (typeof fmtDateCompact === "function" ? fmtDateCompact(fmtRuDT(dd), false) : d + "." + m) });
+      if (dd.getFullYear() !== y || dd.getMonth() !== m - 1 || dd.getDate() !== d) return true;
+      return pushDate(dd, "date:" + d + "." + m + "." + y);
     });
-    var timeH = null, timeM = 0;
+    var timeH = null, timeM = 0, timeChipOn = false;
+    function pushTime(h, m) {
+      var id = "time:" + h + ":" + m, act = isOn(id);
+      if (timeH === null && act) { timeH = h; timeM = m; }
+      if (act) out.act.time = true;
+      out.hasTime = true;
+      if (!out.chips.some(function (c) { return c.id === id; })) out.chips.push({ id: id, type: "time", label: "Время: " + (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m, active: act });
+      return act;
+    }
     removeRe(/(^|\s)(?:в\s+)?([01]?\d|2[0-3])(?::|\.)([0-5]\d)(?=\s)/gi, function (a) {
-      var h = Number(a[2]), m = Number(a[3]);
-      if (timeH === null) { timeH = h; timeM = m; out.hasTime = true; out.chips.push({ type: "time", label: "Время: " + (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m }); }
+      return pushTime(Number(a[2]), Number(a[3]));
     });
     if (timeH === null) {
       removeRe(/(^|\s)в\s+([01]?\d|2[0-3])(?=\s)/gi, function (a) {
-        if (timeH === null) { timeH = Number(a[2]); timeM = 0; out.hasTime = true; out.chips.push({ type: "time", label: "Время: " + (timeH < 10 ? "0" : "") + timeH + ":00" }); }
+        return pushTime(Number(a[2]), 0);
       });
     }
-    if (dateObj || timeH !== null) {
+    if ((dateObj && out.act.date) || (timeH !== null && out.act.time)) {
       var dt = dateObj ? new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()) : new Date(base.getFullYear(), base.getMonth(), base.getDate());
       if (timeH !== null) dt.setHours(timeH, timeM, 0, 0); else dt.setHours(0, 0, 0, 0);
       out.date = (typeof fmtRuDT === "function") ? fmtRuDT(dt) : dt.toISOString();
@@ -184,40 +234,68 @@
   }
   window.parseSmartTaskInput = parseSmartTaskInput;
 
-  function onSmartTaskInput(val) {
-    var pv = uxById("smartPreview"); if (!pv) return;
-    var p = parseSmartTaskInput(val);
-    if (!p.chips.length && !p.text) { pv.innerHTML = ""; pv.classList.remove("show"); return; }
+  function smartChipsHtml(p) {
     var html = "";
-    p.chips.forEach(function (c) { html += '<span class="smart-chip smart-' + uxEsc(c.type) + '">' + uxEsc(c.label) + '</span>'; });
-    if (p.text) html += '<span class="smart-chip smart-text">Задача: ' + uxEsc(p.text.slice(0, 48)) + (p.text.length > 48 ? "…" : "") + '</span>';
+    (p.chips || []).forEach(function (c) {
+      html += '<button type="button" class="smart-chip smart-' + uxEsc(c.type) + (c.active ? '' : ' inactive') + '" data-chip-id="' + uxEsc(c.id) + '" onclick="toggleSmartChip(this.getAttribute(\'data-chip-id\'))" title="' + (c.active ? 'Нажмите, чтобы не применять' : 'Нажмите, чтобы применить') + '">' + uxEsc(c.label) + '</button>';
+    });
+    if (p.text) html += '<span class="smart-chip smart-text">' + uxEsc(p.text.slice(0, 48)) + (p.text.length > 48 ? "…" : "") + '</span>';
+    return html;
+  }
+  function renderSmartPreview(p) {
+    var pv = uxById("smartPreview"); if (!pv) return;
+    var html = smartChipsHtml(p || parseSmartTaskInput(""));
     pv.innerHTML = html;
     pv.classList.toggle("show", !!html);
   }
+  function onSmartTaskInput(val) {
+    var pv = uxById("smartPreview"); if (!pv) return;
+    if (typeof val === "undefined") { var t = uxById("f_t"); val = t ? t.value : ""; }
+    var p = parseSmartTaskInput(val);
+    renderSmartPreview(p);
+  }
   window.onSmartTaskInput = onSmartTaskInput;
+  function toggleSmartChip(id) {
+    if (!id) return;
+    var t = uxById("f_t");
+    var p = parseSmartTaskInput(t ? t.value : "");
+    if (!p.chips.some(function (c) { return c.id === id; })) return;
+    if (smartInactive[id]) delete smartInactive[id]; else smartInactive[id] = 1;
+    onSmartTaskInput(t ? t.value : "");
+  }
+  window.toggleSmartChip = toggleSmartChip;
 
   function applySmartTaskInput() {
-    var inp = uxById("f_smart"); if (!inp) return;
-    var p = parseSmartTaskInput(inp.value);
-    if (!p.text && !p.hasDate && !p.hasTime && !p.priority && !p.category && !p.executor) { return; }
-    var t = uxById("f_t");
-    if (t && p.text) {
-      var cur = String(t.value || "").trim();
-      t.value = cur ? (cur + " " + p.text) : p.text;
-      if (typeof autoGrow === "function") autoGrow(t);
+    var t = uxById("f_t"); if (!t) return;
+    var p = parseSmartTaskInput(t.value);
+    var activeChips = (p.chips || []).filter(function (c) { return c.active; });
+    if (!activeChips.length && !p.hasDate && !p.hasTime && !p.act.rem) {
+      try { if (typeof showToast === "function") showToast("Нечего распознавать — добавьте дату, #категорию, @сотрудника или !приоритет"); } catch (e) {}
+      return;
     }
-    if ((p.hasDate || p.hasTime) && p.date) {
-      var dEl = uxById("f_d");
-      if (dEl) dEl.value = (typeof toInDT === "function") ? toInDT(p.date) : dEl.value;
+    var filled = [];
+    t.value = p.text;
+    if (typeof autoGrow === "function") autoGrow(t);
+    if (p.act.date || p.act.time) {
+      if (p.date) {
+        var dEl = uxById("f_d");
+        if (dEl) dEl.value = (typeof toInDT === "function") ? toInDT(p.date) : dEl.value;
+        filled.push("дата");
+      }
     }
-    if (p.priority) { if (typeof setSelectValue === "function") setSelectValue("f_p", p.priority); }
-    if (p.category) { if (typeof setSelectValue === "function") setSelectValue("f_c", p.category); }
-    if (p.executor) { if (typeof setSelectValue === "function") setSelectValue("f_e", p.executor); if (typeof syncTaskEmpClear === "function") syncTaskEmpClear("f_e"); }
+    if (p.act.priority && p.priority) { if (typeof setSelectValue === "function") setSelectValue("f_p", p.priority); filled.push("приоритет"); }
+    if (p.act.category && p.category) { if (typeof setSelectValue === "function") setSelectValue("f_c", p.category); filled.push("категория"); }
+    if (p.act.executor && p.executor) { if (typeof setSelectValue === "function") setSelectValue("f_e", p.executor); if (typeof syncTaskEmpClear === "function") syncTaskEmpClear("f_e"); filled.push("исполнитель"); }
+    if (p.act.rem && p.hasRem) {
+      var rem = uxById("f_rem_on");
+      if (rem) { rem.checked = true; if (typeof toggleRemField === "function") toggleRemField(true); }
+      filled.push("напоминание");
+    }
     try { if (typeof cardDirty !== "undefined") cardDirty = true; } catch (e) {}
+    try { if (typeof autoGrow === "function") autoGrow(t); } catch (e2) {}
     if (typeof refreshFormSummary === "function") refreshFormSummary();
-    inp.value = "";
-    onSmartTaskInput("");
-    try { if (typeof showToast === "function") showToast("Заполнено: " + (p.chips.map(function (c) { return c.label; }).join(" · ") || p.text.slice(0, 40))); } catch (e) {}
+    onSmartTaskInput(t.value);
+    try { if (typeof showToast === "function") showToast(filled.length ? ("Заполнено: " + filled.join(", ")) : "Текст обновлён"); } catch (e) {}
   }
   window.applySmartTaskInput = applySmartTaskInput;
 
@@ -248,7 +326,7 @@
         uxCounterState[key] = num;
         if (prev === undefined || Math.abs(prev - num) < 0.005 || reduce) continue;
         (function (node, from, to, orig, isMoney) {
-          var start = null, dur = 460;
+          var start = null, dur = 180;
           function frame(ts) {
             if (start === null) start = ts;
             var p = Math.min(1, (ts - start) / dur);
@@ -406,201 +484,6 @@
   }
   window.onSyncConflicts = onSyncConflicts;
 
-  /* ---------- 10. Command palette ---------- */
-  var cmdDefs = [
-    { id: "tab:Today", label: "Открыть «Мой день»", group: "Страницы", hint: "Сводка на сегодня", icon: "▦", run: function(){ switchTab("Today"); } },
-    { id: "tab:All", label: "Открыть дела", group: "Страницы", hint: "Задачи и напоминания", icon: "☷", run: function(){ switchTab("All"); } },
-    { id: "tab:Notes", label: "Открыть блокнот", group: "Страницы", hint: "Заметки", icon: "▤", run: function(){ switchTab("Notes"); } },
-    { id: "tab:Vacations", label: "Открыть отпуска", group: "Страницы", hint: "График сотрудников", icon: "♧", run: function(){ switchTab("Vacations"); } },
-    { id: "tab:Expenses", label: "Открыть расходы", group: "Страницы", hint: "Расходы и статистика", icon: "₽", run: function(){ switchTab("Expenses"); } },
-    { id: "tab:Buy", label: "Открыть списки покупок", group: "Страницы", hint: "Покупки и сборы", icon: "☑", run: function(){ switchTab("Buy"); } },
-    { id: "tab:Settings", label: "Открыть настройки", group: "Страницы", hint: "Подключения и оформление", icon: "⚙", run: function(){ switchTab("Settings"); } },
-    { id: "new:All", label: "Новое дело", group: "Создать", hint: "Добавить задачу", icon: "+", run: function(){ switchTab("All"); setTimeout(openCreateModal, 100); } },
-    { id: "new:Notes", label: "Новая заметка", group: "Создать", hint: "Записать мысль", icon: "+", run: function(){ switchTab("Notes"); setTimeout(openCreateModal, 100); } },
-    { id: "new:Buy", label: "Новый список покупок", group: "Создать", hint: "Создать список", icon: "+", run: function(){ switchTab("Buy"); setTimeout(openCreateModal, 100); } },
-    { id: "new:Expenses", label: "Новый расход", group: "Создать", hint: "Добавить расход", icon: "+", run: function(){ switchTab("Expenses"); setTimeout(openCreateModal, 100); } },
-    { id: "sync", label: "Синхронизировать сейчас", group: "Действия", hint: "Обновить Google Таблицу", icon: "↻", run: function(){ closeCommandPalette(); setTimeout(function(){ if(typeof doPullRefresh === "function") doPullRefresh(); else syncSheetData(true); }, 80); } },
-    { id: "history", label: "История синхронизации", group: "Действия", hint: "Последние загрузки и выгрузки", icon: "◷", run: function(){ closeCommandPalette(); setTimeout(openSyncHistoryModal, 80); } },
-    { id: "conflicts", label: "Разрешить конфликты", group: "Действия", hint: "Выбрать версию изменений", icon: "⚡", run: function(){ closeCommandPalette(); setTimeout(openConflictResolver, 80); } },
-    { id: "theme", label: "Переключить тему", group: "Действия", hint: "Светлая / тёмная / авто", icon: "◐", run: function(){ setThemeMode(themeMode === "dark" ? "light" : themeMode === "light" ? "auto" : "dark"); closeCommandPalette(); } },
-    { id: "daily:morning", label: "Сценарий: Утро", group: "Сценарии", hint: "Обзор дня и просрочек", icon: "☀", run: function(){ runDailyScenario("morning"); } },
-    { id: "daily:close", label: "Сценарий: Закрыть день", group: "Сценарии", hint: "Разобрать невыполненные дела", icon: "✓", run: function(){ runDailyScenario("close"); } }
-  ];
-  var cmdFiltered = cmdDefs.slice(), cmdIndex = 0, cmdOpen = false;
-  function cmdNorm(s) { return String(s || "").toLowerCase().replace(/ё/g,"е").trim(); }
-  function cmdRender() {
-    var box = uxById("commandList"); if (!box) return;
-    if (!cmdFiltered.length) { box.innerHTML = '<div class="command-empty">Ничего не найдено</div>'; return; }
-    var lastGroup = "";
-    box.innerHTML = cmdFiltered.map(function(c, i) {
-      var head = c.group !== lastGroup ? '<div class="command-group">' + uxEsc(c.group) + '</div>' : "";
-      lastGroup = c.group;
-      return head + '<button type="button" class="command-item ' + (i === cmdIndex ? "active" : "") + '" data-cmd="' + i + '" onclick="runCommandPaletteItem(' + i + ')"><span class="command-icon">' + uxEsc(c.icon) + '</span><span class="command-copy"><b>' + uxEsc(c.label) + '</b><small>' + uxEsc(c.hint) + '</small></span><kbd>↵</kbd></button>';
-    }).join("");
-    var active = box.querySelector(".command-item.active"); if (active && active.scrollIntoView) active.scrollIntoView({ block: "nearest" });
-  }
-  function filterCommandPalette(q) {
-    q = cmdNorm(q);
-    cmdFiltered = !q ? cmdDefs.slice() : cmdDefs.map(function(c){
-      var terms = cmdNorm(c.label + " " + c.group + " " + c.hint).split(/\s+/).filter(Boolean);
-      var score = 0;
-      q.split(/\s+/).forEach(function(part){ if(!part)return; if(cmdNorm(c.label).indexOf(part)===0)score+=5; else if(terms.some(function(t){return t.indexOf(part)===0;}))score+=3; else if(terms.some(function(t){return t.indexOf(part)>=0;}))score+=1; else score-=10; });
-      return { item:c, score:score };
-    }).filter(function(x){return x.score>0;}).sort(function(a,b){return b.score-a.score;}).map(function(x){return x.item;});
-    cmdIndex = 0; cmdRender();
-  }
-  window.filterCommandPalette = filterCommandPalette;
-  function openCommandPalette() {
-    var ov = uxById("commandPalette"), inp = uxById("commandSearch"); if (!ov) return;
-    closePageChooser();
-    cmdOpen = true; cmdFiltered = cmdDefs.slice(); cmdIndex = 0;
-    ov.classList.add("show"); ov.setAttribute("aria-hidden", "false"); document.body.classList.add("command-open");
-    if (inp) { inp.value = ""; cmdRender(); setTimeout(function(){ inp.focus(); }, 40); }
-  }
-  window.openCommandPalette = openCommandPalette;
-  function closeCommandPalette() {
-    var ov = uxById("commandPalette"); if (!ov) return;
-    cmdOpen = false; ov.classList.remove("show"); ov.setAttribute("aria-hidden", "true"); document.body.classList.remove("command-open");
-  }
-  window.closeCommandPalette = closeCommandPalette;
-  function runCommandPaletteItem(i) {
-    var item = cmdFiltered[i]; if (!item) return;
-    closeCommandPalette();
-    item.run();
-  }
-  window.runCommandPaletteItem = runCommandPaletteItem;
-  function commandPaletteKey(e) {
-    if (e.key === "ArrowDown") { e.preventDefault(); cmdIndex = Math.min(cmdFiltered.length - 1, cmdIndex + 1); cmdRender(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); cmdIndex = Math.max(0, cmdIndex - 1); cmdRender(); }
-    else if (e.key === "Enter") { e.preventDefault(); runCommandPaletteItem(cmdIndex); }
-    else if (e.key === "Escape") { e.preventDefault(); closeCommandPalette(); }
-  }
-  window.commandPaletteKey = commandPaletteKey;
-  function initCommandPalette() {
-    document.addEventListener("keydown", function(e) {
-      if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === "k") { e.preventDefault(); cmdOpen ? closeCommandPalette() : openCommandPalette(); return; }
-      if (e.key === "Escape" && cmdOpen) { e.preventDefault(); closeCommandPalette(); }
-    }, true);
-    document.addEventListener("keydown", function(e) {
-      var tag = e.target && e.target.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable)) return;
-      if (e.key === "/") { e.preventDefault(); var si = uxById("searchIn"); if (si) { si.focus(); si.select(); } }
-      if (e.key === "n" && !e.metaKey && !e.ctrlKey && !e.altKey && currentTab !== "Settings") { e.preventDefault(); openCreateModal(); }
-    }, true);
-  }
-  window.initCommandPalette = initCommandPalette;
-
-  /* ---------- 11. My Day context panel ---------- */
-  function localDayKey(date) { return date.getFullYear()+"-"+pad2(date.getMonth()+1)+"-"+pad2(date.getDate()); }
-  function updateTodayPeek() {
-    var el = uxById("todayPeek"); if (!el || typeof appData === "undefined") return;
-    var today = getTZNow(), key = localDayKey(today), tasks = (appData.All || []).filter(function(t){ return t && !t.Удалена && isTaskActive(t); });
-    var due = [], overdue = [], doneToday = Number(localStorage.getItem("md_done_today_"+key) || 0);
-    tasks.forEach(function(t){ var d=parseRuDate(t.ДатаВыполнения); if(!d)return; var dk=localDayKey(d); if(dk===key)due.push(t); else if(dk<key)overdue.push(t); });
-    due.sort(function(a,b){ return (parseRuDate(a.ДатаВыполнения)||0)-(parseRuDate(b.ДатаВыполнения)||0); });
-    var buys=(appData.Buy||[]).filter(function(l){ return l && !l.Удалена && l.Статус!=="Завершен" && l.Статус!=="Отменен"; }).length;
-    var openTasks=due.length+overdue.length, tag=key;
-    var hello=today.getHours()<11?"Доброе утро":today.getHours()<17?"Хорошего дня":"Добрый вечер";
-    el.innerHTML='<div class="today-peek-main"><span class="today-peek-hello">'+hello+'</span><span class="today-peek-date">'+uxEsc(DAYS_RU[today.getDay()]+", "+pad2(today.getDate())+" "+MONTHS_RU[today.getMonth()])+'</span></div><div class="today-peek-stats"><button type="button" class="today-stat '+(overdue.length?"urgent":"")+'" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>'+overdue.length+'</b><small>просрочено</small></button><button type="button" class="today-stat" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'today\')"><b>'+due.length+'</b><small>на сегодня</small></button><button type="button" class="today-stat" onclick="switchTab(\'Buy\')"><b>'+buys+'</b><small>списка</small></button><span class="today-streak" title="Выполнено сегодня">✓ '+doneToday+'</span></div>';
-    el.classList.toggle("show", currentTab === "All" && !document.body.classList.contains("modal-open"));
-    el.setAttribute("data-day", tag);
-  }
-  window.updateTodayPeek = updateTodayPeek;
-  function completeDailyTask(id) {
-    var key=localDayKey(getTZNow()), k="md_done_today_"+key, n=Number(localStorage.getItem(k)||0);
-    try { localStorage.setItem(k,String(n+1)); } catch(e) {}
-    if(typeof updateTodayPeek==="function")updateTodayPeek();
-  }
-  window.completeDailyTask = completeDailyTask;
-
-  /* ---------- 12. Guided daily scenarios ---------- */
-  var scenarioStepIndex = 0;
-  function refreshScenarioDock() {
-    var el=uxById("scenarioDock"); if(!el)return;
-    el.classList.toggle("show", currentTab==="All" && !document.body.classList.contains("modal-open") && !document.body.classList.contains("tab-settings"));
-  }
-  window.refreshScenarioDock = refreshScenarioDock;
-  function runDailyScenario(name) {
-    var sc = uxById("scenarioNextBtn"); if(sc)sc.dataset.mode=name;
-    if(name==="shopping"){ switchTab("Buy"); setTimeout(function(){ if(!(appData.Buy||[]).some(function(x){return x&&!x.Удалена&&x.Статус!=="Завершен"&&x.Статус!=="Отменен";}))openCreateModal(); },240); return; }
-    switchTab("All");
-    setTimeout(function(){
-      var tasks=(appData.All||[]).filter(function(t){return t&&!t.Удалена&&isTaskActive(t);});
-      var now=getTZNow(), today=localDayKey(now);
-      tasks.sort(function(a,b){var da=parseRuDate(a.ДатаВыполнения),db=parseRuDate(b.ДатаВыполнения);return (da?da.getTime():Infinity)-(db?db.getTime():Infinity);});
-      var focus=name==="close"?tasks.filter(function(t){var d=parseRuDate(t.ДатаВыполнения);return !d||localDayKey(d)<=today;}):tasks.filter(function(t){var d=parseRuDate(t.ДатаВыполнения);return !d||localDayKey(d)<=today;});
-      if(!focus.length){ if(typeof showToast==="function")showToast(name==="close"?"На сегодня всё закрыто ✨":"План на сегодня пуст — отличное время для фокуса"); return; }
-      scenarioStepIndex=0;
-      var label=name==="close"?"Разберём незавершённые дела":"Начнём с ближайшего дела";
-      if(typeof showToast==="function")showToast(label+" · "+focus.length+" в списке");
-      var next=focus[0], found=(appData.All||[]).findIndex(function(t){return t&&t.Идентификатор===next.Идентификатор;});
-      if(found>=0){var w=document.querySelector('.sw-wrap[data-tab="All"][data-idx="'+found+'"]'); if(w&&w.scrollIntoView)w.scrollIntoView({behavior:"smooth",block:"center"}); setTimeout(function(){if(w&&w.classList.contains("stack-item")&&!w.classList.contains("stack-top")){var st=w.closest(".card-stack");if(st)setStackExpanded(st.getAttribute("data-stack-key"),true);}},250);}
-      var btn=uxById("scenarioNextBtn"); if(btn){btn.classList.add("show");btn.dataset.mode=name;btn.dataset.count=String(focus.length);}
-    },260);
-  }
-  window.runDailyScenario=runDailyScenario;
-  function scenarioNext() {
-    var b=uxById("scenarioNextBtn");if(!b)return;
-    var all=(appData.All||[]).filter(function(t){return t&&!t.Удалена&&isTaskActive(t);});
-    var now=getTZNow(),today=localDayKey(now);
-    var list=all.filter(function(t){var d=parseRuDate(t.ДатаВыполнения);return !d||localDayKey(d)<=today;});
-    if(b.dataset.mode==="close"){
-      var picked=list[scenarioStepIndex];
-      if(picked){picked.СтатусДела="Выполнено";picked.Выполнено=true;queueSheetUpsert("All",picked);saveSt();completeDailyTask(picked.Идентификатор);if(typeof uxCelebrateFrom==="function")uxCelebrateFrom(document.getElementById("todayPeek"));}
-      list=(appData.All||[]).filter(function(t){return t&&!t.Удалена&&isTaskActive(t);}).filter(function(t){var d=parseRuDate(t.ДатаВыполнения);return !d||localDayKey(d)<=today;});
-      if(!list.length){b.classList.remove("show");showToast("День закрыт — отличная работа ✨");if(typeof renderCurrentTab==="function")renderCurrentTab();return;}
-      scenarioStepIndex=-1;
-    }
-    scenarioStepIndex++;
-    if(scenarioStepIndex>=list.length){b.classList.remove("show");showToast("Отличная работа — обзор завершён ✨");return;}
-    var it=list[scenarioStepIndex], idx=appData.All.findIndex(function(t){return t&&t.Идентификатор===it.Идентификатор;});
-    if(idx>=0){var w=document.querySelector('.sw-wrap[data-tab="All"][data-idx="'+idx+'"]');if(w&&w.scrollIntoView)w.scrollIntoView({behavior:"smooth",block:"center"});}
-    showToast("Следующее дело · "+(scenarioStepIndex+1)+" из "+list.length);
-  }
-  window.scenarioNext=scenarioNext;
-  function updateScenarioNextVisibility(){var b=uxById("scenarioNextBtn");if(b&&currentTab!=="All")b.classList.remove("show");}
-  window.updateScenarioNextVisibility=updateScenarioNextVisibility;
-
-  /* ---------- 13. Native speech input ---------- */
-  function startSmartVoiceInput() {
-    var Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!Speech){if(typeof showToast==="function")showToast("Голосовой ввод недоступен в этом браузере");return;}
-    var rec=new Speech();rec.lang="ru-RU";rec.interimResults=true;rec.maxAlternatives=1;
-    var field=uxById("f_smart");if(!field)return;
-    var original=field.value||"";
-    rec.onstart=function(){document.body.classList.add("voice-listening");if(typeof showToast==="function")showToast("Слушаю… говорите естественно");};
-    rec.onresult=function(ev){var text="";for(var i=ev.resultIndex;i<ev.results.length;i++)text+=ev.results[i][0].transcript;field.value=(original?original+" ":"")+text;onSmartTaskInput(field.value);};
-    rec.onerror=function(ev){document.body.classList.remove("voice-listening");if(typeof showToast==="function")showToast(ev.error==="not-allowed"?"Разрешите микрофон для голосового ввода":"Не удалось распознать речь");};
-    rec.onend=function(){document.body.classList.remove("voice-listening");};
-    try{rec.start();}catch(e){if(typeof showToast==="function")showToast("Не удалось запустить микрофон");}
-  }
-  window.startSmartVoiceInput=startSmartVoiceInput;
-
-  /* ---------- 14. Reminder / task swipe gesture ---------- */
-  function initTaskDaySwipe() {
-    var x0=0,y0=0,t0=0,active=false,target=null;
-    document.addEventListener("pointerdown",function(e){
-      var c=e.target&&e.target.closest?e.target.closest(".task-stack .stack-top .card"):null;
-      if(!c||currentTab!=="All"||document.body.classList.contains("modal-open"))return;
-      target=c;x0=e.clientX;y0=e.clientY;t0=Date.now();active=true;
-    },{passive:true});
-    document.addEventListener("pointerup",function(e){
-      if(!active||!target)return;
-      var dx=e.clientX-x0,dy=e.clientY-y0,dt=Date.now()-t0,card=target;active=false;target=null;
-      if(Math.abs(dy)>58&&Math.abs(dy)>Math.abs(dx)*1.25&&dt<650){
-        var wrap=card.closest(".sw-wrap"),idx=wrap?Number(wrap.dataset.idx):-1,item=idx>=0?(appData.All||[])[idx]:null;
-        if(!item)return;
-        if(dy<0){
-          var d=new Date(getTZNow().getTime()+86400000);d.setHours(0,0,0,0);item.ДатаВыполнения=fmtRuDT(d);queueSheetUpsert("All",item);saveSt();renderCurrentTab();showToast("Перенесено на завтра");
-        }else{
-          var dd=new Date(getTZNow().getTime());dd.setHours(0,0,0,0);var plus=dd.getDay()===5?3:dd.getDay()===6?2:1;dd.setDate(dd.getDate()+plus);item.ДатаВыполнения=fmtRuDT(dd);queueSheetUpsert("All",item);saveSt();renderCurrentTab();showToast("Перенесено на следующий рабочий день");
-        }
-      }
-    },{passive:true});
-    document.addEventListener("pointercancel",function(){active=false;target=null;},{passive:true});
-  }
-  window.initTaskDaySwipe=initTaskDaySwipe;
-
   /* ---------- 7. IndexedDB snapshot ---------- */
   var uxIdbTimer = null, uxIdbDb = null;
   function uxIdbOpen(cb) {
@@ -654,29 +537,12 @@
       if (typeof URLSearchParams === "undefined") return;
       var sp = new URLSearchParams(location.search || "");
       var tab = sp.get("tab"), action = sp.get("action"), rem = sp.get("rem");
-      var shared = [sp.get("title"), sp.get("text"), sp.get("url")].filter(function (x) { return !!x; }).join(" ").trim();
-      var command = sp.get("command"), scenario = sp.get("scenario");
-      if (!tab && !action && !shared && !command && !scenario) return;
+      if (!tab && !action) return;
       var valid = ["Today", "All", "Notes", "Vacations", "Expenses", "Buy", "Settings"];
       if (tab && valid.indexOf(tab) !== -1 && typeof switchTab === "function" && typeof currentTab !== "undefined" && tab !== currentTab) switchTab(tab);
       setTimeout(function () {
-        if (scenario) { runDailyScenario(scenario); return; }
-        if (command) {
-          if (command === "new-task") { switchTab("All"); setTimeout(openCreateModal, 100); }
-          else if (command === "new-note") { switchTab("Notes"); setTimeout(openCreateModal, 100); }
-          else if (command === "new-buy") { switchTab("Buy"); setTimeout(openCreateModal, 100); }
-          else if (command === "expenses") switchTab("Expenses");
-          else if (command === "sync") { if(typeof doPullRefresh==="function")doPullRefresh(); else syncSheetData(true); }
-          else if (command === "history") openSyncHistoryModal();
-          return;
-        }
-        if (action === "new" || shared) {
+        if (action === "new") {
           if (typeof openCreateModal === "function") openCreateModal();
-          if (shared) setTimeout(function () {
-            var t = uxById("f_t");
-            if (t && !String(t.value || "").trim()) { t.value = shared.slice(0, 1000); if (typeof autoGrow === "function") autoGrow(t); if (typeof refreshFormSummary === "function") refreshFormSummary(); }
-            else { var si = uxById("f_smart"); if (si) { si.value = shared; onSmartTaskInput(shared); } }
-          }, 80);
         } else if (action === "sync") {
           if (typeof doPullRefresh === "function") doPullRefresh(); else if (typeof syncSheetData === "function") syncSheetData(true);
         } else if (action === "history") openSyncHistoryModal();
@@ -691,48 +557,9 @@
   window.handleLaunchParams = handleLaunchParams;
   if (window && typeof window.addEventListener === "function") window.addEventListener("load", function(){ setTimeout(handleLaunchParams, 140); });
 
-  /* ---------- 9. Card -> modal morph via View Transitions ---------- */
-  var uxMorphSrc = null, uxMorphAt = 0, uxMorphBound = false;
-  function patchModalMorph() {
-    if (uxMorphBound) return;
-    if (typeof window.openModalSheet !== "function") return;
-    uxMorphBound = true;
-    var orig = window.openModalSheet;
-    document.addEventListener("pointerdown", function (e) {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      var t = e.target;
-      if (!t || !t.closest) { uxMorphSrc = null; return; }
-      uxMorphSrc = t.closest("#fabBtn") || t.closest(".sw-wrap .card") || t.closest(".exp-today-add") || null;
-      uxMorphAt = Date.now();
-    }, true);
-    window.openModalSheet = function () {
-      var args = arguments;
-      var src = uxMorphSrc, fresh = (Date.now() - uxMorphAt) < 1200;
-      uxMorphSrc = null;
-      var m = uxById("mSheet"), ov = uxById("mOv");
-      var reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (!src || !fresh || !src.isConnected || !m || !ov || reduce || typeof document.startViewTransition !== "function" || document.hidden) {
-        return orig.apply(window, args);
-      }
-      try {
-        src.style.viewTransitionName = "md-card-morph";
-        var vt = document.startViewTransition(function () {
-          try { src.style.viewTransitionName = ""; m.style.viewTransitionName = "md-card-morph"; } catch (e) {}
-          orig.apply(window, args);
-        });
-        var clear = function () { try { m.style.viewTransitionName = ""; src.style.viewTransitionName = ""; } catch (e) {} };
-        if (vt && vt.finished && vt.finished.then) vt.finished.then(clear, clear); else setTimeout(clear, 520);
-      } catch (e) {
-        try { src.style.viewTransitionName = ""; } catch (e2) {}
-        return orig.apply(window, args);
-      }
-    };
-  }
-
   /* ---------- 10. Init ---------- */
   function uxInit() {
     try { initTouchSpotlight(); } catch (e) {}
-    try { patchModalMorph(); } catch (e) {}
     try { restoreIdbSnapshotIfNeeded(); } catch (e) {}
     try { scheduleIdbSnapshot(); } catch (e) {}
     try { if (typeof applyDayAccent === "function") applyDayAccent(); } catch (e) {}
@@ -745,7 +572,6 @@
     setTimeout(function () {
       try { if (typeof animateCounters === "function") animateCounters(); } catch (e) {}
       try { if (typeof applyDayAccent === "function") applyDayAccent(); } catch (e) {}
-      try { if (!uxMorphBound) patchModalMorph(); } catch (e) {}
     }, 80);
   });
 })();

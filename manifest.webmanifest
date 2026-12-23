@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "Мои дела",
   "short_name": "Мои дела",
   "description": "Дела, заметки, отпуска, расходы и списки — офлайн и в Google Таблице",
@@ -11,51 +11,33 @@
   "background_color": "#000000",
   "theme_color": "#000000",
   "icons": [
-    { "src": "icon-192.png?v=2", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ],
-  "shortcuts": [
     {
-      "name": "Новое дело",
-      "short_name": "Дело",
-      "description": "Создать новое дело",
-      "url": "./index.html?command=new-task",
-      "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
+      "src": "icon-192.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "name": "Новая заметка",
-      "short_name": "Заметка",
-      "description": "Создать заметку в блокноте",
-      "url": "./index.html?command=new-note",
-      "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
+      "src": "icon-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "name": "Списки покупок",
-      "short_name": "Списки",
-      "description": "Открыть списки",
-      "url": "./index.html?command=new-buy",
-      "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
-    },
-    {
-      "name": "Синхронизировать",
-      "short_name": "Синхронизация",
-      "description": "Обновить данные из Google Таблицы",
-      "url": "./index.html?command=sync",
-      "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
-    },
-    {
-      "name": "Мой день",
-      "short_name": "Мой день",
-      "description": "Сводка на сегодня",
-      "url": "./index.html?tab=Today",
-      "icons": [{ "src": "icon-192.png?v=2", "sizes": "192x192" }]
+      "src": "icon-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "share_target": {
     "action": "./index.html",
     "method": "GET",
     "enctype": "application/x-www-form-urlencoded",
-    "params": { "title": "title", "text": "text", "url": "url" }
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
   }
 }
