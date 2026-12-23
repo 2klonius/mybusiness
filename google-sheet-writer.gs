@@ -204,23 +204,22 @@ function readChangedRows(sh, tz) {
   }
   return { header: header, rows: rows };
 }
-function readDeletedIds(ss, tz, kind) {
+function readDeletedChanges(ss, tz, kind) {
   var dsh = ss.getSheetByName("Deleted");
-  if (!dsh || dsh.getLastRow() < 2 || dsh.getLastColumn() < 1) return [];
+  if (!dsh || dsh.getLastRow() < 2 || dsh.getLastColumn() < 1) return { ids: [], versions: {} };
   var vals = dsh.getRange(1, 1, dsh.getLastRow(), dsh.getLastColumn()).getValues();
   var head = vals[0].map(function(x) { return sheetCellText(x, tz); });
-  var iP = head.indexOf("ДляPWA"), iId = head.indexOf("Идентификатор"), iList = head.indexOf("Лист");
-  if (iP < 0 || iId < 0) return [];
-  var out = [], seen = {};
+  var iP = head.indexOf("ДляPWA"), iId = head.indexOf("Идентификатор"), iList = head.indexOf("Лист"), iVer = head.indexOf("Версия");
+  if (iP < 0 || iId < 0) return { ids: [], versions: {} };
+  var out = [], versions = {}, seen = {};
   for (var r = 1; r < vals.length; r++) {
     if (String(vals[r][iP] || "").trim() !== "1") continue;
     if (kind && iList >= 0 && String(vals[r][iList] || "").trim().toLowerCase() !== String(kind).trim().toLowerCase()) continue;
-    var id = String(vals[r][iId] || "").trim();
-    if (!id || seen[id]) continue;
-    seen[id] = 1;
-    out.push(id);
+    var id = String(vals[r][iId] || "").trim(); if (!id) continue;
+    if (!seen[id]) { seen[id] = 1; out.push(id); }
+    if (iVer >= 0) versions[id] = String(sheetCellText(vals[r][iVer], tz) || "").trim();
   }
-  return out;
+  return { ids: out, versions: versions };
 }
 function handleChanges(p) {
   var kind = String((p && p.sheet) || "All");
@@ -233,8 +232,8 @@ function handleChanges(p) {
   var tz = ss.getSpreadsheetTimeZone() || "GMT+3";
   var read = readChangedRows(sh, tz);
   var main = kind === "All" || kind === "Notes" || kind === "Vacations";
-  var deleted = readDeletedIds(ss, tz, main ? kind : "");
-  return { ok: true, sheet: kind, serviceReady: true, header: read.header, rows: read.rows, deleted: deleted };
+  var deleted = readDeletedChanges(ss, tz, main ? kind : "");
+  return { ok: true, sheet: kind, serviceReady: true, header: read.header, rows: read.rows, deleted: deleted.ids, deletedVersions: deleted.versions };
 }
 function handleAllChanges() {
   var kinds = ["All", "Notes", "Vacations", "Expenses", "Buy"];
@@ -262,6 +261,25 @@ function ensureAllHeaders() {
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, ensured: true });
 }
+function pendingSyncIds(sh, cfg, ids) {
+  var wanted = {};
+  (ids || []).forEach(function(id) { id = String(id || "").trim(); if (id) wanted[id] = 1; });
+  var layout = ensureHeaderCols(sh, cfg.expenses ? EXP_HEADER : (cfg.buy ? BUY_HEADER : cfg.header));
+  var c1 = layout.col["Для1С"], c2 = layout.col["ДляPWA"], idCol = layout.col["Идентификатор"];
+  if (!c1 || !c2 || !idCol) return [];
+  var last = sh.getLastRow(); if (last < 2) return [];
+  var vals = sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues(), blocked = {};
+  for (var r = 0; r < vals.length; r++) {
+    var id = String(vals[r][idCol - 1] || "").trim();
+    if (!wanted[id]) continue;
+    if (String(vals[r][c1 - 1] || "").trim() === "1" || String(vals[r][c2 - 1] || "").trim() === "1") blocked[id] = 1;
+  }
+  return Object.keys(blocked);
+}
+function rejectPendingSync(sh, cfg, ids) {
+  var blocked = pendingSyncIds(sh, cfg, ids);
+  return blocked.length ? jsonOut({ ok: false, error: "pending changes must be acknowledged before overwrite", ids: blocked }) : null;
+}
 function handleAck(ss, sh, cfg, payload) {
   var layout = cfg.dicts ? null : ensureHeaderCols(sh, cfg.expenses ? EXP_HEADER : (cfg.buy ? BUY_HEADER : cfg.header));
   if (!layout) return jsonOut({ ok: false, error: "no layout" });
@@ -269,7 +287,9 @@ function handleAck(ss, sh, cfg, payload) {
   var idCol = layout.col["Идентификатор"];
   if (!c2 || !idCol) return jsonOut({ ok: false, error: "no service cols" });
   var ids = normalizeIds(payload.ids || []);
+  var versions = payload.versions || {};
   var deletedIds = normalizeIds(payload.deletedIds || []);
+  var deletedVersions = payload.deletedVersions || {};
   var updated = 0;
   if (ids.length) {
     var wanted = {};
@@ -284,6 +304,8 @@ function handleAck(ss, sh, cfg, payload) {
           if (String(vals[r][iP] || "").trim() !== "1") continue;
           var idv = String(vals[r][iId] || "").trim();
           if (!wanted[idv]) continue;
+          var iVer = head.indexOf("Версия");
+          if (versions[idv] && iVer >= 0 && String(vals[r][iVer] || "").trim() !== String(versions[idv])) continue;
           setTextCell(sh, r + 1, iP + 1, "0");
           updated++;
         }
@@ -297,7 +319,7 @@ function handleAck(ss, sh, cfg, payload) {
       deletedIds.forEach(function(s) { dw[s] = 1; });
       var dvals = dsh.getRange(1, 1, dsh.getLastRow(), dsh.getLastColumn()).getValues();
       var dhead = dvals[0].map(function(x) { return String(x || "").trim(); });
-      var dId = dhead.indexOf("Идентификатор"), dP = dhead.indexOf("ДляPWA"), dList = dhead.indexOf("Лист");
+      var dId = dhead.indexOf("Идентификатор"), dP = dhead.indexOf("ДляPWA"), dList = dhead.indexOf("Лист"), dVer = dhead.indexOf("Версия");
       if (dId >= 0 && dP >= 0) {
         var kind = String(cfg.name || "");
         for (var dr = 1; dr < dvals.length; dr++) {
@@ -305,6 +327,7 @@ function handleAck(ss, sh, cfg, payload) {
           var did = String(dvals[dr][dId] || "").trim();
           if (!dw[did]) continue;
           if (dList >= 0 && kind && String(dvals[dr][dList] || "").trim().toLowerCase() !== kind.toLowerCase()) continue;
+          if (deletedVersions[did] && dVer >= 0 && String(dvals[dr][dVer] || "").trim() !== String(deletedVersions[did])) continue;
           setTextCell(dsh, dr + 1, dP + 1, "0");
           updated++;
         }
@@ -336,7 +359,12 @@ function handlePayload(payload) {
   var action = String(payload.action || "");
   if (action === "ack") return handleAck(ss, sh, cfg, payload);
   if (action === "export") return exportSheet(sh, cfg, payload);
-  if (action === "patch") return patchRows(sh, cfg, payload);
+  if (action === "patch") {
+    var patchIds = (payload.patches || []).map(function(x) { return x && x.id; });
+    var patchBlock = rejectPendingSync(sh, cfg, patchIds);
+    if (patchBlock) return patchBlock;
+    return patchRows(sh, cfg, payload);
+  }
   var tz = ss.getSpreadsheetTimeZone() || "GMT+3";
   var itemList = payload.items || (payload.item ? [payload.item] : []);
   var idList = normalizeIds(payload.ids && payload.ids.length ? payload.ids : itemList.map(function(x) { return x && x.Идентификатор; }).concat(payload.id ? [payload.id] : []));
@@ -345,21 +373,25 @@ function handlePayload(payload) {
     return jsonOut({ ok: false, error: "unknown action" });
   }
   if (cfg.expenses) {
+    var expBlock = rejectPendingSync(sh, cfg, idList); if (expBlock) return expBlock;
     if (action === "upsert") return upsertExpenses(sh, itemList, tz);
     if (action === "delete") return deleteExpenses(ss, sh, idList, itemList, tz);
     return jsonOut({ ok: false, error: "unknown action" });
   }
   if (cfg.buy) {
+    var buyBlock = rejectPendingSync(sh, cfg, idList); if (buyBlock) return buyBlock;
     if (action === "upsert") return upsertBuy(sh, itemList, tz);
     if (action === "delete") return deleteBuy(ss, sh, idList, itemList, tz);
     return jsonOut({ ok: false, error: "unknown action" });
   }
   if (action === "upsert") {
+    var mainBlock = rejectPendingSync(sh, cfg, idList); if (mainBlock) return mainBlock;
     var upRes = upsert(sh, cfg, itemList);
     if (kind === "All") rebuildTaskViews();
     return upRes;
   }
   if (action === "delete") {
+    var delBlock = rejectPendingSync(sh, cfg, idList); if (delBlock) return delBlock;
     archiveMainDeleted(ss, kind, sh, cfg, idList, itemList, tz);
     var delRes = removeRows(sh, cfg, idList);
     if (kind === "All") rebuildTaskViews();

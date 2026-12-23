@@ -72,7 +72,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261223d";
+var APP_VER = "20261224a";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -1875,6 +1875,11 @@ function findPendingSheetItem(kind, id) {
   }
   return null;
 }
+function hasPendingSheetDelete(kind, id) {
+  return readGsQueue().some(function(x) {
+    return x && (x.kind || "All") === kind && x.action === "delete" && String(x.id || "") === String(id);
+  });
+}
 function findAppItem(kind, id) {
   var arr = (appData && appData[kind]) || [];
   for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === String(id)) return arr[i];
@@ -1902,6 +1907,7 @@ function filterIncomingConflicts(kind, items) {
   (items || []).forEach(function(it) {
     if (!it || !it.Идентификатор) return;
     var id = String(it.Идентификатор);
+    if (hasPendingSheetDelete(kind, id)) return;
     var pending = findPendingSheetItem(kind, id);
     if (!pending) { out.push(it); return; }
     var local = findAppItem(kind, id) || pending;
@@ -1916,51 +1922,58 @@ function filterIncomingConflicts(kind, items) {
 function applyIncrementalResponse(kind, resp) {
   if (!resp || resp.serviceReady !== true) return { serviceReady: false, ids: [], deletedIds: [] };
   var header = resp.header || [], rows = resp.rows || [], deleted = (resp.deleted || []).map(function(x) { return String(x || "").trim(); }).filter(function(x) { return !!x; });
+  var deletedVersions = resp.deletedVersions || {};
   var table = gsheetTableFromHeaderRows(header, rows);
   var changedIds = [];
+  var changedVersions = {};
+  var acceptedDeleted = deleted.filter(function(id) { return !findPendingSheetItem(kind, id) && !hasPendingSheetDelete(kind, id); });
   var deletedSet = {};
-  deleted.forEach(function(id) { deletedSet[id] = 1; });
-  deleted.forEach(function(id) { gsDeleteShadow(kind, id); });
+  acceptedDeleted.forEach(function(id) { deletedSet[id] = 1; gsDeleteShadow(kind, id); });
   if (kind === "All") {
     var tasks = rows.length ? mapGSheetAll(table) : [];
-    tasks.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.All)) appData.All = [];
-    removeIdsFromArray(appData.All, deleted);
+    removeIdsFromArray(appData.All, acceptedDeleted);
     var acceptedAll = filterIncomingConflicts("All", tasks.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    acceptedAll.forEach(function(it) { changedIds.push(it.Идентификатор); });
     upsertById(appData.All, acceptedAll, preserveReminder);
     gsSeedShadows("All", acceptedAll);
   } else if (kind === "Notes") {
     var notes = rows.length ? mapGSheetNotes(table) : [];
-    notes.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Notes)) appData.Notes = [];
-    removeIdsFromArray(appData.Notes, deleted);
+    removeIdsFromArray(appData.Notes, acceptedDeleted);
     var acceptedNotes = filterIncomingConflicts("Notes", notes.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    acceptedNotes.forEach(function(it) { changedIds.push(it.Идентификатор); });
     upsertById(appData.Notes, acceptedNotes, preserveNoteFields);
     gsSeedShadows("Notes", acceptedNotes);
   } else if (kind === "Vacations") {
     var vacs = rows.length ? mapGSheetVacations(table) : [];
-    vacs.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Vacations)) appData.Vacations = [];
-    removeIdsFromArray(appData.Vacations, deleted);
+    removeIdsFromArray(appData.Vacations, acceptedDeleted);
     var acceptedVacs = filterIncomingConflicts("Vacations", vacs.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    acceptedVacs.forEach(function(it) { changedIds.push(it.Идентификатор); });
     upsertById(appData.Vacations, acceptedVacs);
     gsSeedShadows("Vacations", acceptedVacs);
   } else if (kind === "Expenses") {
     var docs = rows.length ? mapGSheetExpenses(table) : [];
-    docs.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Expenses)) appData.Expenses = [];
-    removeIdsFromArray(appData.Expenses, deleted);
-    upsertById(appData.Expenses, filterIncomingConflicts("Expenses", docs.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; })));
+    removeIdsFromArray(appData.Expenses, acceptedDeleted);
+    var acceptedDocs = filterIncomingConflicts("Expenses", docs.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    acceptedDocs.forEach(function(it) { changedIds.push(it.Идентификатор); });
+    upsertById(appData.Expenses, acceptedDocs);
   } else if (kind === "Buy") {
     var lists = rows.length ? mapGSheetBuy(table) : [];
-    lists.forEach(function(it) { changedIds.push(it.Идентификатор); });
     if (!Array.isArray(appData.Buy)) appData.Buy = [];
-    removeIdsFromArray(appData.Buy, deleted);
+    removeIdsFromArray(appData.Buy, acceptedDeleted);
     var acceptedBuy = filterIncomingConflicts("Buy", lists.filter(function(it) { return !deletedSet[String(it.Идентификатор)]; }));
+    acceptedBuy.forEach(function(it) { changedIds.push(it.Идентификатор); });
     upsertById(appData.Buy, acceptedBuy, preserveReminder);
     gsSeedShadows("Buy", acceptedBuy);
   }
-  return { serviceReady: true, ids: changedIds, deletedIds: deleted };
+  var vCol = header.indexOf("Версия"), idCol = header.indexOf("Идентификатор");
+  if (vCol >= 0 && idCol >= 0) rows.forEach(function(row) { var rid = String(row[idCol] || "").trim(); if (rid && changedIds.indexOf(rid) !== -1) changedVersions[rid] = String(row[vCol] || "").trim(); });
+  var acceptedDeletedVersions = {};
+  acceptedDeleted.forEach(function(id) { if (deletedVersions[id]) acceptedDeletedVersions[id] = deletedVersions[id]; });
+  return { serviceReady: true, ids: changedIds, deletedIds: acceptedDeleted, versions: changedVersions, deletedVersions: acceptedDeletedVersions };
 }
 async function applyIncrementalChanges() {
   var url = String(appSettings.gsheetWriteUrl || "").trim();
@@ -1996,7 +2009,7 @@ async function applyIncrementalChanges() {
   for (var j = 0; j < resps.length; j++) {
     var applied = applyIncrementalResponse(kinds[j], resps[j]);
     if (applied.ids.length || applied.deletedIds.length) {
-      acks.push(sendGsPayload(url, { action: "ack", sheet: kinds[j], ids: applied.ids, deletedIds: applied.deletedIds }).catch(function() {}));
+      acks.push(sendGsPayload(url, { action: "ack", sheet: kinds[j], ids: applied.ids, deletedIds: applied.deletedIds, versions: applied.versions || {}, deletedVersions: applied.deletedVersions || {} }).catch(function() {}));
     }
   }
   if (acks.length) await Promise.all(acks);
@@ -2131,11 +2144,6 @@ async function syncSheetDataImpl(manual) {
   try {
     syncProgressStart(hadQueue ? "upload" : "download", hadQueue ? "Выгрузка изменений" : "Загрузка из Google Таблицы");
     refreshConnBadge(true);
-    if (hadQueue) {
-      await flushGsQueue();
-      syncProgressSet(100, "Изменения отправлены");
-      saveSt();
-    }
     var incVer = "20261221inc1";
     var srcSig = [id, expId, expGid, buyId, buyGid].join("|");
     var prevVer = "", prevSrc = "";
@@ -2170,6 +2178,13 @@ async function syncSheetDataImpl(manual) {
       }
     } else if (!needInitial) {
       await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid, 10, 68);
+    }
+    // Pull and acknowledge accepted remote changes before retrying our queue.
+    // The writer rejects overwrites while the opposite side still has an unacknowledged row.
+    if (readGsQueue().length) {
+      syncProgressPhase(88, 91, "Отправка ожидающих изменений");
+      await flushGsQueue();
+      saveSt();
     }
     syncProgressPhase(90, 97, "Загрузка справочников");
     var localDictItems = dictLocalItems();
