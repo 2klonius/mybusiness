@@ -232,7 +232,7 @@ function isEditableEl(el) {
 }
 function syncQuickInputVeil() {
   if (!document.body.classList.contains("quick-input-active")) return;
-  var m = document.getElementById("mSheet"), f = document.getElementById("wrap_er_qi");
+  var m = document.getElementById("mSheet"), f = document.getElementById("wrap_er_desc");
   if (!m || !f) return;
   var mr = m.getBoundingClientRect(), fr = f.getBoundingClientRect();
   if (mr.height > 0) m.style.setProperty("--qi-top", Math.max(0, Math.round(fr.top - mr.top)) + "px");
@@ -378,7 +378,7 @@ function animateListChange(mutator) {
   var area = document.getElementById("contentArea");
   if (!area || currentTab === "Settings") { mutator(); return; }
   var oldEls = area.querySelectorAll(".sw-wrap[data-uid]");
-  if (oldEls.length > 220) { mutator(); return; }
+  if (oldEls.length > 80) { mutator(); return; }
   var prev = {};
   oldEls.forEach(function(el) {
     prev[el.dataset.uid] = el.getBoundingClientRect();
@@ -396,20 +396,20 @@ function animateListChange(mutator) {
           el.style.transform = "translate3d(" + dx + "px," + dy + "px,0)";
           el.style.willChange = "transform";
           void el.offsetWidth;
-          el.style.transition = "transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)";
+          el.style.transition = "transform 0.18s ease-out";
           el.style.transform = "";
           el._animCleanTm = setTimeout(function() {
             el.style.transition = ""; el.style.willChange = ""; el.style.transform = "";
-          }, 400);
+          }, 210);
         }
       } else {
-        el.style.opacity = "0"; el.style.transform = "scale(0.96)"; el.style.willChange = "transform, opacity";
+        el.style.opacity = "0"; el.style.transform = ""; el.style.willChange = "opacity";
         void el.offsetWidth;
-        el.style.transition = "opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
+        el.style.transition = "opacity 0.15s ease";
         el.style.opacity = "1"; el.style.transform = "";
         el._animCleanTm = setTimeout(function() {
           el.style.transition = ""; el.style.willChange = ""; el.style.opacity = ""; el.style.transform = "";
-        }, 320);
+        }, 170);
       }
     });
   });
@@ -519,7 +519,7 @@ function syncTabUI(tab) {
   var dock = document.getElementById("dock"); if (dock) dock.classList.toggle("settings-mode", isSet);
   var sb = document.getElementById("searchBox"); if (sb) sb.style.display = isSet ? "none" : "flex";
   var sortBtn = document.getElementById("btnSort"); if (sortBtn) sortBtn.style.display = "none";
-  var filtBtn = document.getElementById("btnFilt"); if (filtBtn) filtBtn.style.display = isSet ? "none" : "inline-flex";
+  var filtBtn = document.getElementById("btnFilt"); if (filtBtn) filtBtn.style.display = (isSet || tab === "Today") ? "none" : "inline-flex";
   var scb = document.getElementById("settingsCloseBtn"); if (scb) scb.style.display = isSet ? "inline-flex" : "none";
   document.body.classList.toggle("tab-today", tab === "Today");
   document.body.classList.toggle("tab-all", tab === "All");
@@ -561,8 +561,7 @@ function pickPage(tab, idx) { closePageChooser(); switchTab(tab, idx); }
 function switchTab(tab, idx) {
   closePageChooser();
   if (currentTab === tab) return;
-  expandedStacks.clear();
-  try { sessionStorage.removeItem("md_stack_open"); } catch (e) {}
+  if (tab !== "All") { expandedStacks.clear(); saveExpandedStacks(); }
   var aeCur = document.activeElement;
   if (aeCur && aeCur.blur && (aeCur.tagName === "INPUT" || aeCur.tagName === "TEXTAREA")) { try { aeCur.blur(); } catch (e) {} }
   if (typeof updateViewportVars === "function") updateViewportVars();
@@ -571,23 +570,6 @@ function switchTab(tab, idx) {
   currentTab = tab; clearSelection();
   quickFilter = [];
   syncTabUI(tab);
-  var area = document.getElementById("contentArea");
-  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (false) {
-    area.classList.remove("fade-out");
-    area.classList.add("vt-run");
-    var vtSeq = (window.__mdVtSeq || 0) + 1; window.__mdVtSeq = vtSeq;
-    var cleanVt = function() { if (window.__mdVtSeq === vtSeq) area.classList.remove("vt-run"); };
-    try {
-      var vt = document.startViewTransition(function() {
-        renderCurrentTab();
-        window.scrollTo(0, 0);
-      });
-      if (vt && vt.finished && vt.finished.then) vt.finished.then(cleanVt, cleanVt);
-      setTimeout(cleanVt, 900);
-      return;
-    } catch (e) { cleanVt(); }
-  }
   renderCurrentTab();
   window.scrollTo(0, 0);
 }
@@ -750,18 +732,8 @@ function todayCompleteTask(id) {
   var all = appData.All || [], idx = -1;
   for (var i = 0; i < all.length; i++) { if (all[i] && String(all[i].Идентификатор) === String(id)) { idx = i; break; } }
   if (idx < 0) return;
-  var it = all[idx];
-  if (it.СтатусДела === "Выполнено") return;
-  it.СтатусДела = "Выполнено"; it.Выполнено = true;
-  if (typeof queueSheetUpsert === "function") queueSheetUpsert("All", it);
-  saveSt();
-  if (typeof completeDailyTask === "function") completeDailyTask(id);
-  if (typeof uxCelebrateFrom === "function") {
-    var chk = document.querySelector('.today-task-check[data-id="' + String(id).replace(/"/g, '\\"') + '"]');
-    if (chk) uxCelebrateFrom(chk);
-  }
-  if (typeof showToast === "function") showToast("Готово ✓");
-  renderCurrentTab();
+  if (all[idx].СтатусДела === "Выполнено" || all[idx].СтатусДела === "Отменено") return;
+  execSwipe("done", idx);
 }
 function renderTodayPage(area) {
   var now = getTZNow(), tKey = todayKeyOf(now);
@@ -783,8 +755,10 @@ function renderTodayPage(area) {
   function prioRank(p) { return p === "Высокий" ? 0 : p === "Низкий" ? 2 : 1; }
   function cmpToday(a, b) {
     var da = parseRuDate(a.it.ДатаВыполнения), db = parseRuDate(b.it.ДатаВыполнения);
+    var pr = prioRank(a.it.Приоритет) - prioRank(b.it.Приоритет);
+    if (pr) return pr;
     if (da && db && da - db) return da - db;
-    return prioRank(a.it.Приоритет) - prioRank(b.it.Приоритет);
+    return String(a.it.ТекстДела || "").localeCompare(String(b.it.ТекстДела || ""), "ru");
   }
   overdue.sort(cmpToday); dueToday.sort(cmpToday);
   var taskRows = overdue.concat(dueToday);
@@ -808,9 +782,11 @@ function renderTodayPage(area) {
     var goods = l.Товары || [], bought = 0;
     goods.forEach(function(g) { if (g && g.Куплено && !g.Отменено) bought++; });
     var d = parseRuDate(l.Дата), isToday = !!(d && todayKeyOf(d) === tKey);
-    if (!closed && d && todayKeyOf(d) <= tKey) listRows.push({ it: l, idx: idx, bought: bought, total: goods.length, isToday: isToday, closed: closed });
+    var isOverdue = !!(d && todayKeyOf(d) < tKey);
+    if (!closed && d && todayKeyOf(d) <= tKey) listRows.push({ it: l, idx: idx, bought: bought, total: goods.length, isToday: isToday, isOverdue:isOverdue, closed: closed });
   });
   listRows.sort(function(a, b) {
+    if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
     if (a.isToday !== b.isToday) return a.isToday ? -1 : 1;
     if (a.closed !== b.closed) return a.closed ? 1 : -1;
     return (parseRuDate(b.it.Дата) || 0) - (parseRuDate(a.it.Дата) || 0);
@@ -828,6 +804,7 @@ function renderTodayPage(area) {
     else if (s0 > t0 && s0 - t0 <= 30 * 86400000) vacSoon.push({ it: v, idx: idx, days: Math.round((s0 - t0) / 86400000), start: s0 });
   });
   vacSoon.sort(function(a, b) { return a.start - b.start; });
+  var vacSoonLimit = Math.min(vacSoon.length, Math.max(0, 3 - Math.min(3, vacNow.length)));
 
   var noteRows = [];
   (appData.Notes || []).forEach(function(n, idx) { if (n && !n.Удалена) noteRows.push({ it: n, idx: idx }); });
@@ -860,11 +837,11 @@ function renderTodayPage(area) {
       var inner = dotT + '<button type="button" class="today-task-check" data-id="' + esc(idStr) + '" onclick="event.stopPropagation();todayCompleteTask(\'' + esc(idStr) + '\')" aria-label="Выполнить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>' +
         '<div class="today-task-body"><div class="today-task-title">' + linkify(it.ТекстДела || "Без названия") + '</div>' + (meta.length ? '<div class="today-task-meta">' + meta.join('<i></i>') + '</div>' : '') + '</div>' +
         (tm ? '<span class="today-task-when">' + tm + '</span>' : '');
-      return wrapSwipe('<div class="today-task' + (isOver ? ' overdue' : '') + '">' + inner + '</div>', "All", r.idx, false, false, pCls);
+      var awayToday = isOnLeaveOrSoon(it.Исполнитель);
+      return wrapSwipe('<div class="today-task' + (isOver ? ' overdue' : '') + '" onclick="if(Date.now()>suppressClickUntil)openEdit(\'All\',' + r.idx + ')">' + inner + '</div>', "All", r.idx, false, false, pCls + " today-swipe" + (awayToday ? " away-card" : ""));
     }).join('') + '</div>';
-    if (taskRows.length > shownTasks.length) tasksHtml += '<button type="button" class="bento-more" onclick="switchTab(\'All\')">Ещё ' + (taskRows.length - shownTasks.length) + ' →</button>';
   } else {
-    tasksHtml += '<div class="bento-empty">На сегодня дел нет' + (noDate ? ' · без даты: ' + noDate : '') + '</div>';
+    tasksHtml += '<div class="bento-empty">На сегодня дел нет</div>';
   }
   tasksHtml += '</section>';
 
@@ -891,11 +868,11 @@ function renderTodayPage(area) {
   if (vacNow.length) {
     vacHtml += '<div class="bento-vac-list">' + vacNow.slice(0, 3).map(function(r) {
       var v = r.it, de = parseRuDate(v.ДатаОкончания);
-      return '<button type="button" class="bento-vac-row now" onclick="openEdit(\'Vacations\',' + r.idx + ')"><span class="bento-vac-dot"></span><span class="bento-vac-body"><b>' + esc(v.Сотрудник || "Сотрудник") + '</b><small>' + (de ? 'до ' + de.getDate() + ' ' + MONTHS_RU[de.getMonth()] : 'в отпуске сейчас') + '</small></span></button>';
+      return '<button type="button" class="bento-vac-row now" onclick="openEdit(\'Vacations\',' + r.idx + ')"><span class="bento-vac-dot"></span><span class="bento-vac-body"><b>' + esc(v.Сотрудник || "Сотрудник") + '</b><small>' + (de ? 'до ' + de.getDate() + ' ' + MONTHS_RU[de.getMonth()] : '') + '</small></span></button>';
     }).join('') + '</div>';
   }
   if (vacSoon.length) {
-    vacHtml += '<div class="bento-vac-list">' + vacSoon.slice(0, vacNow.length ? 1 : 3).map(function(r) {
+    vacHtml += '<div class="bento-vac-list">' + vacSoon.slice(0, vacSoonLimit).map(function(r) {
       var v = r.it, ds = parseRuDate(v.ДатаНачала) || parseRuDate(v.Дата);
       return '<button type="button" class="bento-vac-row" onclick="openEdit(\'Vacations\',' + r.idx + ')"><span class="bento-vac-dot soon"></span><span class="bento-vac-body"><b>' + esc(v.Сотрудник || "Сотрудник") + '</b><small>с ' + (ds ? ds.getDate() + ' ' + MONTHS_RU[ds.getMonth()] : '') + '</small></span></button>';
     }).join('') + '</div>';
@@ -925,6 +902,7 @@ function renderCurrentTab() {
     document.body.classList.remove("empty-list");
     document.body.classList.remove("list-long");
     renderTodayPage(area);
+    restorePendingRows();
     updateHeaderHeight();
     if (typeof animateCounters === "function") { try { animateCounters(area); } catch (e) {} }
     return;
@@ -1055,8 +1033,13 @@ function swBtn(act, idx, cls, edge, icoKey) {
 function wrapSwipe(innerHtml, tab, idx, isDone, isSel, extraCls) {
   var lAct = "", rAct = "";
   if (tab === "All") {
-    lAct = swBtn("resched", idx, "sw-blu", "", "resched") + swBtn("postpone", idx, "sw-amb", "left", "postpone");
-    rAct = swBtn("done", idx, "sw-grn", "right", "done") + swBtn("cancel", idx, "sw-red", "", "cancel");
+    if (String(extraCls || "").indexOf("today-swipe") !== -1) {
+      lAct = swBtn("cancel", idx, "sw-red", "left", "cancel");
+      rAct = swBtn("reschedToday", idx, "sw-blu", "right", "resched");
+    } else {
+      lAct = swBtn("resched", idx, "sw-blu", "", "resched") + swBtn("postpone", idx, "sw-amb", "left", "postpone");
+      rAct = swBtn("done", idx, "sw-grn", "right", "done") + swBtn("cancel", idx, "sw-red", "", "cancel");
+    }
   } else if (tab === "Notes") {
     lAct = swBtn("delNote", idx, "sw-red", "left", "delNote");
     rAct = swBtn("toTask", idx, "sw-blu", "right", "toTask");
@@ -1072,7 +1055,7 @@ function wrapSwipe(innerHtml, tab, idx, isDone, isSel, extraCls) {
   }
   var cls = "card " + (extraCls || "") + (isDone ? " done" : "") + (isSel ? " selected" : "");
   var uid = (appData[tab] && appData[tab][idx] && appData[tab][idx].Идентификатор) || (tab + "_" + idx);
-  return '<div class="sw-wrap" data-tab="' + tab + '" data-idx="' + idx + '" data-uid="' + esc(uid) + '"><div class="sw-actions sw-left">' + rAct + '</div><div class="sw-actions sw-right">' + lAct + '</div><div class="' + cls + '">' + innerHtml + '</div></div>';
+  return '<div class="sw-wrap' + (String(extraCls || "").indexOf("today-swipe") !== -1 ? " today-swipe" : "") + '" data-tab="' + tab + '" data-idx="' + idx + '" data-uid="' + esc(uid) + '"><div class="sw-actions sw-left">' + rAct + '</div><div class="sw-actions sw-right">' + lAct + '</div><div class="' + cls + '">' + innerHtml + '</div></div>';
 }
 function isOnLeaveOrSoon(emp) {
   var name = String(emp || "").trim(); if (!name) return false;
@@ -1362,7 +1345,8 @@ function copyExpenseDocs(targets) {
 }
 function swipeTargetsFor(idx) {
   if (selectedSet.size) return Array.from(selectedSet);
-  var w = document.querySelector('.sw-wrap[data-tab="' + currentTab + '"][data-idx="' + idx + '"]');
+  var sourceTab = currentTab === "Today" ? "All" : currentTab;
+  var w = document.querySelector('.sw-wrap[data-tab="' + sourceTab + '"][data-idx="' + idx + '"]');
   var st = w && w.closest ? w.closest(".card-stack.collapsed") : null;
   if (st) {
     var arr = [];
@@ -1952,6 +1936,56 @@ function parseExpQuickInput() {
   if (amount !== null && sumEl) { sumEl.value = fmtAmountPlain(amount); syncExpClearOnly("er_sum"); }
   else if (sumEl && tr) { sumEl.value = fmtAmountPlain(tr.sum); syncExpClearOnly("er_sum"); }
 }
+var expenseSmartInactive = {};
+function parseExpenseSmartText() {
+  var input = document.getElementById("er_desc"), raw = String(input && input.value || "").trim();
+  var p = { raw: raw, type: "", amount: null, desc: raw, chips: [] };
+  if (!raw) return p;
+  var amountPattern = /(?:^|\s)(\d+(?:[.,]\d{1,2})?)(?:\s*(?:₽|руб(?:\.|лей|ля)?))?(?=\s|$)/ig;
+  var m, amountMatch = null;
+  while ((m = amountPattern.exec(raw)) !== null) amountMatch = m;
+  m = amountMatch;
+  if (m) {
+    p.amount = round2(expNum(m[1]));
+    p.desc = (raw.slice(0, m.index) + " " + raw.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim();
+    p.chips.push({ id: "amount:" + p.amount, type: "amount", label: "Сумма: " + fmtMoney(p.amount) });
+  }
+  var norm = expNormText(p.desc), types = getExpenseTypeList("").slice().sort(function(a, b) { return b.length - a.length; });
+  for (var i = 0; i < types.length; i++) {
+    var nt = expNormText(types[i]), ix = norm.indexOf(nt); if (ix < 0) continue;
+    var before = ix ? norm.charAt(ix - 1) : "", after = ix + nt.length < norm.length ? norm.charAt(ix + nt.length) : "";
+    if (/[a-zа-я0-9]/.test(before) || /[a-zа-я0-9]/.test(after)) continue;
+    p.type = types[i];
+    var oi = p.desc.toLowerCase().replace(/ё/g, "е").indexOf(nt);
+    if (oi >= 0) p.desc = (p.desc.slice(0, oi) + " " + p.desc.slice(oi + nt.length)).replace(/\s+/g, " ").trim();
+    p.chips.push({ id: "type:" + expNormText(p.type), type: "type", label: "Вид: " + p.type }); break;
+  }
+  if (p.desc) p.chips.push({ id: "desc:" + p.desc.toLowerCase(), type: "desc", label: "Описание: " + p.desc.slice(0, 48) + (p.desc.length > 48 ? "…" : "") });
+  p.chips.forEach(function(c) { c.active = !expenseSmartInactive[c.id]; });
+  return p;
+}
+function renderExpenseSmartPreview() {
+  var box = document.getElementById("erSmartPreview"); if (!box) return;
+  box.innerHTML = parseExpenseSmartText().chips.map(function(c) {
+    return '<button type="button" class="smart-chip ' + (c.active ? "" : "inactive") + '" onclick="toggleExpenseSmartChip(this.getAttribute(\'data-chip-id\'))" data-chip-id="' + esc(c.id) + '">' + esc(c.label) + '</button>';
+  }).join("");
+}
+function toggleExpenseSmartChip(id) {
+  if (!id) return;
+  if (expenseSmartInactive[id]) delete expenseSmartInactive[id]; else expenseSmartInactive[id] = 1;
+  renderExpenseSmartPreview();
+}
+function applyExpenseSmartInput() {
+  var p = parseExpenseSmartText(), active = {};
+  p.chips.forEach(function(c) { if (c.active) active[c.type] = true; });
+  var filled = [];
+  if (active.type && p.type) { setExpTypeVal(p.type, { skipTransport: true }); filled.push("вид расхода"); }
+  if (active.amount && p.amount !== null) { var s = document.getElementById("er_sum"); if (s) { s.value = fmtAmountPlain(p.amount); syncExpClearOnly("er_sum"); filled.push("сумма"); } }
+  if (active.desc) { var d = document.getElementById("er_desc"); if (d) { d.value = p.desc; syncExpClearOnly("er_desc"); filled.push("описание"); } }
+  if (!filled.length) showToast("Нет активных подсказок для распознавания");
+  else { cardDirty = true; showToast("Распознано: " + filled.join(", ")); }
+  renderExpTypeChips(); renderExpDescChips(); renderExpSumChips(); renderExpenseSmartPreview();
+}
 function renderExpenseRowModal() {
   if (!expCtx.rowDraft || !expDraft) return;
   var m = document.getElementById("mSheet"); if (!m) return;
@@ -1962,13 +1996,12 @@ function renderExpenseRowModal() {
   var sumVal = (rd.СуммаРасхода !== "" && rd.СуммаРасхода !== undefined && rd.СуммаРасхода !== null) ? fmtAmountPlain(rd.СуммаРасхода) : "";
   m.innerHTML = '<div class="m-head"><h2>' + (expCtx.rowIsNew ? "Новая строка" : "Строка расхода") + '</h2><div class="m-head-acts"><button type="button" class="close-round" title="Назад" onclick="returnToExpenseDoc()">' + X_SVG + '</button></div></div>' +
     '<div class="exp-row-scroll">' +
-      '<div class="fg"><label>Быстрый ввод</label><div class="exp-quick-field" id="wrap_er_qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="er_qi" placeholder="Вид расхода или описание..." autocomplete="off" oninput="onExpQuickInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_qi\')" aria-label="Очистить">' + X_SVG + '</button></div><div id="erQiSugg"></div></div>' +
       '<div class="fg"><label>Вид расхода</label><div id="wrap_er_type">' + buildSelect("er_type", appendNewOpt(getExpenseTypeList(typeVal), "Новый вид расхода"), typeVal, "onExpenseTypeSelect(value)") + '</div><div class="exp-chips" id="erTypeChips"></div></div>' +
-      '<div class="fg"><label>Описание</label><div class="desc-picker"><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" data-sugg-box="sugg_er_desc" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button><button type="button" class="desc-drop-btn" onclick="toggleDescDropdown(event)" title="Сохранённые описания" aria-label="Сохранённые описания"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><div class="desc-menu" id="erDescMenu">' + renderExpDescMenuHtml() + '</div><div class="inline-sugg" id="sugg_er_desc"></div></div><div class="exp-chips" id="erDescChips"></div></div>' +
-      '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
+      '<div class="fg"><label>Описание · умный ввод</label><div class="desc-picker"><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: такси 350 домой" autocomplete="off" data-sugg-box="sugg_er_desc" oninput="onExpDescInput();renderExpenseSmartPreview()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button><button type="button" class="desc-drop-btn" onclick="toggleDescDropdown(event)" title="Сохранённые описания" aria-label="Сохранённые описания"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><div class="desc-menu" id="erDescMenu">' + renderExpDescMenuHtml() + '</div><div class="inline-sugg" id="sugg_er_desc"></div><div class="smart-add-preview" id="erSmartPreview"></div></div><div class="exp-chips" id="erDescChips"></div></div>' +
+      '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="smart-star-btn expense-smart-star" onclick="applyExpenseSmartInput()" title="Распознать текст" aria-label="Распознать текст"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L3 11l6.6-2.4z"/></svg></button><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
     '</div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseRow()">Сохранить</button></div>';
-  syncExpRowClears(); renderExpTypeChips(); renderExpDescChips(); renderExpSumChips();
+  syncExpRowClears(); renderExpTypeChips(); renderExpDescChips(); renderExpSumChips(); renderExpenseSmartPreview();
 }
 function getExpenseDescList() {
   var seen = {}, out = [];
@@ -2367,9 +2400,10 @@ function bindCards(root) {
     var paintAnchorRect = null, paintOrig = null, curX = 0, curY = 0;
     function setStackDx(d) { if (isStackTopWrap && stackEl && stackEl.classList.contains("collapsed")) stackEl.style.setProperty("--stack-dx", d + "px"); }
     function stackSelectTargets() {
-      if (!stackEl || stackEl.classList.contains("expanded")) return [{ idx: idx, card: card }];
+      if (!stackEl) return [{ idx: idx, card: card }];
       var out = [];
-      stackEl.querySelectorAll(".sw-wrap").forEach(function(w) {
+      var wraps = stackEl.classList.contains("expanded") ? [wrap] : stackEl.querySelectorAll(".sw-wrap");
+      wraps.forEach(function(w) {
         var c = w.querySelector(".card"); if (c) out.push({ idx: Number(w.dataset.idx), card: c });
       });
       return out.length ? out : [{ idx: idx, card: card }];
@@ -2456,7 +2490,7 @@ function bindCards(root) {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (stackEl && isStackTopWrap && stackEl.classList.contains("expanded")) {
         var rExp = card.getBoundingClientRect();
-        if (e.clientX >= rExp.right - 46 && e.clientY >= rExp.top && e.clientY <= rExp.bottom) {
+        if (!document.body.classList.contains("select-mode") && !selectedSet.size && e.clientX >= rExp.right - 46 && e.clientY >= rExp.top && e.clientY <= rExp.bottom) {
           e.preventDefault(); e.stopPropagation();
           setStackExpanded(stackEl.getAttribute("data-stack-key") || "", false);
           suppressClickUntil = Date.now() + 250;
@@ -2541,10 +2575,11 @@ function bindCards(root) {
         applyActionFit(dx);
         var movingBack = startOffset !== 0 && ((startOffset > 0 && dx < startOffset - 2) || (startOffset < 0 && dx > startOffset + 2));
         wrap.classList.toggle("sw-closing", movingBack);
+        var todaySwipe = wrap.classList.contains("today-swipe");
         if (swipeSide === -1 && rawNext < -openShift - 0.5) {
-          setHot(-1, tab === "All" ? "postpone" : tab === "Notes" ? "delNote" : tab === "Vacations" ? "cancelVac" : tab === "Buy" ? "reschedBuy" : "reschedExp", Math.abs(dx) - 16);
+          setHot(-1, tab === "All" ? (todaySwipe ? "cancel" : "postpone") : tab === "Notes" ? "delNote" : tab === "Vacations" ? "cancelVac" : tab === "Buy" ? "reschedBuy" : "reschedExp", Math.abs(dx) - 16);
         } else if (swipeSide === 1 && rawNext > openShift + 0.5) {
-          setHot(1, tab === "All" ? "done" : tab === "Notes" ? "toTask" : tab === "Vacations" ? "approveVac" : tab === "Buy" ? "buyDone" : "copyExp", Math.abs(dx) - 16);
+          setHot(1, tab === "All" ? (todaySwipe ? "reschedToday" : "done") : tab === "Notes" ? "toTask" : tab === "Vacations" ? "approveVac" : tab === "Buy" ? "buyDone" : "copyExp", Math.abs(dx) - 16);
         } else { clearHot(); }
       }
     });
@@ -2565,9 +2600,12 @@ function bindCards(root) {
         if (groupStack) groupStack.classList.remove("stack-swiping");
         card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
         if (hotAction) {
-          var actToRun = hotAction; clearHot(); setCardOffset(0);
+          var actToRun = hotAction;
+          var todaySwipeAction = wrap.classList.contains("today-swipe");
+          clearHot(); setCardOffset(0);
           if (e && e.cancelable) e.preventDefault();
           sx = 0; sy = 0; dragging = false; groupStack = null;
+          if (todaySwipeAction && actToRun === "cancel") actToRun = "cancelToday";
           execSwipe(actToRun, idx);
           return;
         }
@@ -2864,6 +2902,10 @@ function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
       uxCelebrateFrom(cel);
     } catch (e) {}
   }
+  if (rec.tabAt === "All" && rec.targets.length) {
+    var changedTask = appData.All && appData.All[rec.targets[0]];
+    if (changedTask && rec.msg.indexOf("Выполнено") === 0 && typeof completeDailyTask === "function") completeDailyTask(changedTask.Идентификатор);
+  }
   rec.tick = setInterval(function() {
     if (rec.done) return;
     var left = pendingLeft(rec);
@@ -2879,6 +2921,7 @@ function execSwipe(act, idx, ev) {
   closeAllSwipes();
   var targets = swipeTargetsFor(idx);
   if (act === "resched") { openReschedModal(targets, "All"); return; }
+  if (act === "reschedToday") { openReschedModal(targets, "All"); return; }
   if (act === "copyExp") { copyExpenseDocs(targets); return; }
   if (act === "reschedExp") { openReschedModal(targets, "Expenses"); return; }
   if (act === "copyBuy") { copyBuyList(idx); return; }
@@ -3042,28 +3085,26 @@ function applyResched(targets, directVal, tab) {
   tab = tab || "All";
   var val = directVal || document.getElementById("rs_date").value; if (!val) return;
   var p = val.split("-"), newStr = p[2] + "." + p[1] + "." + p[0] + " 0:00:00";
-  var changed = 0;
+  var changes = [], oldTab = currentTab;
   (targets || []).forEach(function(i) {
     var item = appData[tab] && appData[tab][i];
     if (!item) return;
     if (tab === "Expenses") {
-      item.Дата = newStr;
+      var rowDates = [];
+      (item.Расходы || []).forEach(function(r) { rowDates.push({ r:r, fact:r.ДатаФактическаяОплаты, plan:r.ДатаПлановаяОплаты }); });
+      var expChange = applySwipeProps(tab, item, false, { Дата:newStr });
       (item.Расходы || []).forEach(function(r) { r.ДатаФактическаяОплаты = newStr; r.ДатаПлановаяОплаты = newStr; });
-      queueSheetUpsert("Expenses", item);
+      if (expChange) { expChange.rowDates = rowDates; changes.push(expChange); }
     } else if (tab === "Buy") {
-      item.Дата = newStr;
-      queueSheetUpsert("Buy", item);
+      changes.push(applySwipeProps(tab, item, false, { Дата:newStr }));
     } else {
-      item.ДатаВыполнения = newStr;
-      queueSheetUpsert("All", item);
+      changes.push(applySwipeProps("All", item, false, { ДатаВыполнения:newStr }));
     }
-    changed++;
   });
-  if (!changed) return;
-  saveSt();
+  if (!changes.length) return;
   clearSelection(); closeModal(true);
-  animateListChange(function() { if (currentTab === tab) renderCurrentTab(); });
-  showToast("Перенесено" + (changed > 1 ? " (" + changed + ")" : ""));
+  showSwipeResultThen(targets, "Перенесено" + (changes.length > 1 ? " (" + changes.length + ")" : ""), "warn", false,
+    (oldTab === "Today" && tab === "All") ? "All" : tab, { changes:changes });
 }
 function getNodeByPath(root, path) { var cur = root; for (var i = 0; i < path.length; i++) cur = cur.children[path[i]]; return cur; }
 var UP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>';
@@ -3189,6 +3230,7 @@ function renderSettings(area) {
   var conflictCount = (typeof readSheetConflicts === "function") ? readSheetConflicts().length : 0;
   area.innerHTML = '<div class="grid">' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3></div>' +
+    '<div class="settings-note">PWA синхронизируется с Google Таблицей, а не с локальным XLSX-файлом.</div>' +
     '<div class="fg"><div class="tbl-tag">Дела · Блокнот · Отпуска</div><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
     '<div class="fg"><div class="tbl-tag">Расходы</div><input type="text" class="fc" value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div>' +
     '<div class="fg"><div class="tbl-tag">Списки</div><input type="text" class="fc" value="' + esc(appSettings.gsheetBuyUrl || "") + '" oninput="appSettings.gsheetBuyUrl=this.value.trim();saveCfg()" /></div></div>' +
@@ -5943,16 +5985,16 @@ function initViewport() {
   document.addEventListener("focusin", onFocusDelta);
   document.addEventListener("focusout", onFocusDelta);
   document.addEventListener("focusin", function(e) {
-    if (e.target && e.target.id === "er_qi") {
+    if (e.target && e.target.id === "er_desc") {
       document.body.classList.add("quick-input-active");
       syncQuickInputVeil();
       setTimeout(syncQuickInputVeil, 60);
     }
   });
   document.addEventListener("focusout", function(e) {
-    if (e.target && e.target.id === "er_qi") {
+    if (e.target && e.target.id === "er_desc") {
       setTimeout(function() {
-        if (!document.activeElement || document.activeElement.id !== "er_qi") document.body.classList.remove("quick-input-active");
+        if (!document.activeElement || document.activeElement.id !== "er_desc") document.body.classList.remove("quick-input-active");
       }, 0);
     }
   });

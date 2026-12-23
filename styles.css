@@ -116,7 +116,7 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
   padding-bottom: calc(108px + env(safe-area-inset-bottom) + var(--kb-h, 0px));
   opacity: 0; transform: none;
 }
-#mainApp.list-enter .app-wrap { animation: listReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+#mainApp.list-enter .app-wrap { animation: listReveal 0.22s ease-out forwards; }
 #mainApp.list-shown .app-wrap { opacity: 1; transform: none; animation: none; }
 @keyframes listReveal { 0% { opacity: 0; } 100% { opacity: 1; } }
 .hdr {
@@ -193,7 +193,7 @@ body.tab-settings .app-wrap { padding-bottom: calc(28px + env(safe-area-inset-bo
 .grp-date {
   position: sticky; top: var(--hdr-h, 116px); z-index: 14;
   display: flex; align-items: center; gap: 8px; height: var(--date-h); padding: 3px 6px 2px; margin: 0 -2px;
-  background: transparent; font-size: 18.5px; font-weight: 850; color: var(--txt);
+   background: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter:blur(14px) saturate(160%); -webkit-backdrop-filter:blur(14px) saturate(160%); font-size: 18.5px; font-weight: 850; color: var(--txt);
   cursor: pointer; user-select: none; -webkit-user-select: none;
   transition: opacity 0.22s ease;
 }
@@ -204,7 +204,7 @@ body.tab-settings .app-wrap { padding-bottom: calc(28px + env(safe-area-inset-bo
 .grp-date.collapsed { opacity: 0.5; }
 .grp-emp {
   position: sticky; top: calc(var(--hdr-h, 116px) + var(--date-h)); z-index: 13;
-  display: flex; align-items: center; height: var(--emp-h); padding: 0; margin: 0; background: transparent; border-radius: 0;
+   display: flex; align-items: center; height: var(--emp-h); padding: 0; margin: 0; background: color-mix(in srgb, var(--bg) 48%, transparent); backdrop-filter:blur(12px) saturate(150%); -webkit-backdrop-filter:blur(12px) saturate(150%); border-radius: 0;
   font-size: 15px; font-weight: 750; color: var(--txt); cursor: pointer; user-select: none; -webkit-user-select: none;
 }
 .grp-emp span {
@@ -2831,15 +2831,24 @@ body::after { right:-20vmax; bottom:-16vmax; background:radial-gradient(circle, 
 .smart-chip.inactive { background:transparent; color:var(--muted); border-color:var(--card-brd); text-decoration:line-through; }
 .smart-chip.smart-text { cursor:default; background:transparent; color:var(--muted); border-color:transparent; }
 /* Мой день: градиент приоритета на карточках дел */
-.sw-wrap.prio-high .card { background:linear-gradient(90deg, rgba(255,70,70,.22), rgba(255,70,70,0) 70%), var(--card-solid); }
-.sw-wrap.prio-mid .card { background:linear-gradient(90deg, rgba(255,160,38,.18), rgba(255,160,38,0) 70%), var(--card-solid); }
-.sw-wrap.prio-low .card { background:linear-gradient(90deg, rgba(120,190,255,.16), rgba(120,190,255,0) 70%), var(--card-solid); }
+.card.prio-high { background:linear-gradient(90deg, rgba(255,70,70,.22), rgba(255,70,70,0) 70%), var(--card-solid); }
+.card.prio-mid { background:linear-gradient(90deg, rgba(255,160,38,.18), rgba(255,160,38,0) 70%), var(--card-solid); }
+.card.prio-low { background:linear-gradient(90deg, rgba(120,190,255,.16), rgba(120,190,255,0) 70%), var(--card-solid); }
 .today-task-check { position:relative; z-index:1; }
 .bento-types { margin-top:10px; font-size:13px; color:var(--muted); line-height:1.4; }
 .bento-empty { font-size:13px; color:var(--muted); }
 .today-bento .sw-wrap { margin-bottom:6px; }
 .today-bento .sw-wrap .card { padding:8px 10px; }
 .today-bento .today-task { background:transparent; padding:0; }
+.sw-wrap.prio-high .card { background:linear-gradient(90deg, rgba(255,70,70,.22), rgba(255,70,70,0) 70%), var(--card-solid); }
+.sw-wrap.prio-mid .card { background:linear-gradient(90deg, rgba(255,160,38,.18), rgba(255,160,38,0) 70%), var(--card-solid); }
+.sw-wrap.prio-low .card { background:linear-gradient(90deg, rgba(120,190,255,.16), rgba(120,190,255,0) 70%), var(--card-solid); }
+.today-bento .today-task-check { margin-right:4px; }
+.expense-smart-star { position:absolute; right:40px; top:50%; bottom:auto; transform:translateY(-50%); width:34px; height:34px; }
+.expense-smart-star:active { transform:translateY(-50%) scale(.9); }
+.expense-smart-star + .exp-clear { right:4px; }
+.today-bento .sw-wrap.today-swipe .sw-btn { width:52px; }
+.today-bento .sw-wrap.today-swipe .sw-circle { width:44px; height:44px; }
 
 /* 20261223b: отпускники и скоро в отпуске — серый фон карточек и стопок */
 .card.away-card { background:linear-gradient(0deg, rgba(120,128,140,.38), rgba(120,128,140,.38)), var(--card-solid) !important; }

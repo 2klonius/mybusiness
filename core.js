@@ -72,7 +72,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261224a";
+var APP_VER = "20261224c";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -246,17 +246,16 @@ function applyThemeDynamic(showMsg) {
   if (showMsg) showToast("Тема: " + (themeMode === "auto" ? "Авто (" + (eff === "light" ? "светлая" : "тёмная") + ")" : (eff === "light" ? "Светлая" : "Тёмная")));
 }
 function setAccentMode(a) {
-  if (["blue","gold","orange"].indexOf(a) === -1) a = "orange";
-  appSettings.accent = a; saveCfg(); applyUiPrefs();
+  appSettings.accent = "orange"; saveCfg(); applyUiPrefs();
   if (typeof applyThemeDynamic === "function") applyThemeDynamic(false);
   if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
 }
 function setUiStyle(s) {
-  appSettings.uiStyle = ["glass", "focus", "night", "paper"].indexOf(s) >= 0 ? s : "glass"; saveCfg(); applyUiPrefs();
+  appSettings.uiStyle = "glass"; saveCfg(); applyUiPrefs();
   if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
 }
 function setDensityMode(d) {
-  appSettings.density = d === "compact" ? "compact" : "normal"; saveCfg(); applyUiPrefs();
+  appSettings.density = "normal"; saveCfg(); applyUiPrefs();
   if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
 }
 function setThemeMode(m) {
@@ -1165,7 +1164,7 @@ function sheetItemFor(kind, it) {
       Расходы: (it.Расходы || []).map(function(r) {
         r = r || {};
         return {
-          Идентификатор: r.Идентификатор || genUUID(),
+          Идентификатор: r.Идентификатор || (it.Идентификатор ? (it.Идентификатор + "-r" + (it.Расходы || []).indexOf(r)) : genUUID()),
           ВидРасхода: r.ВидРасхода || "",
           ВидРасходаНаименование: r.ВидРасходаНаименование || "",
           СуммаРасхода: round2(expNum(r.СуммаРасхода)),
@@ -1290,7 +1289,7 @@ async function sendGsPayload(url, payload) {
   if (!j.ok) throw new Error(j.error || "ошибка записи в таблицу");
   return j;
 }
-var gsFlushPromise = null, gsFlushSchedule = null;
+var gsFlushPromise = null, gsFlushSchedule = null, gsFlushBlockedUntil = 0;
 function scheduleBackgroundFlush() {
   if (!navigator.onLine || !String(appSettings.gsheetWriteUrl || "").trim()) return;
   if (gsFlushSchedule) clearTimeout(gsFlushSchedule);
@@ -1304,7 +1303,7 @@ function scheduleBackgroundFlush() {
       if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
       if (typeof refreshConnBadge === "function") refreshConnBadge(true);
     });
-  }, 350);
+  }, Math.max(350, gsFlushBlockedUntil - Date.now()));
 }
 function flushGsQueue() {
   if (gsFlushPromise) return gsFlushPromise;
@@ -1316,8 +1315,9 @@ function flushGsQueue() {
     if (!url) throw new Error("укажите URL для записи (Apps Script) в настройках");
     var trackProgress = !syncProgress.active || syncProgress.kind === "upload";
     var ownProgress = trackProgress && !syncProgress.active;
-    if (ownProgress) syncProgressStart("upload", "Выгрузка изменений");
-    var totalOps = initialQ.length, doneOps = 0, guard = 0, skippedOps = {};
+  if (ownProgress) syncProgressStart("upload", "Выгрузка изменений");
+  var totalOps = initialQ.length, doneOps = 0, guard = 0, skippedOps = {};
+  var pendingBlocked = false;
     try {
       while (guard++ < 300) {
         var q = readGsQueue();
@@ -1347,18 +1347,24 @@ function flushGsQueue() {
         } else if (patchPack && !patchPack.payload.patches.length && !fallbackUpsert) {
           patchPack.shadows.forEach(function(s) { gsWriteShadow(kind, s.id, s.item); });
         } else {
+          var response = null;
           try {
-            await sendGsPayload(url, payload);
+            response = await sendGsPayload(url, payload);
           } catch (patchErr) {
+            if (/pending changes must be acknowledged|ack blocked:/i.test(String((patchErr && patchErr.message) || patchErr))) {
+              pendingBlocked = true;
+              break;
+            }
             if (!patchPack || !/unknown action|unsupported action/i.test(String((patchErr && patchErr.message) || patchErr))) throw patchErr;
             if (!skippedOps[first.opId]) {
               selected.forEach(function(op) { skippedOps[op.opId] = true; });
               continue;
             }
-            await sendGsPayload(url, { action: "upsert", sheet: kind, items: items });
+            response = await sendGsPayload(url, { action: "upsert", sheet: kind, items: items });
           }
           if (patchPack) patchPack.shadows.forEach(function(s) { gsWriteShadow(kind, s.id, s.item); });
         }
+        if (pendingBlocked) break;
         var done = {};
         selected.forEach(function(x) { done[x.opId] = 1; });
         writeGsQueue(readGsQueue().filter(function(x) { return !done[x.opId]; }));
@@ -1369,6 +1375,12 @@ function flushGsQueue() {
           var pct = totalOps > 0 ? Math.round(doneOps / totalOps * 100) : 100;
           syncProgressSet(rem ? Math.min(99, pct) : 100, rem ? "Выгрузка изменений" : "Изменения отправлены");
         }
+      }
+      if (pendingBlocked) {
+        gsFlushBlockedUntil = Date.now() + 10000;
+        pushSyncHistory("upload", false, "Ожидает принятия другой стороной");
+        if (ownProgress) syncProgressFinish(false);
+        return false;
       }
       if (trackProgress) {
         syncProgressSet(100, "Выгрузка завершена");
@@ -1385,8 +1397,11 @@ function flushGsQueue() {
   gsFlushPromise = p;
   p.then(function() {
     if (gsFlushPromise === p) gsFlushPromise = null;
-    if (readGsQueue().length) scheduleBackgroundFlush();
-  }, function() { if (gsFlushPromise === p) gsFlushPromise = null; });
+    if (readGsQueue().length && Date.now() >= gsFlushBlockedUntil) scheduleBackgroundFlush();
+  }, function() {
+    if (gsFlushPromise === p) gsFlushPromise = null;
+    if (readGsQueue().length && Date.now() >= gsFlushBlockedUntil) scheduleBackgroundFlush();
+  });
   return p;
 }
 async function pushPendingToSheetManual() {
@@ -1880,6 +1895,13 @@ function hasPendingSheetDelete(kind, id) {
     return x && (x.kind || "All") === kind && x.action === "delete" && String(x.id || "") === String(id);
   });
 }
+function hasPendingSheetOperation(kind, id) {
+  return readGsQueue().some(function(x) {
+    if (!x || (x.kind || "All") !== kind) return false;
+    var pendingId = x.action === "delete" ? x.id : (x.item && x.item.Идентификатор);
+    return String(pendingId || "") === String(id);
+  });
+}
 function findAppItem(kind, id) {
   var arr = (appData && appData[kind]) || [];
   for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === String(id)) return arr[i];
@@ -1904,19 +1926,24 @@ function registerSheetConflict(kind, id, local, remote, fields) {
 }
 function filterIncomingConflicts(kind, items) {
   var out = [];
+  var deferred = [];
   (items || []).forEach(function(it) {
     if (!it || !it.Идентификатор) return;
     var id = String(it.Идентификатор);
     if (hasPendingSheetDelete(kind, id)) return;
     var pending = findPendingSheetItem(kind, id);
     if (!pending) { out.push(it); return; }
+    if (JSON.stringify(pending) === JSON.stringify(it)) { out.push(it); return; }
     var local = findAppItem(kind, id) || pending;
     var diffs = conflictFieldsDiff(kind, local, it);
     if (!diffs.length) { out.push(it); return; }
     var cLocal, cRemote;
     try { cLocal = JSON.parse(JSON.stringify(local)); cRemote = JSON.parse(JSON.stringify(it)); } catch (e) { cLocal = local; cRemote = it; }
     registerSheetConflict(kind, id, cLocal, cRemote, diffs);
+    deferred.push(it);
   });
+  window.__mdDeferredIncoming = window.__mdDeferredIncoming || {};
+  if (deferred.length) window.__mdDeferredIncoming[kind] = deferred;
   return out;
 }
 function applyIncrementalResponse(kind, resp) {
@@ -1926,7 +1953,10 @@ function applyIncrementalResponse(kind, resp) {
   var table = gsheetTableFromHeaderRows(header, rows);
   var changedIds = [];
   var changedVersions = {};
-  var acceptedDeleted = deleted.filter(function(id) { return !findPendingSheetItem(kind, id) && !hasPendingSheetDelete(kind, id); });
+  var deferredIds = {};
+  var deferred = window.__mdDeferredIncoming && window.__mdDeferredIncoming[kind] || [];
+  deferred.forEach(function(it) { if (it && it.Идентификатор) deferredIds[String(it.Идентификатор)] = 1; });
+  var acceptedDeleted = deleted.filter(function(id) { return !hasPendingSheetOperation(kind, id); });
   var deletedSet = {};
   acceptedDeleted.forEach(function(id) { deletedSet[id] = 1; gsDeleteShadow(kind, id); });
   if (kind === "All") {
@@ -1971,6 +2001,8 @@ function applyIncrementalResponse(kind, resp) {
   }
   var vCol = header.indexOf("Версия"), idCol = header.indexOf("Идентификатор");
   if (vCol >= 0 && idCol >= 0) rows.forEach(function(row) { var rid = String(row[idCol] || "").trim(); if (rid && changedIds.indexOf(rid) !== -1) changedVersions[rid] = String(row[vCol] || "").trim(); });
+  changedIds = changedIds.filter(function(id) { return !deferredIds[String(id)]; });
+  if (window.__mdDeferredIncoming) delete window.__mdDeferredIncoming[kind];
   var acceptedDeletedVersions = {};
   acceptedDeleted.forEach(function(id) { if (deletedVersions[id]) acceptedDeletedVersions[id] = deletedVersions[id]; });
   return { serviceReady: true, ids: changedIds, deletedIds: acceptedDeleted, versions: changedVersions, deletedVersions: acceptedDeletedVersions };
@@ -2183,8 +2215,11 @@ async function syncSheetDataImpl(manual) {
     // The writer rejects overwrites while the opposite side still has an unacknowledged row.
     if (readGsQueue().length) {
       syncProgressPhase(88, 91, "Отправка ожидающих изменений");
-      await flushGsQueue();
-      saveSt();
+      try { await flushGsQueue(); saveSt(); }
+      catch (queueErr) {
+        if (!/pending changes must be acknowledged|ack blocked:/i.test(String((queueErr && queueErr.message) || queueErr))) throw queueErr;
+        showToast("Изменения ждут принятия другой стороной");
+      }
     }
     syncProgressPhase(90, 97, "Загрузка справочников");
     var localDictItems = dictLocalItems();

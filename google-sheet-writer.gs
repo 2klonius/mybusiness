@@ -193,11 +193,12 @@ function readChangedRows(sh, tz) {
   if (lastRow < 1 || lastCol < 1) return { header: [], rows: [] };
   var vals = sh.getRange(1, 1, lastRow, lastCol).getValues();
   var header = vals[0].map(function(x) { return sheetCellText(x, tz); });
-  var iP = header.indexOf("ДляPWA"), iId = header.indexOf("Идентификатор");
+  var iP = header.indexOf("ДляPWA"), i1 = header.indexOf("Для1С"), iId = header.indexOf("Идентификатор");
   if (iP < 0 || iId < 0) return { header: header, rows: [] };
   var rows = [];
   for (var r = 1; r < vals.length; r++) {
     if (String(vals[r][iP] || "").trim() !== "1") continue;
+    if (i1 >= 0 && String(vals[r][i1] || "").trim() === "1") continue;
     var arr = vals[r].map(function(x) { return sheetCellText(x, tz); });
     if (!String(arr[iId] || "").trim()) continue;
     rows.push(arr);
@@ -209,11 +210,12 @@ function readDeletedChanges(ss, tz, kind) {
   if (!dsh || dsh.getLastRow() < 2 || dsh.getLastColumn() < 1) return { ids: [], versions: {} };
   var vals = dsh.getRange(1, 1, dsh.getLastRow(), dsh.getLastColumn()).getValues();
   var head = vals[0].map(function(x) { return sheetCellText(x, tz); });
-  var iP = head.indexOf("ДляPWA"), iId = head.indexOf("Идентификатор"), iList = head.indexOf("Лист"), iVer = head.indexOf("Версия");
+  var iP = head.indexOf("ДляPWA"), i1 = head.indexOf("Для1С"), iId = head.indexOf("Идентификатор"), iList = head.indexOf("Лист"), iVer = head.indexOf("Версия");
   if (iP < 0 || iId < 0) return { ids: [], versions: {} };
   var out = [], versions = {}, seen = {};
   for (var r = 1; r < vals.length; r++) {
     if (String(vals[r][iP] || "").trim() !== "1") continue;
+    if (i1 >= 0 && String(vals[r][i1] || "").trim() === "1") continue;
     if (kind && iList >= 0 && String(vals[r][iList] || "").trim().toLowerCase() !== String(kind).trim().toLowerCase()) continue;
     var id = String(vals[r][iId] || "").trim(); if (!id) continue;
     if (!seen[id]) { seen[id] = 1; out.push(id); }
@@ -280,6 +282,33 @@ function rejectPendingSync(sh, cfg, ids) {
   var blocked = pendingSyncIds(sh, cfg, ids);
   return blocked.length ? jsonOut({ ok: false, error: "pending changes must be acknowledged before overwrite", ids: blocked }) : null;
 }
+function pendingSyncIdsForOtherSide(ss, sh, cfg, ids, flagName) {
+  var wanted = {};
+  (ids || []).forEach(function(id) { id = String(id || "").trim(); if (id) wanted[id] = 1; });
+  var layout = ensureHeaderCols(sh, cfg.expenses ? EXP_HEADER : (cfg.buy ? BUY_HEADER : cfg.header));
+  var flagCol = layout.col[flagName], idCol = layout.col["Идентификатор"];
+  if (!flagCol || !idCol) return [];
+  var last = sh.getLastRow(), blocked = {};
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues();
+    for (var r = 0; r < vals.length; r++) {
+      var id = String(vals[r][idCol - 1] || "").trim();
+      if (wanted[id] && String(vals[r][flagCol - 1] || "").trim() === "1") blocked[id] = 1;
+    }
+  }
+  var dsh = ss.getSheetByName("Deleted");
+  if (dsh && dsh.getLastRow() >= 2) {
+    var data = dsh.getDataRange().getValues(), head = data[0].map(function(v) { return String(v || "").trim(); });
+    var dId = head.indexOf("Идентификатор"), dFlag = head.indexOf(flagName), dList = head.indexOf("Лист");
+    for (var i = 1; dId >= 0 && dFlag >= 0 && i < data.length; i++) {
+      var did = String(data[i][dId] || "").trim();
+      if (!wanted[did] || String(data[i][dFlag] || "").trim() !== "1") continue;
+      if (dList >= 0 && cfg.name && String(data[i][dList] || "").trim().toLowerCase() !== cfg.name.toLowerCase()) continue;
+      blocked[did] = 1;
+    }
+  }
+  return Object.keys(blocked);
+}
 function handleAck(ss, sh, cfg, payload) {
   var layout = cfg.dicts ? null : ensureHeaderCols(sh, cfg.expenses ? EXP_HEADER : (cfg.buy ? BUY_HEADER : cfg.header));
   if (!layout) return jsonOut({ ok: false, error: "no layout" });
@@ -290,10 +319,6 @@ function handleAck(ss, sh, cfg, payload) {
   var versions = payload.versions || {};
   var deletedIds = normalizeIds(payload.deletedIds || []);
   var deletedVersions = payload.deletedVersions || {};
-  if (ids.length || deletedIds.length) {
-    var pendingAck = pendingSyncIds(sh, cfg, ids);
-    if (pendingAck.length) return jsonOut({ ok: false, error: "ack blocked: pending 1C changes", ids: pendingAck });
-  }
   var updated = 0;
   if (ids.length) {
     var wanted = {};
@@ -303,11 +328,13 @@ function handleAck(ss, sh, cfg, payload) {
       var vals = sh.getRange(1, 1, last, lastCol).getValues();
       var head = vals[0].map(function(x) { return String(x || "").trim(); });
       var iId = head.indexOf("Идентификатор"), iP = head.indexOf("ДляPWA");
+      var c1p = head.indexOf("Для1С");
       if (iP >= 0 && iId >= 0) {
         for (var r = 1; r < vals.length; r++) {
           if (String(vals[r][iP] || "").trim() !== "1") continue;
           var idv = String(vals[r][iId] || "").trim();
           if (!wanted[idv]) continue;
+          if (c1p >= 0 && String(vals[r][c1p] || "").trim() === "1") continue;
           var iVer = head.indexOf("Версия");
           if (versions[idv] && iVer >= 0 && String(vals[r][iVer] || "").trim() !== String(versions[idv])) continue;
           setTextCell(sh, r + 1, iP + 1, "0");
@@ -323,13 +350,14 @@ function handleAck(ss, sh, cfg, payload) {
       deletedIds.forEach(function(s) { dw[s] = 1; });
       var dvals = dsh.getRange(1, 1, dsh.getLastRow(), dsh.getLastColumn()).getValues();
       var dhead = dvals[0].map(function(x) { return String(x || "").trim(); });
-      var dId = dhead.indexOf("Идентификатор"), dP = dhead.indexOf("ДляPWA"), dList = dhead.indexOf("Лист"), dVer = dhead.indexOf("Версия");
+      var dId = dhead.indexOf("Идентификатор"), dP = dhead.indexOf("ДляPWA"), d1 = dhead.indexOf("Для1С"), dList = dhead.indexOf("Лист"), dVer = dhead.indexOf("Версия");
       if (dId >= 0 && dP >= 0) {
         var kind = String(cfg.name || "");
         for (var dr = 1; dr < dvals.length; dr++) {
           if (String(dvals[dr][dP] || "").trim() !== "1") continue;
           var did = String(dvals[dr][dId] || "").trim();
           if (!dw[did]) continue;
+          if (d1 >= 0 && String(dvals[dr][d1] || "").trim() === "1") continue;
           if (dList >= 0 && kind && String(dvals[dr][dList] || "").trim().toLowerCase() !== kind.toLowerCase()) continue;
           if (deletedVersions[did] && dVer >= 0 && String(dvals[dr][dVer] || "").trim() !== String(deletedVersions[did])) continue;
           setTextCell(dsh, dr + 1, dP + 1, "0");
@@ -734,7 +762,12 @@ function upsertExpenses(sh, items, tz) {
     if (!doc) continue;
     var docId = String(doc.Идентификатор || "").trim();
     if (!docId) continue;
-    var existing = (info.map[docId] || []).slice();
+    var existingByRowId = {}, existing = (info.map[docId] || []).slice();
+    existing.forEach(function(rr) {
+      var rowIdCol = layout.col["ИдентификаторСтроки"];
+      var rowId = rowIdCol ? String(sh.getRange(rr, rowIdCol).getValue() || "").trim() : "";
+      if (rowId) existingByRowId[rowId] = rr;
+    });
     var rows = doc.Расходы || [];
     var dateVal = appDateVal(doc.Дата || "", tz);
     var num = doc.Номер || "";
@@ -742,15 +775,27 @@ function upsertExpenses(sh, items, tz) {
       var row = rows[r] || {};
       var rowId = String(row.Идентификатор || (docId + "-r" + r)).trim();
       var vals = mkRow(dateVal, num, row.ВидРасходаНаименование || "", numText(row.СуммаРасхода), row.Описание || "", docId, rowId, row.ВидРасхода || "");
-      if (existing.length) {
-        var targetRow = existing.shift();
+      var safeRow = existingByRowId[rowId];
+      if (safeRow) {
+        var oldPwa = layout.col["ДляPWA"] ? String(sh.getRange(safeRow, layout.col["ДляPWA"]).getValue() || "").trim() : "0";
+        var oldOneC = layout.col["Для1С"] ? String(sh.getRange(safeRow, layout.col["Для1С"]).getValue() || "").trim() : "0";
+        if (oldPwa === "1" || oldOneC === "1") safeRow = 0;
+      }
+      if (safeRow) {
+        var targetRow = existingByRowId[rowId];
+        delete existingByRowId[rowId];
         setTextRow(sh, targetRow, vals);
         updated++;
       } else {
         appended.push(vals);
       }
     }
-    existing.forEach(function(rr) { deleteSet[rr] = 1; });
+    Object.keys(existingByRowId).forEach(function(rowId) {
+      var rr = existingByRowId[rowId];
+      var pwa = layout.col["ДляPWA"] ? String(sh.getRange(rr, layout.col["ДляPWA"]).getValue() || "").trim() : "0";
+      var oneC = layout.col["Для1С"] ? String(sh.getRange(rr, layout.col["Для1С"]).getValue() || "").trim() : "0";
+      if (pwa !== "1" && oneC !== "1") deleteSet[rr] = 1;
+    });
   }
   var dels = Object.keys(deleteSet).map(Number).sort(function(a, b) { return b - a; });
   dels.forEach(function(rr) { sh.deleteRow(rr); });
