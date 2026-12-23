@@ -290,6 +290,10 @@ function handleAck(ss, sh, cfg, payload) {
   var versions = payload.versions || {};
   var deletedIds = normalizeIds(payload.deletedIds || []);
   var deletedVersions = payload.deletedVersions || {};
+  if (ids.length || deletedIds.length) {
+    var pendingAck = pendingSyncIds(sh, cfg, ids);
+    if (pendingAck.length) return jsonOut({ ok: false, error: "ack blocked: pending 1C changes", ids: pendingAck });
+  }
   var updated = 0;
   if (ids.length) {
     var wanted = {};
