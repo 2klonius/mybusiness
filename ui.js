@@ -259,7 +259,7 @@ function updateViewportVars() {
     document.body.classList.toggle("kb-open", kbOpen);
     lastKbOpen = kbOpen;
   }
-  var kbList = kbOpen && ae && ae.id === "searchIn" && !document.body.classList.contains("modal-open") && !document.body.classList.contains("form-open") && currentTab !== "Settings";
+  var kbList = false;
   if (kbList !== lastKbList) {
     var awKb = document.querySelector("#mainApp .app-wrap");
     if (kbList) {
@@ -561,6 +561,8 @@ function pickPage(tab, idx) { closePageChooser(); switchTab(tab, idx); }
 function switchTab(tab, idx) {
   closePageChooser();
   if (currentTab === tab) return;
+  var pageArea = document.getElementById("contentArea");
+  var reducePageMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (tab !== "All") { expandedStacks.clear(); saveExpandedStacks(); }
   var aeCur = document.activeElement;
   if (aeCur && aeCur.blur && (aeCur.tagName === "INPUT" || aeCur.tagName === "TEXTAREA")) { try { aeCur.blur(); } catch (e) {} }
@@ -570,8 +572,17 @@ function switchTab(tab, idx) {
   currentTab = tab; clearSelection();
   quickFilter = [];
   syncTabUI(tab);
-  renderCurrentTab();
-  window.scrollTo(0, 0);
+  if (!pageArea || reducePageMotion) {
+    renderCurrentTab(); window.scrollTo(0, 0); return;
+  }
+  pageArea.classList.remove("page-enter", "page-leave");
+  pageArea.classList.add("page-leave");
+  setTimeout(function() {
+    renderCurrentTab(); window.scrollTo(0, 0);
+    pageArea.classList.remove("page-leave");
+    pageArea.classList.add("page-enter");
+    requestAnimationFrame(function() { requestAnimationFrame(function() { pageArea.classList.remove("page-enter"); }); });
+  }, 70);
 }
 function toggleGroupCollapse(key, hdrEl) {
   if (collapsedGroups.has(key)) collapsedGroups.delete(key); else collapsedGroups.add(key);
@@ -768,10 +779,14 @@ function renderTodayPage(area) {
   var pct = totalPlan ? Math.round(doneToday * 100 / totalPlan) : 0;
 
   var expToday = [], expSum = 0;
+  var expTypesToday = [];
   (appData.Expenses || []).forEach(function(doc, idx) {
     if (!doc || doc.Удалена) return;
     var d = parseRuDate(doc.Дата);
-    if (d && todayKeyOf(d) === tKey) { expToday.push({ it: doc, idx: idx }); expSum += expenseTotal(doc); }
+    if (d && todayKeyOf(d) === tKey) {
+      expToday.push({ it: doc, idx: idx }); expSum += expenseTotal(doc);
+      (doc.Расходы || []).forEach(function(r) { var n=String(r.ВидРасходаНаименование||"").trim(); if(n && expTypesToday.indexOf(n) < 0) expTypesToday.push(n); });
+    }
   });
   expToday.sort(function(a, b) { return (parseRuDate(b.it.Дата) || 0) - (parseRuDate(a.it.Дата) || 0); });
 
@@ -846,7 +861,7 @@ function renderTodayPage(area) {
   tasksHtml += '</section>';
 
   var expHtml = '<section class="bento-card bento-expenses"><div class="bento-head"><h3>Расходы</h3><button type="button" class="bento-link" onclick="switchTab(\'Expenses\')">Открыть →</button></div>' +
-    '<div class="bento-big">' + esc(fmtMoney(round2(expSum))) + '</div>' +
+    '<button type="button" class="bento-big" onclick="' + (expToday.length ? 'switchTab(\'Expenses\')' : 'openCreateExpense(true)') + '">' + esc(fmtMoney(round2(expSum))) + '</button>' +
     '';
   var tyNames = [];
   expToday.forEach(function(r) { expDocTypeNames(r.it).split(", ").forEach(function(n) { if (n && tyNames.indexOf(n) === -1) tyNames.push(n); }); });
@@ -1836,20 +1851,6 @@ function getExpenseTypeList(current) {
   out.sort(function(a, b) { return a.localeCompare(b, "ru"); });
   return out;
 }
-function expQuickSplit(raw) {
-  var text = String(raw || "").trim(), amount = null;
-  if (!text) return { amount: null, text: "" };
-  var nm = text.match(/(\d+(?:[.,]\d{1,2})?)/);
-  if (nm) {
-    amount = round2(parseMoney(nm[1]));
-    var before = text.slice(0, nm.index);
-    var after = text.slice(nm.index + nm[1].length);
-    after = after.replace(/^\s*(?:руб(?:\.|лей|ля)?|р\.?|₽)(?=\s|$)/i, "");
-    text = (before + " " + after).replace(/\s+/g, " ").trim();
-  }
-  text = text.replace(/^[,\-–—:;]+|[,\-–—:;]+$/g, "").trim();
-  return { amount: amount, text: text };
-}
 function setExpTypeVal(val, opts) {
   var inp = document.getElementById("er_type"); if (!inp) return;
   if (String(val || "") === "__new__") val = "";
@@ -1881,111 +1882,6 @@ function refreshTransportDefaultAmount() {
   var cur = sumEl.value.trim();
   if (!cur || parseMoney(cur) === 0) { sumEl.value = fmtAmountPlain(tr.sum); syncExpClearOnly("er_sum"); }
 }
-function parseExpQuickInput() {
-  var inp = document.getElementById("er_qi"); if (!inp) return;
-  var raw = String(inp.value || "").trim(); if (!raw) return;
-  var parts = expQuickSplit(raw), amount = parts.amount, text = parts.text;
-  var norm = expNormText(text), rows = expenseHistoryRows(true);
-  var typeEl = document.getElementById("er_type"), descEl = document.getElementById("er_desc"), sumEl = document.getElementById("er_sum");
-  var chosenType = "", outDesc = "", tr = expTransportInfo(text), typeNameMatched = false;
-  if (text) {
-    var types = getExpenseTypeList(typeEl ? typeEl.value : "");
-    types.slice().sort(function(a, b) { return b.length - a.length; }).forEach(function(tn) {
-      if (typeNameMatched) return;
-      var nt = expNormText(tn); if (!nt) return;
-      var idx = norm.indexOf(nt); if (idx === -1) return;
-      var beforeCh = idx > 0 ? norm.charAt(idx - 1) : "", afterCh = idx + nt.length < norm.length ? norm.charAt(idx + nt.length) : "";
-      if (/[a-zа-я0-9]/.test(beforeCh) || /[a-zа-я0-9]/.test(afterCh)) return;
-      typeNameMatched = true;
-      chosenType = tn;
-      var origLower = text.toLowerCase().replace(/ё/g, "е"), oi = origLower.indexOf(nt);
-      var rest = (text.slice(0, oi) + " " + text.slice(oi + nt.length)).replace(/\s+/g, " ").trim();
-      var restNorm = expNormText(rest);
-      if (!restNorm) outDesc = "";
-      else if (tr && restNorm === tr.key) outDesc = tr.name;
-      else outDesc = expCapFirst(rest);
-    });
-    if (!chosenType) {
-      var best = null, bestScore = 0;
-      rows.forEach(function(r) {
-        var nd = expNormText(r.desc); if (!nd || !r.type) return;
-        var score = 0;
-        if (nd === norm) score = 100;
-        else if (norm.indexOf(nd) !== -1) score = 60 + nd.length;
-        else if (nd.indexOf(norm) !== -1) score = 50 + norm.length;
-        else {
-          var toks = norm.split(/[^a-zа-я0-9]+/).filter(function(t) { return t.length >= 3; });
-          if (toks.length && toks.some(function(t) { return nd.indexOf(t) !== -1; })) score = 20;
-        }
-        if (score > bestScore) { bestScore = score; best = r; }
-      });
-      if (best) { chosenType = best.type; outDesc = expNormText(best.desc) === norm ? best.desc : expCapFirst(text); }
-    }
-    if (tr) {
-      if (!chosenType) {
-        var tlist = getExpenseTypeList(typeEl ? typeEl.value : "");
-        for (var ti = 0; ti < tlist.length; ti++) if (expIsTransportType(tlist[ti])) { chosenType = tlist[ti]; break; }
-      }
-      if (norm === tr.key && !typeNameMatched) outDesc = tr.name;
-      if (!outDesc && !typeNameMatched) outDesc = expCapFirst(text);
-    }
-    if (!outDesc && !typeNameMatched) outDesc = expCapFirst(text);
-  }
-  if (chosenType && typeEl) setExpTypeVal(chosenType, { skipTransport: true });
-  if (text && descEl) { descEl.value = outDesc; syncExpClearOnly("er_desc"); }
-  if (amount !== null && sumEl) { sumEl.value = fmtAmountPlain(amount); syncExpClearOnly("er_sum"); }
-  else if (sumEl && tr) { sumEl.value = fmtAmountPlain(tr.sum); syncExpClearOnly("er_sum"); }
-}
-var expenseSmartInactive = {};
-function parseExpenseSmartText() {
-  var input = document.getElementById("er_desc"), raw = String(input && input.value || "").trim();
-  var p = { raw: raw, type: "", amount: null, desc: raw, chips: [] };
-  if (!raw) return p;
-  var amountPattern = /(?:^|\s)(\d+(?:[.,]\d{1,2})?)(?:\s*(?:₽|руб(?:\.|лей|ля)?))?(?=\s|$)/ig;
-  var m, amountMatch = null;
-  while ((m = amountPattern.exec(raw)) !== null) amountMatch = m;
-  m = amountMatch;
-  if (m) {
-    p.amount = round2(expNum(m[1]));
-    p.desc = (raw.slice(0, m.index) + " " + raw.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim();
-    p.chips.push({ id: "amount:" + p.amount, type: "amount", label: "Сумма: " + fmtMoney(p.amount) });
-  }
-  var norm = expNormText(p.desc), types = getExpenseTypeList("").slice().sort(function(a, b) { return b.length - a.length; });
-  for (var i = 0; i < types.length; i++) {
-    var nt = expNormText(types[i]), ix = norm.indexOf(nt); if (ix < 0) continue;
-    var before = ix ? norm.charAt(ix - 1) : "", after = ix + nt.length < norm.length ? norm.charAt(ix + nt.length) : "";
-    if (/[a-zа-я0-9]/.test(before) || /[a-zа-я0-9]/.test(after)) continue;
-    p.type = types[i];
-    var oi = p.desc.toLowerCase().replace(/ё/g, "е").indexOf(nt);
-    if (oi >= 0) p.desc = (p.desc.slice(0, oi) + " " + p.desc.slice(oi + nt.length)).replace(/\s+/g, " ").trim();
-    p.chips.push({ id: "type:" + expNormText(p.type), type: "type", label: "Вид: " + p.type }); break;
-  }
-  if (p.desc) p.chips.push({ id: "desc:" + p.desc.toLowerCase(), type: "desc", label: "Описание: " + p.desc.slice(0, 48) + (p.desc.length > 48 ? "…" : "") });
-  p.chips.forEach(function(c) { c.active = !expenseSmartInactive[c.id]; });
-  return p;
-}
-function renderExpenseSmartPreview() {
-  var box = document.getElementById("erSmartPreview"); if (!box) return;
-  box.innerHTML = parseExpenseSmartText().chips.map(function(c) {
-    return '<button type="button" class="smart-chip ' + (c.active ? "" : "inactive") + '" onclick="toggleExpenseSmartChip(this.getAttribute(\'data-chip-id\'))" data-chip-id="' + esc(c.id) + '">' + esc(c.label) + '</button>';
-  }).join("");
-}
-function toggleExpenseSmartChip(id) {
-  if (!id) return;
-  if (expenseSmartInactive[id]) delete expenseSmartInactive[id]; else expenseSmartInactive[id] = 1;
-  renderExpenseSmartPreview();
-}
-function applyExpenseSmartInput() {
-  var p = parseExpenseSmartText(), active = {};
-  p.chips.forEach(function(c) { if (c.active) active[c.type] = true; });
-  var filled = [];
-  if (active.type && p.type) { setExpTypeVal(p.type, { skipTransport: true }); filled.push("вид расхода"); }
-  if (active.amount && p.amount !== null) { var s = document.getElementById("er_sum"); if (s) { s.value = fmtAmountPlain(p.amount); syncExpClearOnly("er_sum"); filled.push("сумма"); } }
-  if (active.desc) { var d = document.getElementById("er_desc"); if (d) { d.value = p.desc; syncExpClearOnly("er_desc"); filled.push("описание"); } }
-  if (!filled.length) showToast("Нет активных подсказок для распознавания");
-  else { cardDirty = true; showToast("Распознано: " + filled.join(", ")); }
-  renderExpTypeChips(); renderExpDescChips(); renderExpSumChips(); renderExpenseSmartPreview();
-}
 function renderExpenseRowModal() {
   if (!expCtx.rowDraft || !expDraft) return;
   var m = document.getElementById("mSheet"); if (!m) return;
@@ -1997,11 +1893,11 @@ function renderExpenseRowModal() {
   m.innerHTML = '<div class="m-head"><h2>' + (expCtx.rowIsNew ? "Новая строка" : "Строка расхода") + '</h2><div class="m-head-acts"><button type="button" class="close-round" title="Назад" onclick="returnToExpenseDoc()">' + X_SVG + '</button></div></div>' +
     '<div class="exp-row-scroll">' +
       '<div class="fg"><label>Вид расхода</label><div id="wrap_er_type">' + buildSelect("er_type", appendNewOpt(getExpenseTypeList(typeVal), "Новый вид расхода"), typeVal, "onExpenseTypeSelect(value)") + '</div><div class="exp-chips" id="erTypeChips"></div></div>' +
-      '<div class="fg"><label>Описание · умный ввод</label><div class="desc-picker"><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: такси 350 домой" autocomplete="off" data-sugg-box="sugg_er_desc" oninput="onExpDescInput();renderExpenseSmartPreview()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button><button type="button" class="desc-drop-btn" onclick="toggleDescDropdown(event)" title="Сохранённые описания" aria-label="Сохранённые описания"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><div class="desc-menu" id="erDescMenu">' + renderExpDescMenuHtml() + '</div><div class="inline-sugg" id="sugg_er_desc"></div><div class="smart-add-preview" id="erSmartPreview"></div></div><div class="exp-chips" id="erDescChips"></div></div>' +
-      '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="smart-star-btn expense-smart-star" onclick="applyExpenseSmartInput()" title="Распознать текст" aria-label="Распознать текст"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L3 11l6.6-2.4z"/></svg></button><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
+      '<div class="fg"><label>Описание</label><div class="desc-picker"><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" data-sugg-box="sugg_er_desc" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button><button type="button" class="desc-drop-btn" onclick="toggleDescDropdown(event)" title="Сохранённые описания" aria-label="Сохранённые описания"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><div class="desc-menu" id="erDescMenu">' + renderExpDescMenuHtml() + '</div><div class="inline-sugg" id="sugg_er_desc"></div></div><div class="exp-chips" id="erDescChips"></div></div>' +
+      '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
     '</div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseRow()">Сохранить</button></div>';
-  syncExpRowClears(); renderExpTypeChips(); renderExpDescChips(); renderExpSumChips(); renderExpenseSmartPreview();
+  syncExpRowClears(); renderExpTypeChips(); renderExpDescChips(); renderExpSumChips();
 }
 function getExpenseDescList() {
   var seen = {}, out = [];
@@ -2065,14 +1961,12 @@ document.addEventListener("pointerdown", function(e) {
   closeDescDropdown();
 }, true);
 function syncExpClearOnly(id) { var el = document.getElementById(id), w = document.getElementById("wrap_" + id); if (el && w) w.classList.toggle("has-val", !!el.value); }
-function syncExpRowClears() { ["er_qi", "er_desc", "er_sum"].forEach(syncExpClearOnly); }
+function syncExpRowClears() { ["er_desc", "er_sum"].forEach(syncExpClearOnly); }
 function clearExpField(id) {
   var el = document.getElementById(id); if (!el) return;
   el.value = ""; syncExpClearOnly(id);
-  if (id === "er_qi") { updateExpQuickSugg(); el.focus(); }
-  else el.focus();
+  el.focus();
 }
-function onExpQuickInput() { syncExpClearOnly("er_qi"); parseExpQuickInput(); updateExpQuickSugg(); }
 function onExpTypeChange(value) { renderExpDescChips(); renderExpSumChips(); refreshTransportDefaultAmount(); }
 function onExpDescInput() { syncExpClearOnly("er_desc"); refreshTransportDefaultAmount(); var el = document.getElementById("er_desc"); if (el) inlineSuggUpdate(el, "desc"); }
 /* ---------- Подсказки при вводе ---------- */
@@ -2279,59 +2173,6 @@ function renderExpSumChips() {
   var vals = pickExpSumChips(rows, typeEl ? typeEl.value : "", 4);
   el.innerHTML = expChipHtml(vals, "addExpAmountChip", true);
 }
-function updateExpQuickSugg() {
-  var inp = document.getElementById("er_qi"), box = document.getElementById("erQiSugg"); if (!inp || !box) return;
-  syncExpClearOnly("er_qi");
-  var raw = inp.value.trim();
-  if (!raw || /\d/.test(raw)) { box.innerHTML = ""; return; }
-  var q = raw.toLowerCase().replace(/ё/g, "е");
-  var parts = q.split(/\s+/), rows = expenseHistoryRows(true), types = {}, descs = {};
-  function matches(t) {
-    t = String(t || "").toLowerCase().replace(/ё/g, "е"); if (!t) return false;
-    for (var i = 0; i < parts.length; i++) if (t.indexOf(parts[i]) === -1) return false;
-    return true;
-  }
-  rows.forEach(function(r) {
-    if (r.type && matches(r.type)) { var k = r.type.toLowerCase(); if (!types[k] || r.dateTs > types[k].dateTs) types[k] = { v: r.type, dateTs: r.dateTs }; }
-    if (r.desc && matches(r.desc)) { var k2 = r.desc.toLowerCase(); if (!descs[k2] || r.dateTs > descs[k2].dateTs) descs[k2] = { v: r.desc, type: r.type, dateTs: r.dateTs }; }
-  });
-  var tArr = Object.keys(types).map(function(k) { return types[k]; }).sort(function(a, b) { return b.dateTs - a.dateTs; }).slice(0, 3);
-  var dArr = Object.keys(descs).map(function(k) { return descs[k]; }).sort(function(a, b) { return b.dateTs - a.dateTs; }).slice(0, 3);
-  var combined = tArr.map(function(x) { return { kind: "type", v: x.v, type: "", dateTs: x.dateTs }; })
-    .concat(dArr.map(function(x) { return { kind: "desc", v: x.v, type: x.type, dateTs: x.dateTs }; }));
-  combined.sort(function(a, b) { return b.dateTs - a.dateTs; });
-  combined = combined.slice(0, 3);
-  var html = "";
-  combined.forEach(function(x) {
-    if (x.kind === "type") html += '<button type="button" class="exp-sugg-item" data-kind="type" data-v="' + esc(x.v) + '" onclick="pickExpQuickSugg(this)"><span class="exp-sugg-kind">Вид</span><span class="exp-sugg-val">' + esc(x.v) + '</span></button>';
-    else html += '<button type="button" class="exp-sugg-item" data-kind="desc" data-v="' + esc(x.v) + '" data-type="' + esc(x.type || "") + '" onclick="pickExpQuickSugg(this)"><span class="exp-sugg-kind">Описание</span><span class="exp-sugg-val">' + esc(x.v) + '</span>' + (x.type ? '<span class="exp-sugg-sub">' + esc(x.type) + '</span>' : '') + '</button>';
-  });
-  if (!html) html = '<div class="exp-sugg-empty">Ничего не найдено</div>';
-  box.innerHTML = '<div class="exp-quick-sugg">' + html + '</div>';
-}
-function pickExpQuickSugg(el) {
-  if (!el) return;
-  var kind = el.getAttribute("data-kind"), val = el.getAttribute("data-v") || "", typeHint = el.getAttribute("data-type") || "";
-  var qi0 = document.getElementById("er_qi"), qiRaw = qi0 ? String(qi0.value || "").trim() : "";
-  var qiText = qiRaw ? expQuickSplit(qiRaw).text : "";
-  if (kind === "type") {
-    setExpTypeVal(val);
-    var dEl0 = document.getElementById("er_desc");
-    if (dEl0 && qiText && expNormText(dEl0.value) === expNormText(qiText)) {
-      dEl0.value = ""; syncExpClearOnly("er_desc"); renderExpDescChips();
-    }
-  } else {
-    var typeToUse = String(typeHint || "").trim();
-    if (typeToUse) setExpTypeVal(typeToUse, { skipDesc: true });
-    var dEl = document.getElementById("er_desc");
-    if (dEl) { dEl.value = String(val || ""); syncExpClearOnly("er_desc"); }
-    renderExpDescChips();
-    refreshTransportDefaultAmount();
-    renderExpSumChips();
-  }
-  var qi = document.getElementById("er_qi"); if (qi) { qi.value = ""; syncExpClearOnly("er_qi"); }
-  var box = document.getElementById("erQiSugg"); if (box) box.innerHTML = "";
-}
 function saveExpenseRow() {
   if (!expDraft || expCtx.mode !== "row") return;
   var tEl = document.getElementById("er_type"), dEl = document.getElementById("er_desc"), sEl = document.getElementById("er_sum");
@@ -2384,6 +2225,10 @@ function closeAllSwipes(exceptWrap) {
   document.querySelectorAll(".sw-wrap").forEach(function(w) {
     if (w !== exceptWrap && w._resetOffset) w._resetOffset();
   });
+}
+function closePendingTodayAction() {
+  var rec = pendingSwipes.find(function(x) { return !x.done && x.tabAt === "All"; });
+  if (rec) undoPendingSwipe(rec.id);
 }
 var EDGE_ZONE = 22, EDGE_NAV_DIST = 64, edgeNavPid = null, edgeBackPid = null;
 function bindCards(root) {
@@ -3393,7 +3238,7 @@ function openEdit(sh, idx, isNewFlag) {
   if (sh === "All") {
     m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новое дело" : "Дело") + '</h2>' + headActs + '</div>' +
       cardOpen +
-      '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело..." oninput="autoGrow(this);onSmartTaskInput(this.value)">' + esc(it.ТекстДела || "") + '</textarea><button type="button" class="smart-star-btn" onclick="applySmartTaskInput()" title="Распознать и заполнить поля" aria-label="Распознать и заполнить поля"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg></button><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span></div><div class="smart-add-preview" id="smartPreview"></div>' +
+      '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело..." oninput="autoGrow(this)">' + esc(it.ТекстДела || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span></div>' +
       panelOpenTag +
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
       '<div class="fg"><label>Категория</label>' + buildSelect("f_c", appendNewOpt(d.categories, "Новая категория"), it.Категория || "Общее", "onTaskCategorySelect(value)") + '</div>' +
@@ -3698,14 +3543,15 @@ function attemptCloseModal() {
 function clearAll() {
   var ov = document.getElementById("askOv"), sh = document.getElementById("askSheet");
   if (!ov || !sh) return;
-  valuePromptCb = function(answer) {
-    if (answer !== "clear") return;
-    appData = JSON.parse(JSON.stringify(EMPTY));
-    ["md_data", "md_sheet_ts", "md_sync_ts", "md_sync_history", "md_conflicts"].forEach(function(k) { try { localStorage.removeItem(k); } catch (e) {} });
-    renderCurrentTab(); showToast("Кэш очищен");
-  };
-  sh.innerHTML = '<div class="m-head"><h2>Очистить кэш?</h2></div><p class="ask-txt">Локальные данные будут удалены. Google Таблица не изменится.</p><div class="ask-btns"><button type="button" class="btn btn-del" onclick="resolveValuePrompt(true)">Очистить кэш</button><button type="button" class="btn btn-sec" onclick="resolveValuePrompt(false)">Отмена</button></div>';
+  sh.innerHTML = '<div class="m-head"><h2>Очистить кэш?</h2></div><p class="ask-txt">Локальные данные будут удалены. Google Таблица не изменится.</p><div class="ask-btns"><button type="button" class="btn btn-del" onclick="confirmClearAll(true)">Очистить кэш</button><button type="button" class="btn btn-sec" onclick="confirmClearAll(false)">Отмена</button></div>';
   ov.classList.remove("show"); void ov.offsetWidth; ov.classList.add("show");
+}
+function confirmClearAll(ok) {
+  var ov = document.getElementById("askOv"); if (ov) ov.classList.remove("show");
+  if (!ok) return;
+  appData = JSON.parse(JSON.stringify(EMPTY));
+  ["md_data", "md_sheet_ts", "md_sync_ts", "md_sync_history", "md_conflicts"].forEach(function(k) { try { localStorage.removeItem(k); } catch (e) {} });
+  renderCurrentTab(); showToast("Кэш очищен");
 }
 /* ---------- Связи списков с делами ---------- */
 var taskListDraft = [];
@@ -5969,8 +5815,8 @@ function initViewport() {
   }
   var si = document.getElementById("searchIn");
   if (si) {
-    si.addEventListener("focus", function() { document.body.classList.add("search-focused"); setTimeout(scheduleHeavy, 120); setTimeout(scheduleHeavy, 420); });
-    si.addEventListener("blur", function() { setTimeout(function() { if (!document.activeElement || document.activeElement.id !== "searchIn") document.body.classList.remove("search-focused"); }, 100); });
+    si.addEventListener("focus", function() { document.body.classList.remove("search-focused"); setTimeout(scheduleHeavy, 120); });
+    si.addEventListener("blur", function() { document.body.classList.remove("search-focused"); });
     si.addEventListener("keydown", function(e) {
       if (e.key === "Enter" || e.keyCode === 13) {
         e.preventDefault(); try { si.blur(); } catch (err) {}
