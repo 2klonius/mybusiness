@@ -3580,7 +3580,7 @@ function openValuePrompt(title, label, initial, placeholder, cb) {
 }
 function resolveValuePrompt(ok) {
   var inp = document.getElementById("vp_input");
-  var v = inp ? String(inp.value || "").trim() : "";
+  var v = inp ? String(inp.value || "").trim() : (ok ? "clear" : "");
   var cb = valuePromptCb; valuePromptCb = null;
   var ov = document.getElementById("askOv"); if (ov) ov.classList.remove("show");
   if (cb) cb(ok ? v : null);
@@ -3696,13 +3696,16 @@ function attemptCloseModal() {
   cardDirty = false; closeModal(true);
 }
 function clearAll() {
-  if (confirm("Очистить локальный кэш?")) {
+  var ov = document.getElementById("askOv"), sh = document.getElementById("askSheet");
+  if (!ov || !sh) return;
+  valuePromptCb = function(answer) {
+    if (answer !== "clear") return;
     appData = JSON.parse(JSON.stringify(EMPTY));
-    localStorage.removeItem("md_data");
-    localStorage.removeItem("md_sheet_ts");
-    localStorage.removeItem("md_sync_ts");
+    ["md_data", "md_sheet_ts", "md_sync_ts", "md_sync_history", "md_conflicts"].forEach(function(k) { try { localStorage.removeItem(k); } catch (e) {} });
     renderCurrentTab(); showToast("Кэш очищен");
-  }
+  };
+  sh.innerHTML = '<div class="m-head"><h2>Очистить кэш?</h2></div><p class="ask-txt">Локальные данные будут удалены. Google Таблица не изменится.</p><div class="ask-btns"><button type="button" class="btn btn-del" onclick="resolveValuePrompt(true)">Очистить кэш</button><button type="button" class="btn btn-sec" onclick="resolveValuePrompt(false)">Отмена</button></div>';
+  ov.classList.remove("show"); void ov.offsetWidth; ov.classList.add("show");
 }
 /* ---------- Связи списков с делами ---------- */
 var taskListDraft = [];

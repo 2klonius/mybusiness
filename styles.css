@@ -117,6 +117,7 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
   opacity: 0; transform: none;
 }
 #mainApp.list-enter .app-wrap { animation: listReveal 0.22s ease-out forwards; }
+#mainApp.list-enter .app-wrap { animation-duration:.28s; }
 #mainApp.list-shown .app-wrap { opacity: 1; transform: none; animation: none; }
 @keyframes listReveal { 0% { opacity: 0; } 100% { opacity: 1; } }
 .hdr {
@@ -129,14 +130,16 @@ html[data-theme="light"] body.tab-all .hdr-blur::after, html[data-theme="light"]
 .hdr-inner { max-width: 760px; margin: 0 auto; }
 .hdr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .hdr-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
-.hdr h1 { margin: 0; font-size: 28px; font-weight: 850; letter-spacing: -0.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hdr h1 { margin: 0; font-size: 31px; font-weight: 850; letter-spacing: -0.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hdr-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .icon-btn {
-  width: 44px; height: 44px; border-radius: 50%; border: none; padding: 0;
+  width: 46px; height: 46px; border-radius: 50%; border: none; padding: 0;
   background: var(--card); color: var(--txt); display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; position: relative; flex-shrink: 0;
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, color 0.2s;
 }
+.dock-add { width:60px; height:60px; flex-basis:60px; }
+.dock-add svg { width:30px; height:30px; }
 .icon-btn svg { width: 23px; height: 23px; }
 .icon-btn:active { transform: scale(0.88); background: var(--acc-s); color: var(--acc); }
 .conn-btn { --conn-deg: 0deg; color: #8e8e93 !important; overflow: visible; transition: color 0.2s ease, background 0.2s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
@@ -991,9 +994,9 @@ body.tab-settings .today-peek, body.tab-settings .scenario-dock { display:none !
 /* ---------- 2026-12-20: компактнее, оптимизация, новый год, статистика ---------- */
 :root { --date-h: 32px; --emp-h: 34px; }
 .hdr { padding: calc(14px + env(safe-area-inset-top)) 13px 7px; }
-.hdr h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+.hdr h1 { font-size: 31px; font-weight: 850; letter-spacing: -0.5px; }
 .hdr-acts { gap: 5px; }
-.icon-btn { width: 40px; height: 40px; }
+.icon-btn { width: 46px; height: 46px; }
 .icon-btn svg { width: 21px; height: 21px; }
 .q-btn.overdue svg { width: 25px; height: 25px; }
 .conn-btn.state-loading .conn-ico svg { animation: connSpin 1.4s linear infinite; }
