@@ -259,7 +259,7 @@ function updateViewportVars() {
     document.body.classList.toggle("kb-open", kbOpen);
     lastKbOpen = kbOpen;
   }
-  var kbList = false;
+  var kbList = !!(ae && ae.id === "searchIn" && (kbOpen || String(ae.value || "").trim() !== "") && !document.body.classList.contains("modal-open") && !document.body.classList.contains("form-open") && currentTab !== "Settings");
   if (kbList !== lastKbList) {
     var awKb = document.querySelector("#mainApp .app-wrap");
     if (kbList) {
@@ -503,12 +503,14 @@ function compareRows(a, b, rules) {
 function onSearchInput(v) {
   searchQuery = v.trim().toLowerCase();
   document.getElementById("searchClr").style.display = v ? "flex" : "none";
+  if (typeof updateViewportVars === "function") updateViewportVars();
   if (currentTab === "Today" && searchQuery) { switchTab("All"); return; }
   animateListChange(function() { renderCurrentTab(); });
 }
 function clearSearch() {
   document.getElementById("searchIn").value = ""; searchQuery = "";
   document.getElementById("searchClr").style.display = "none";
+  if (typeof updateViewportVars === "function") updateViewportVars();
   animateListChange(function() { renderCurrentTab(); });
 }
 var lastPageTab = "Today";
@@ -558,7 +560,8 @@ function togglePageChooser(ev) {
 }
 function closePageChooser() { var p = document.getElementById("pagePicker"); if (p) p.classList.remove("show"); document.body.classList.remove("pp-open"); }
 function pickPage(tab, idx) { closePageChooser(); switchTab(tab, idx); }
-function switchTab(tab, idx) {
+var MD_NAV_ORDER = ["Today", "All", "Notes", "Vacations", "Expenses", "Buy"];
+function switchTab(tab, idx, opts) {
   closePageChooser();
   if (currentTab === tab) return;
   var pageArea = document.getElementById("contentArea");
@@ -569,20 +572,25 @@ function switchTab(tab, idx) {
   if (typeof updateViewportVars === "function") updateViewportVars();
   if (tab === "Settings") { if (currentTab && currentTab !== "Settings") lastPageTab = currentTab; }
   else lastPageTab = tab;
+  var fromI = MD_NAV_ORDER.indexOf(currentTab), toI = MD_NAV_ORDER.indexOf(tab);
+  var dir = (opts && opts.dir) ? opts.dir : ((fromI >= 0 && toI >= 0 && toI < fromI) ? -1 : 1);
   currentTab = tab; clearSelection();
   quickFilter = [];
   syncTabUI(tab);
   if (!pageArea || reducePageMotion) {
     renderCurrentTab(); window.scrollTo(0, 0); return;
   }
+  pageArea.style.setProperty("--pg-dir", String(dir));
   pageArea.classList.remove("page-enter", "page-leave");
+  try { pageArea.style.transition = ""; pageArea.style.transform = ""; pageArea.style.opacity = ""; } catch (e) {}
+  void pageArea.offsetWidth;
   pageArea.classList.add("page-leave");
   setTimeout(function() {
     renderCurrentTab(); window.scrollTo(0, 0);
     pageArea.classList.remove("page-leave");
     pageArea.classList.add("page-enter");
     requestAnimationFrame(function() { requestAnimationFrame(function() { pageArea.classList.remove("page-enter"); }); });
-  }, 70);
+  }, 110);
 }
 function toggleGroupCollapse(key, hdrEl) {
   if (collapsedGroups.has(key)) collapsedGroups.delete(key); else collapsedGroups.add(key);
@@ -1893,7 +1901,7 @@ function renderExpenseRowModal() {
   m.innerHTML = '<div class="m-head"><h2>' + (expCtx.rowIsNew ? "Новая строка" : "Строка расхода") + '</h2><div class="m-head-acts"><button type="button" class="close-round" title="Назад" onclick="returnToExpenseDoc()">' + X_SVG + '</button></div></div>' +
     '<div class="exp-row-scroll">' +
       '<div class="fg"><label>Вид расхода</label><div id="wrap_er_type">' + buildSelect("er_type", appendNewOpt(getExpenseTypeList(typeVal), "Новый вид расхода"), typeVal, "onExpenseTypeSelect(value)") + '</div><div class="exp-chips" id="erTypeChips"></div></div>' +
-      '<div class="fg"><label>Описание</label><div class="desc-picker"><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" data-sugg-box="sugg_er_desc" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button><button type="button" class="desc-drop-btn" onclick="toggleDescDropdown(event)" title="Сохранённые описания" aria-label="Сохранённые описания"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><div class="desc-menu" id="erDescMenu">' + renderExpDescMenuHtml() + '</div><div class="inline-sugg" id="sugg_er_desc"></div></div><div class="exp-chips" id="erDescChips"></div></div>' +
+      '<div class="fg"><label>Описание</label><div class="desc-picker"><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button><button type="button" class="desc-drop-btn" onclick="toggleDescDropdown(event)" title="Сохранённые описания" aria-label="Сохранённые описания"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><div class="desc-menu" id="erDescMenu">' + renderExpDescMenuHtml() + '</div></div><div class="exp-chips" id="erDescChips"></div></div>' +
       '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
     '</div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseRow()">Сохранить</button></div>';
@@ -1968,7 +1976,7 @@ function clearExpField(id) {
   el.focus();
 }
 function onExpTypeChange(value) { renderExpDescChips(); renderExpSumChips(); refreshTransportDefaultAmount(); }
-function onExpDescInput() { syncExpClearOnly("er_desc"); refreshTransportDefaultAmount(); var el = document.getElementById("er_desc"); if (el) inlineSuggUpdate(el, "desc"); }
+function onExpDescInput() { syncExpClearOnly("er_desc"); refreshTransportDefaultAmount(); }
 /* ---------- Подсказки при вводе ---------- */
 function inlineSuggestItems(kind) {
   var seen = {}, out = [];
@@ -2331,6 +2339,7 @@ function bindCards(root) {
     card.addEventListener("pointerdown", function(e) {
       if (edgeNavPid !== null && e.pointerId === edgeNavPid) return;
       if (card.classList.contains("sw-result") || e.target.closest(".sw-undo")) return;
+      if (e.target.closest(".today-task-check")) return;
       if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (stackEl && isStackTopWrap && stackEl.classList.contains("expanded")) {
@@ -2439,6 +2448,7 @@ function bindCards(root) {
       if (card.classList.contains("sw-result")) { sx = 0; sy = 0; dragging = false; return; }
       if (lpFired) {
         lpFired = false; sx = 0; sy = 0; dragging = false;
+        suppressClickUntil = Date.now() + 450;
         return;
       }
       if (dragging) {
@@ -2469,7 +2479,7 @@ function bindCards(root) {
           setStackDx(0);
         } else if (moved || Date.now() - lastListScrollTs < 350) {
           if (e) { if (e.cancelable) e.preventDefault(); }
-        } else if (selectedSet.size > 0) toggleSelectWrap(wrap, idx, card);
+        } else if (selectedSet.size > 0) { toggleSelectWrap(wrap, idx, card); suppressClickUntil = Date.now() + 450; }
         else {
           if (e) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
           var stCol = wrap.closest(".card-stack.collapsed");
@@ -5680,7 +5690,34 @@ function initEdgeGestures() {
   function modalShown() { var ov = document.getElementById("mOv"); return !!(ov && ov.classList.contains("show")); }
   function askShown() { var a = document.getElementById("askOv"); return !!(a && a.classList.contains("show")); }
   function lockShown() { var l = document.getElementById("lockOverlay"); return !!(l && l.classList.contains("show")); }
-  function reset() { active = false; pid = null; fired = false; lastDx = 0; edgeNavPid = null; edgeBackPid = null; }
+  function clearEdgePreview(animate) {
+    var ca = document.getElementById("contentArea");
+    if (!ca) return;
+    if (!ca.dataset.edgePrev) { return; }
+    delete ca.dataset.edgePrev;
+    if (animate) {
+      ca.style.transition = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease";
+      ca.style.transform = "";
+      ca.style.opacity = "";
+      setTimeout(function() { if (!ca.dataset.edgePrev) { ca.style.transition = ""; ca.style.transform = ""; ca.style.opacity = ""; } }, 240);
+    } else {
+      ca.style.transition = "none";
+      ca.style.transform = "";
+      ca.style.opacity = "";
+      setTimeout(function() { if (!ca.dataset.edgePrev) ca.style.transition = ""; }, 30);
+    }
+  }
+  function showEdgePreview(dx, w) {
+    var ca = document.getElementById("contentArea");
+    if (!ca) return;
+    var maxShift = w * 0.42;
+    var shift = mode === "next" ? Math.max(-maxShift, Math.min(0, dx)) * 0.42 : Math.max(0, Math.min(maxShift, dx)) * 0.42;
+    ca.dataset.edgePrev = "1";
+    ca.style.transition = "none";
+    ca.style.transform = "translateX(" + shift.toFixed(1) + "px)";
+    ca.style.opacity = String(Math.max(0.72, 1 - Math.abs(shift) / Math.max(1, w) * 0.55));
+  }
+  function reset() { active = false; pid = null; fired = false; lastDx = 0; edgeNavPid = null; edgeBackPid = null; clearEdgePreview(true); }
   function resetBackDrag() {
     var m = document.getElementById("mSheet"), ov = document.getElementById("mOv");
     if (!m) return;
@@ -5755,16 +5792,21 @@ function initEdgeGestures() {
     }
     if (mode === "prev") { if (dx < -12) { reset(); return; } }
     else if (mode === "next") { if (dx > 12) { reset(); return; } }
+    var __w = window.innerWidth || document.documentElement.clientWidth || 0;
+    if ((mode === "prev" && dx > 0) || (mode === "next" && dx < 0)) showEdgePreview(dx, __w);
     if (Math.abs(dx) >= 12) { if (e.cancelable) { try { e.preventDefault(); } catch (err) {} } }
     var passed = (mode === "next") ? (dx <= -EDGE_NAV_DIST) : (dx >= EDGE_NAV_DIST);
     if (!fired && passed && Math.abs(dx) > Math.abs(dy) * 1.25) {
       var i = NAV_ORDER.indexOf(currentTab);
       var ni = i + (mode === "next" ? 1 : -1);
+      if (i === -1 || ni < 0 || ni >= NAV_ORDER.length) { reset(); return; }
+      var navDir = mode === "next" ? 1 : -1;
+      fired = true;
+      clearEdgePreview(false);
       reset();
-      if (i === -1 || ni < 0 || ni >= NAV_ORDER.length) return;
       suppressClickUntil = Date.now() + 450;
       closeAllSwipes();
-      switchTab(NAV_ORDER[ni]);
+      switchTab(NAV_ORDER[ni], undefined, { dir: navDir });
     }
   }, { capture: true, passive: false });
   document.addEventListener("pointerup", function(e) {
@@ -5815,8 +5857,8 @@ function initViewport() {
   }
   var si = document.getElementById("searchIn");
   if (si) {
-    si.addEventListener("focus", function() { document.body.classList.remove("search-focused"); setTimeout(scheduleHeavy, 120); });
-    si.addEventListener("blur", function() { document.body.classList.remove("search-focused"); });
+    si.addEventListener("focus", function() { document.body.classList.remove("search-focused"); setTimeout(scheduleHeavy, 120); setTimeout(function() { if (typeof updateViewportVars === "function") updateViewportVars(); }, 0); });
+    si.addEventListener("blur", function() { document.body.classList.remove("search-focused"); setTimeout(function() { if (typeof updateViewportVars === "function") updateViewportVars(); }, 0); });
     si.addEventListener("keydown", function(e) {
       if (e.key === "Enter" || e.keyCode === 13) {
         e.preventDefault(); try { si.blur(); } catch (err) {}

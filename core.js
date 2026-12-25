@@ -72,7 +72,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261224e";
+var APP_VER = "20261225a";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null;
 
 var ENUMS = {
@@ -420,7 +420,7 @@ function fitLockScale() {
   var scale = Math.max(0.78, naturalScale);
   fit.style.transformOrigin = naturalScale < 0.999 ? "center center" : "center center";
   if (scale < 0.999) fit.style.transform = "scale(" + scale.toFixed(4) + ")";
-  box.style.overflowY = naturalScale < 0.78 ? "auto" : "hidden";
+  box.style.overflowY = "visible";
 }
 function initLockScreen() {
   var aeLock = document.activeElement;
@@ -1306,7 +1306,7 @@ function scheduleBackgroundFlush() {
       if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
       if (typeof refreshConnBadge === "function") refreshConnBadge(true);
     });
-  }, Math.max(350, gsFlushBlockedUntil - Date.now()));
+  }, Math.max(1200, gsFlushBlockedUntil - Date.now()));
 }
 function flushGsQueue() {
   if (gsFlushPromise) return gsFlushPromise;
@@ -1642,9 +1642,9 @@ function mapGSheetExpenses(table, changesOnly, incomingOnly) {
   if ((changesOnly || incomingOnly) && hasHeader && col("ДляPWA", -1) >= 0) rows = rows.filter(function(row, idx) {
     if (idx === 0) return true;
     var pending = String(row[col("ДляPWA", -1)] || "").trim() === "1";
-    if (changesOnly) return pending;
+    if (!pending) return false;
     var oneC = col("Для1С", -1);
-    return pending && (oneC < 0 || String(row[oneC] || "").trim() === "0");
+    return oneC < 0 || String(row[oneC] || "").trim() !== "1";
   });
   if (!rows.length) return [];
   hasHeader = sheetHasHeader(rows, ["Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор"]);
@@ -2081,7 +2081,7 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
     return promise.then(function(v) { fetched(); return v; }, function(e) { fetched(); throw e; });
   }
   var hadExpenses = Array.isArray(appData.Expenses) && appData.Expenses.length > 0;
-  var expPromise = expId ? tracked(fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid)).then(function(t) { return { ok: true, list: mapGSheetExpenses(t, hadExpenses, !hadExpenses) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
+  var expPromise = expId ? tracked(fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid)).then(function(t) { return { ok: true, list: mapGSheetExpenses(t, hadExpenses, false) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
   var buyPromise = buyId ? tracked(fetchGSheetTable(buyId, GSHEET_BUY_SHEET, 30000, buyGid)).then(function(t) { return { ok: true, list: mapGSheetBuy(t), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
   var tables = await Promise.all([
     tracked(fetchGSheetTable(id, "All", 45000)),
@@ -2311,13 +2311,36 @@ var syncTimer = null, reminderTimer = null, swRegPromise = null;
 function registerAppSW() {
   if (!("serviceWorker" in navigator)) return;
   if (!swRegPromise) {
-    swRegPromise = navigator.serviceWorker.register("sw.js").then(function(reg) {
+    var hadController = !!navigator.serviceWorker.controller;
+    var swReloading = false;
+    swRegPromise = navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function(reg) {
       if (reg && "periodicSync" in reg) {
         try { reg.periodicSync.register("sheet-sync", { minInterval: 15 * 60 * 1000 }).catch(function() {}); } catch (e) {}
       }
+      function kickUpdate() { try { if (reg && navigator.onLine) reg.update().catch(function() {}); } catch (e) {} }
+      kickUpdate();
+      document.addEventListener("visibilitychange", function() { if (document.visibilityState === "visible") kickUpdate(); });
+      window.addEventListener("online", kickUpdate);
+      setTimeout(kickUpdate, 15000);
+      if (reg && reg.waiting) { try { reg.waiting.postMessage({ type: "skip-waiting" }); } catch (e) {} }
+      if (reg && reg.addEventListener) reg.addEventListener("updatefound", function() {
+        var nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener("statechange", function() {
+          if (nw.state === "installed" && navigator.serviceWorker.controller) {
+            try { nw.postMessage({ type: "skip-waiting" }); } catch (e) {}
+            kickUpdate();
+          }
+        });
+      });
       return reg;
     }).catch(function() { return null; });
     if (navigator.serviceWorker.addEventListener) {
+      navigator.serviceWorker.addEventListener("controllerchange", function() {
+        if (!hadController || swReloading) return;
+        swReloading = true;
+        try { window.location.reload(); } catch (e) {}
+      });
       navigator.serviceWorker.addEventListener("message", function(ev) {
         if (ev && ev.data && ev.data.type === "sheet-sync") { syncSheetData(false); if (typeof checkDueReminders === "function") checkDueReminders(); }
         else if (ev && ev.data && ev.data.type === "open-reminder") requestOpenReminder(ev.data.kind || "All", ev.data.id || "");
