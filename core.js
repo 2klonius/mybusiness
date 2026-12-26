@@ -72,8 +72,8 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261225a";
-var onlineMode = false, syncBusy = false, activeSyncPromise = null;
+var APP_VER = "20261227a";
+var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
   ПриоритетыДела: ["Высокий", "Средний", "Низкий"],
@@ -355,6 +355,7 @@ function checkPinCode(pin) {
 function setLockMsg(text, isErr) {
   var m = document.getElementById("lockMsg"); if (!m) return;
   m.textContent = text || ""; m.style.color = isErr === false ? "var(--ok)" : "var(--err)";
+  if (document.documentElement.classList.contains("lock-open") && typeof requestAnimationFrame === "function") requestAnimationFrame(fitLockScale);
 }
 function updateLockUI() {
   var sub = document.getElementById("lockSubText"), dots = document.getElementById("pinDots"), face = document.getElementById("btnFace");
@@ -391,6 +392,7 @@ function updateLockUI() {
   if (caption) caption.textContent = has ? "Резервный код-пароль" : (LOCK.setupStage === 2 ? "Повторите код-пароль" : "Создайте резервный код-пароль");
   var n = LOCK.input.length;
   dots.querySelectorAll("i").forEach(function(d, i) { d.classList.toggle("on", i < n); });
+  if (document.documentElement.classList.contains("lock-open") && typeof requestAnimationFrame === "function") requestAnimationFrame(fitLockScale);
 }
 function togglePinFallback() {
   if (LOCK.busy) return;
@@ -412,15 +414,19 @@ function fitLockScale() {
   var cs = getComputedStyle(box);
   var padT = parseFloat(cs.paddingTop) || 0, padB = parseFloat(cs.paddingBottom) || 0,
       padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
-  var availW = Math.max(80, box.clientWidth - padL - padR);
-  var availH = Math.max(80, box.clientHeight - padT - padB);
+  var viewW = (ov && ov.clientWidth) || box.clientWidth || window.innerWidth || 0;
+  var viewH = (ov && ov.clientHeight) || box.clientHeight || window.innerHeight || 0;
+  var boxW = Math.min(box.clientWidth || viewW, viewW || box.clientWidth || 0);
+  var boxH = Math.min(box.clientHeight || viewH, viewH || box.clientHeight || 0);
+  var availW = Math.max(60, boxW - padL - padR);
+  var availH = Math.max(60, boxH - padT - padB);
   var natW = Math.max(1, fit.scrollWidth || fit.offsetWidth || 1);
   var natH = Math.max(1, fit.scrollHeight || fit.offsetHeight || 1);
-  var naturalScale = Math.min(1, availW / natW, availH / natH);
-  var scale = Math.max(0.78, naturalScale);
-  fit.style.transformOrigin = naturalScale < 0.999 ? "center center" : "center center";
-  if (scale < 0.999) fit.style.transform = "scale(" + scale.toFixed(4) + ")";
-  box.style.overflowY = "visible";
+  var rawScale = Math.min(1, availW / natW, availH / natH);
+  if (!isFinite(rawScale) || rawScale <= 0) rawScale = 1;
+  fit.style.transformOrigin = "center center";
+  if (rawScale < 0.999) fit.style.transform = "scale(" + rawScale.toFixed(4) + ")";
+  box.style.overflowY = "hidden";
 }
 function initLockScreen() {
   var aeLock = document.activeElement;
@@ -436,6 +442,20 @@ function initLockScreen() {
   updateLockUI();
   requestAnimationFrame(fitLockScale);
   setTimeout(fitLockScale, 60);
+  setTimeout(fitLockScale, 250);
+  if (!window.__lockFitBound) {
+    window.__lockFitBound = true;
+    var refitLock = function() {
+      var ovL = document.getElementById("lockOverlay");
+      if (ovL && ovL.classList.contains("show")) fitLockScale();
+    };
+    window.addEventListener("resize", refitLock);
+    window.addEventListener("orientationchange", function() { setTimeout(refitLock, 160); });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", refitLock);
+      window.visualViewport.addEventListener("scroll", refitLock);
+    }
+  }
   if (hasFace() && window.PublicKeyCredential) setTimeout(function() { if (!LOCK.busy && !LOCK.faceAttempted) verifyFaceID(); }, 500);
 }
 function pinPress(d) {
@@ -1499,6 +1519,25 @@ function sheetTableHasColumn(table, name) {
   for (var i = 0; i < first.length; i++) if (String(first[i] || "").trim() === name) return true;
   return false;
 }
+function sheetPwaAckIds(table, accepted) {
+  var rows = sheetTableRows(table);
+  if (!rows.length) return null;
+  var head = rows[0] || [];
+  var iP = head.indexOf("ДляPWA"), iId = head.indexOf("Идентификатор"), i1 = head.indexOf("Для1С"), iVer = head.indexOf("Версия");
+  if (iP < 0 || iId < 0) return null;
+  var ids = [], seen = {}, versions = {};
+  for (var r = 1; r < rows.length; r++) {
+    var row = rows[r] || [];
+    if (String(row[iP] || "").trim() !== "1") continue;
+    if (i1 >= 0 && String(row[i1] || "").trim() === "1") continue;
+    var id = String(row[iId] || "").trim();
+    if (!id) continue;
+    if (accepted && !accepted[id]) continue;
+    if (!seen[id]) { seen[id] = 1; ids.push(id); }
+    if (iVer >= 0) versions[id] = String(row[iVer] || "").trim();
+  }
+  return ids.length ? { ids: ids, versions: versions } : null;
+}
 function sheetIndexer(rows, hasHeader) {
   var head = hasHeader ? (rows[0] || []) : [];
   return function(name, def) {
@@ -2081,7 +2120,7 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
     return promise.then(function(v) { fetched(); return v; }, function(e) { fetched(); throw e; });
   }
   var hadExpenses = Array.isArray(appData.Expenses) && appData.Expenses.length > 0;
-  var expPromise = expId ? tracked(fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid)).then(function(t) { return { ok: true, list: mapGSheetExpenses(t, hadExpenses, false) }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
+  var expPromise = expId ? tracked(fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid)).then(function(t) { return { ok: true, list: mapGSheetExpenses(t, hadExpenses, false), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
   var buyPromise = buyId ? tracked(fetchGSheetTable(buyId, GSHEET_BUY_SHEET, 30000, buyGid)).then(function(t) { return { ok: true, list: mapGSheetBuy(t), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
   var tables = await Promise.all([
     tracked(fetchGSheetTable(id, "All", 45000)),
@@ -2122,8 +2161,11 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
   appData.Vacations = vacs;
   gsSeedShadows("Vacations", vacs);
   var ex = await expPromise;
+  var acceptedExpIds = null;
   if (ex && ex.ok && Array.isArray(ex.list)) {
     var safeExpenses = filterIncomingConflicts("Expenses", ex.list);
+    acceptedExpIds = {};
+    safeExpenses.forEach(function(it) { if (it && it.Идентификатор) acceptedExpIds[String(it.Идентификатор)] = 1; });
     if ((!Array.isArray(appData.Expenses) || !appData.Expenses.length) && !readGsQueue().some(function(q) { return (q.kind || "All") === "Expenses"; })) appData.Expenses = safeExpenses;
     else upsertById(appData.Expenses, safeExpenses);
   }
@@ -2156,6 +2198,29 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
     });
     appData.Buy = newBuy;
     gsSeedShadows("Buy", newBuy);
+  }
+  var ackWriteUrl = String(appSettings.gsheetWriteUrl || "").trim();
+  if (ackWriteUrl) {
+    var acceptedAllIds = {}, acceptedNotesIds = {}, acceptedVacIds = {}, acceptedBuyIds = {};
+    all.forEach(function(it) { if (it && it.Идентификатор) acceptedAllIds[String(it.Идентификатор)] = 1; });
+    notes.forEach(function(it) { if (it && it.Идентификатор) acceptedNotesIds[String(it.Идентификатор)] = 1; });
+    vacs.forEach(function(it) { if (it && it.Идентификатор) acceptedVacIds[String(it.Идентификатор)] = 1; });
+    if (bu && bu.ok && Array.isArray(bu.list)) bu.list.forEach(function(it) { if (it && it.Идентификатор) acceptedBuyIds[String(it.Идентификатор)] = 1; });
+    var ackJobs = [];
+    function addAckJob(kind, table, accepted) {
+      var a = sheetPwaAckIds(table, accepted);
+      if (a) ackJobs.push({ kind: kind, ids: a.ids, versions: a.versions || {} });
+    }
+    addAckJob("All", tables[0], acceptedAllIds);
+    addAckJob("Notes", tables[1], acceptedNotesIds);
+    addAckJob("Vacations", tables[2], acceptedVacIds);
+    if (ex && ex.ok && ex.table && acceptedExpIds) addAckJob("Expenses", ex.table, acceptedExpIds);
+    if (bu && bu.ok && bu.table) addAckJob("Buy", bu.table, acceptedBuyIds);
+    if (ackJobs.length) {
+      await Promise.all(ackJobs.map(function(a) {
+        return sendGsPayload(ackWriteUrl, { action: "ack", sheet: a.kind, ids: a.ids, deletedIds: [], versions: a.versions, deletedVersions: {} }).catch(function() {});
+      }));
+    }
   }
   if (allHasRemCol && allHasRemSentCol && !remSchemaMigrated) { try { localStorage.setItem("md_rem_schema_ver", "20261222"); } catch (e) {} }
   syncProgressPhaseAt(1, "Загрузка из Google Таблицы");
@@ -2238,7 +2303,12 @@ async function syncSheetDataImpl(manual) {
         try { localStorage.removeItem("md_inc_fail_ts"); } catch (e6) {}
       }
     } else if (!needInitial) {
-      await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid, 10, 68);
+      var fallbackTs = 0;
+      try { fallbackTs = Number(localStorage.getItem("md_inc_full_fallback_ts") || 0); } catch (eFb) {}
+      if (!fallbackTs || Date.now() - fallbackTs > 5 * 60 * 1000) {
+        try { localStorage.setItem("md_inc_full_fallback_ts", String(Date.now())); } catch (eFb2) {}
+        await fullSyncAndEnsure(id, expId, expGid, buyId, buyGid, 10, 68);
+      }
     }
     // Pull and acknowledge accepted remote changes before retrying our queue.
     // The writer rejects overwrites while the opposite side still has an unacknowledged row.
@@ -2290,6 +2360,7 @@ async function syncSheetDataImpl(manual) {
     return true;
   } catch (e) {
     onlineMode = false;
+    if (!manual) bgSyncFailTs = Date.now();
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     pushSyncHistory("download", false, "Ошибка загрузки: " + ((e && e.message) || e));
     return false;
@@ -2360,7 +2431,10 @@ function startSyncLoop() {
   });
   function bgSyncTick() {
     if (!navigator.onLine || syncBusy) return;
-    if (Date.now() - sheetLastTs() > GSHEET_STALE_MS) syncSheetData(false);
+    if (bgSyncFailTs && Date.now() - bgSyncFailTs < 45000) return;
+    if (Date.now() - sheetLastTs() > GSHEET_STALE_MS) {
+      syncSheetData(false);
+    }
     if (typeof checkDueReminders === "function") checkDueReminders();
   }
   document.addEventListener("visibilitychange", function() {

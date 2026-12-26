@@ -869,7 +869,7 @@ function renderTodayPage(area) {
   tasksHtml += '</section>';
 
   var expHtml = '<section class="bento-card bento-expenses"><div class="bento-head"><h3>Расходы</h3><button type="button" class="bento-link" onclick="switchTab(\'Expenses\')">Открыть →</button></div>' +
-    '<button type="button" class="bento-big" onclick="' + (expToday.length ? 'switchTab(\'Expenses\')' : 'openCreateExpense(true)') + '">' + esc(fmtMoney(round2(expSum))) + '</button>' +
+    '<button type="button" class="bento-big" onclick="' + (expToday.length ? 'openExpenseDoc(' + expToday[0].idx + ')' : 'openCreateExpense(true)') + '">' + esc(fmtMoney(round2(expSum))) + '</button>' +
     '';
   var tyNames = [];
   expToday.forEach(function(r) { expDocTypeNames(r.it).split(", ").forEach(function(n) { if (n && tyNames.indexOf(n) === -1) tyNames.push(n); }); });
@@ -1938,6 +1938,33 @@ function toggleDescDropdown(ev) {
 function closeDescDropdown() {
   var menu = document.getElementById("erDescMenu"); if (menu) menu.classList.remove("open");
 }
+function findExpenseTypeByDesc(desc) {
+  var q = expNormText(desc); if (!q) return "";
+  var rows = expenseHistoryRows(true);
+  function lookup(text) {
+    var v = expNormText(text); if (!v) return "";
+    var best = "", bestTs = -1, seen = false;
+    rows.forEach(function(r) {
+      if (!r.type || expNormText(r.desc) !== v) return;
+      if (!seen || r.dateTs >= bestTs) { seen = true; bestTs = r.dateTs; best = r.type; }
+    });
+    return best;
+  }
+  var direct = lookup(desc);
+  if (direct) return direct;
+  var parts = String(desc || "").split(/\s*,\s*/);
+  for (var i = parts.length - 1; i >= 0; i--) {
+    var hit = lookup(parts[i]);
+    if (hit) return hit;
+  }
+  return "";
+}
+function applyExpenseTypeFromDesc(desc, onlyIfEmpty) {
+  var typeEl = document.getElementById("er_type");
+  if (onlyIfEmpty && typeEl && String(typeEl.value || "").trim()) return;
+  var type = findExpenseTypeByDesc(desc);
+  if (type) setExpTypeVal(type);
+}
 function setExpDescValue(el, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
   var row = el && el.closest ? el.closest(".desc-opt") : null;
@@ -1945,6 +1972,7 @@ function setExpDescValue(el, ev) {
   var f = document.getElementById("er_desc"); if (!f) return;
   f.value = val;
   syncExpClearOnly("er_desc");
+  applyExpenseTypeFromDesc(val, false);
   refreshTransportDefaultAmount();
   closeDescDropdown();
 }
@@ -1962,6 +1990,7 @@ function appendExpDescValue(el, ev) {
   }
   f.value = cur;
   syncExpClearOnly("er_desc");
+  applyExpenseTypeFromDesc(cur, false);
   refreshTransportDefaultAmount();
 }
 document.addEventListener("pointerdown", function(e) {
@@ -2026,6 +2055,7 @@ function inlineSuggPick(ev, boxId, idx) {
   var inp = document.getElementById(box._inputId); if (!inp) return;
   inp.value = (box._prefix || "") + v;
   box.classList.remove("show"); box.innerHTML = ""; box._items = null;
+  if (box._kind === "desc" && inp.id === "er_desc") applyExpenseTypeFromDesc(inp.value, false);
   try { inp.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) { onExpDescInput(); }
   try { inp.focus(); var L = inp.value.length; inp.setSelectionRange(L, L); } catch (e2) {}
 }
@@ -2044,6 +2074,7 @@ function addExpDescChip(val) {
     if (!has) f.value = cur + ", " + val;
   }
   syncExpClearOnly("er_desc");
+  applyExpenseTypeFromDesc(val, true);
   refreshTransportDefaultAmount();
 }
 function addExpAmountChip(val) {
