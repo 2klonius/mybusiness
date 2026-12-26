@@ -72,7 +72,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227a";
+var APP_VER = "20261227b";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -493,18 +493,68 @@ function pinPress(d) {
 }
 function pinBackspace() { if (LOCK.busy) return; LOCK.input = LOCK.input.slice(0, -1); setLockMsg(""); updateLockUI(); }
 function pinClear() { if (LOCK.busy) return; LOCK.input = ""; setLockMsg(""); updateLockUI(); }
-function startListEnter(ma) {
+function mdEnsureVeil() {
+  var v = document.getElementById("mdVeil");
+  if (!v) { v = document.createElement("div"); v.id = "mdVeil"; v.className = "md-veil"; v.setAttribute("aria-hidden", "true"); document.body.appendChild(v); }
+  return v;
+}
+function mdReduceMotion() {
+  try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
+}
+var mdBlackoutTimer = 0;
+function mdBlackout(after) {
+  if (typeof after !== "function") return;
+  if (mdReduceMotion()) { after(); return; }
+  var v = mdEnsureVeil();
+  clearTimeout(mdBlackoutTimer);
+  v.style.transition = "opacity 0.3s ease";
+  v.style.pointerEvents = "auto";
+  v.classList.add("on");
+  mdBlackoutTimer = setTimeout(function() {
+    try { after(); } catch (e) { setTimeout(function() { throw e; }, 0); }
+    requestAnimationFrame(function() {
+      requestAnimationFrame(function() {
+        v.style.transition = "opacity 0.48s ease";
+        v.classList.remove("on");
+        v.style.pointerEvents = "none";
+        mdBlackoutTimer = setTimeout(function() { v.style.transition = ""; v.style.pointerEvents = ""; }, 520);
+      });
+    });
+  }, 320);
+}
+window.mdBlackout = mdBlackout;
+function mdVeilSwitch(cb) {
+  if (mdReduceMotion()) { if (cb) cb(); return; }
+  var v = mdEnsureVeil();
+  v.style.transition = "none";
+  v.style.pointerEvents = "none";
+  v.classList.add("on");
+  void v.offsetWidth;
+  if (cb) cb();
+  requestAnimationFrame(function() {
+    requestAnimationFrame(function() {
+      v.style.transition = "opacity 0.5s ease";
+      v.classList.remove("on");
+      setTimeout(function() { if (!v.classList.contains("on")) { v.style.transition = ""; v.style.pointerEvents = ""; } }, 560);
+    });
+  });
+}
+function startListEnter(ma, fromBlack) {
   if (!ma) return;
+  ma.classList.add("revealed");
   try { window.scrollTo(0, 0); } catch (e) {}
-  ma.classList.remove("list-shown");
-  ma.classList.add("list-enter");
-  var aw = ma.querySelector(".app-wrap"), done = false;
-  function finish() {
-    if (done) return; done = true;
-    ma.classList.remove("list-enter"); ma.classList.add("list-shown");
+  function begin() {
+    ma.classList.remove("list-shown");
+    ma.classList.add("list-enter");
+    var aw = ma.querySelector(".app-wrap"), done = false;
+    function finish() {
+      if (done) return; done = true;
+      ma.classList.remove("list-enter"); ma.classList.add("list-shown");
+    }
+    if (aw) aw.addEventListener("animationend", finish, { once: true });
+    setTimeout(finish, 920);
   }
-  if (aw) aw.addEventListener("animationend", finish, { once: true });
-  setTimeout(finish, 780);
+  if (fromBlack) mdVeilSwitch(begin); else begin();
 }
 function unlockWithAnim(method) {
   LOCK.busy = true;
@@ -519,15 +569,15 @@ function unlockWithAnim(method) {
   LOCK.unlockTimer = setTimeout(function() {
     var ov = document.getElementById("lockOverlay"), ma = document.getElementById("mainApp");
     if (ov) ov.classList.add("hide-out");
-    if (ma) startListEnter(ma);
     setTimeout(function() {
       if (ov) ov.classList.remove("show", "hide-out");
       document.documentElement.classList.remove("lock-open");
+      if (ma) startListEnter(ma, true);
       if (box) box.classList.remove("unlocked");
       if (chk) chk.classList.remove("show");
       LOCK.busy = false;
       tryOpenPendingReminder();
-    }, 380);
+    }, 440);
   }, 640);
 }
 function unlockApp() {
@@ -535,7 +585,7 @@ function unlockApp() {
   lastStaleLockAt = Date.now();
   if (ov) ov.classList.remove("show", "hide-out");
   document.documentElement.classList.remove("lock-open");
-  startListEnter(ma);
+  startListEnter(ma, true);
   LOCK.busy = false;
   tryOpenPendingReminder();
 }
