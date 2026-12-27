@@ -3057,7 +3057,9 @@ body::before, body::after { opacity: 0.22; }
 .tcal-date { margin-top: 2px; }
 .tcal-date::after { display: none; }
 .tcal-day-body { position: relative; z-index: 1; background: var(--panel-2); border-radius: 18px; padding: 9px 9px 48px; margin-bottom: 6px; overflow: visible; }
-.tcal-untimed-row { display: flex; justify-content: flex-end; padding: 0 0 6px; }
+.tcal-untimed-row { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding: 0 0 6px; }
+.tcal-lists-btn { background: rgba(139, 92, 246, 0.16); color: #8b5cf6; }
+.tcal-lists-btn .tcal-untimed-num { background: #8b5cf6; }
 .tcal-untimed-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: var(--acc-s); color: var(--acc); font: 750 12px/1 inherit; padding: 7px 9px; cursor: pointer; font-family: inherit; }
 .tcal-untimed-btn svg { width: 13px; height: 13px; }
 .tcal-untimed-num { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--acc); color: #fff; font-size: 10.5px; font-weight: 850; }

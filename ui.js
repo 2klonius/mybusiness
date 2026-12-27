@@ -827,16 +827,34 @@ function todayCardHtml(r, isOver) {
     '</div>';
   return wrapSwipe(inner, "All", r.idx, false, selectedSet.has(r.idx), pCls + (away ? " away-card" : ""));
 }
+function isBuyListActiveForCal(l) {
+  return !!l && !l.Удалена && l.Статус !== "Завершен" && l.Статус !== "Отменен";
+}
 function todayCalBuildDays() {
   var now = getTZNow(), tKey = todayKeyOf(now), map = {}, order = [];
+  function ensureDay(d) {
+    var dayKey = todayKeyOf(d);
+    if (!map[dayKey]) {
+      map[dayKey] = { key: dayKey, y: d.getFullYear(), m: d.getMonth(), day: d.getDate(), all: [], timed: [], untimed: [], lists: [] };
+      order.push(dayKey);
+    }
+    return map[dayKey];
+  }
   (appData.All || []).forEach(function(it, idx) {
     if (!it || !isTaskActive(it)) return;
     var d = parseRuDate(it.ДатаВыполнения); if (!d) return;
     var dayKey = todayKeyOf(d); if (dayKey < tKey) return;
-    if (!map[dayKey]) { map[dayKey] = { key: dayKey, y: d.getFullYear(), m: d.getMonth(), day: d.getDate(), all: [], timed: [], untimed: [] }; order.push(dayKey); }
+    var day = ensureDay(d);
     var rec = { it: it, idx: idx, d: d };
-    map[dayKey].all.push(rec);
-    if (d.getHours() || d.getMinutes()) map[dayKey].timed.push(rec); else map[dayKey].untimed.push(rec);
+    day.all.push(rec);
+    if (d.getHours() || d.getMinutes()) day.timed.push(rec); else day.untimed.push(rec);
+  });
+  (appData.Buy || []).forEach(function(l, idx) {
+    if (!isBuyListActiveForCal(l)) return;
+    var d = parseRuDate(l.Дата); if (!d) return;
+    var dayKey = todayKeyOf(d); if (dayKey < tKey) return;
+    var day = ensureDay(d);
+    day.lists.push({ it: l, idx: idx, d: d });
   });
   order.sort();
   function prio(p) { return p === "Высокий" ? 0 : p === "Низкий" ? 2 : 1; }
@@ -852,6 +870,11 @@ function todayCalBuildDays() {
       var pr = prio(a.it.Приоритет) - prio(b.it.Приоритет); if (pr) return pr;
       return String(a.it.ТекстДела || "").localeCompare(String(b.it.ТекстДела || ""), "ru");
     });
+    day.lists.sort(function(a, b) {
+      var da = a.d.getHours() * 60 + a.d.getMinutes(), db = b.d.getHours() * 60 + b.d.getMinutes();
+      if (da !== db) return da - db;
+      return String(a.it.Название || "").localeCompare(String(b.it.Название || ""), "ru");
+    });
   });
   return { days: order.map(function(k) { return map[k]; }), tKey: tKey };
 }
@@ -865,11 +888,16 @@ function todayCalDayHtml(day) {
   var hh = TCAL_HOUR_H, laneH = hh * 24;
   var now = getTZNow(), isToday = day.key === todayKeyOf(now);
   var html = '<section class="tcal-day" data-day="' + day.key + '">' +
-    '<div class="grp-date tcal-date"><span class="grp-date-title">' + esc(todayCalDateLabel(day)) + '</span><span class="grp-date-count">' + day.all.length + '</span></div>' +
+    '<div class="grp-date tcal-date"><span class="grp-date-title">' + esc(todayCalDateLabel(day)) + '</span><span class="grp-date-count">' + (day.all.length + (day.lists ? day.lists.length : 0)) + '</span></div>' +
     '<div class="tcal-day-body">';
-  if (day.untimed.length) {
-    html += '<div class="tcal-untimed-row"><button type="button" class="tcal-untimed-btn" onclick="openDayTasksInAll(\'' + day.key + '\')"><span class="tcal-untimed-num">' + day.untimed.length + '</span><span>без времени</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></button></div>';
+  var headBtns = "";
+  if (day.lists && day.lists.length) {
+    headBtns += '<button type="button" class="tcal-untimed-btn tcal-lists-btn" onclick="openDayListsInBuy(\'' + day.key + '\')"><span class="tcal-untimed-num">' + day.lists.length + '</span><span>' + pluralRu(day.lists.length, ["список", "списка", "списков"]) + '</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></button>';
   }
+  if (day.untimed.length) {
+    headBtns += '<button type="button" class="tcal-untimed-btn" onclick="openDayTasksInAll(\'' + day.key + '\')"><span class="tcal-untimed-num">' + day.untimed.length + '</span><span>без времени</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></button>';
+  }
+  if (headBtns) html += '<div class="tcal-untimed-row">' + headBtns + '</div>';
   html += '<div class="tcal-hours"><div class="tcal-axis">';
   for (var h = 0; h < 24; h++) html += '<div class="tcal-hour" style="top:' + (h * hh) + 'px">' + pad2(h) + ':00</div>';
   html += '</div><div class="tcal-lane" style="height:' + laneH + 'px">';
@@ -953,6 +981,50 @@ function openDayTasksInAll(dayKey) {
   saveCfg();
   if (currentTab === "All") { renderCurrentTab(); try { window.scrollTo(0, 0); } catch (e) {} }
   else switchTab("All");
+}
+function openDayListsInBuy(dayKey) {
+  var m = String(dayKey || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return;
+  var y = +m[1], mo = +m[2], da = +m[3];
+  var start = fmtRuDT(new Date(y, mo - 1, da, 0, 0, 0));
+  var end = fmtRuDT(new Date(y, mo - 1, da, 23, 59, 59));
+  filterTree.Buy = { type: "group", op: "AND", children: [
+    { type: "rule", field: "Статус", op: "neq", val: "Завершен" },
+    { type: "rule", field: "Статус", op: "neq", val: "Отменен" },
+    { type: "rule", field: "Дата", op: "gte", val: start },
+    { type: "rule", field: "Дата", op: "lte", val: end }
+  ]};
+  quickFilter = [];
+  searchQuery = "";
+  var si = document.getElementById("searchIn"); if (si) si.value = "";
+  var sc = document.getElementById("searchClr"); if (sc) sc.style.display = "none";
+  saveCfg();
+  if (currentTab === "Buy") { renderCurrentTab(); try { window.scrollTo(0, 0); } catch (e) {} }
+  else switchTab("Buy");
+}
+function refreshTodayCalInPlace() {
+  if (currentTab !== "Today") return false;
+  var wrap = document.querySelector("#contentArea .today-cal-wrap");
+  if (!wrap || !wrap.parentNode) return false;
+  var keepIdx = todayCalState ? todayCalState.idx : 0;
+  var prevKeep = window.__mdSaveKeep;
+  window.__mdSaveKeep = { tab: "Today", calIdx: keepIdx };
+  var tmp = document.createElement("div");
+  try { tmp.innerHTML = renderTodayCalHtml(); } finally { window.__mdSaveKeep = prevKeep; }
+  var fresh = tmp.firstElementChild;
+  if (!fresh) return false;
+  wrap.parentNode.replaceChild(fresh, wrap);
+  requestAnimationFrame(function() { if (typeof maybeLoadMoreTodayCal === "function") maybeLoadMoreTodayCal(); });
+  return true;
+}
+function refreshTodayBackground() {
+  if (currentTab !== "Today") return false;
+  var y = saveScrollPos(), calIdx = todayCalState ? todayCalState.idx : 0;
+  var prevKeep = window.__mdSaveKeep;
+  window.__mdSaveKeep = { tab: "Today", calIdx: calIdx };
+  try { renderCurrentTab(); } finally { window.__mdSaveKeep = prevKeep; }
+  requestAnimationFrame(function() { if (currentTab === "Today") { try { window.scrollTo(0, y); } catch (e) {} } });
+  setTimeout(function() { if (currentTab === "Today") { try { window.scrollTo(0, y); } catch (e) {} } }, 80);
+  return true;
 }
 setInterval(function() {
   if (currentTab !== "Today") return;
@@ -3118,6 +3190,7 @@ function undoPendingSwipe(id, ev) {
     if (ch.rowDates) ch.rowDates.forEach(function(rd) { rd.r.ДатаФактическаяОплаты = rd.fact; rd.r.ДатаПлановаяОплаты = rd.plan; });
   });
   saveSt();
+  if (currentTab === "Today" && rec.changes.some(function(ch) { return ch.kind === "All" || ch.kind === "Buy"; })) refreshTodayCalInPlace();
   suppressClickUntil = Date.now() + 350;
   restorePendingCards(rec);
 }
@@ -3201,6 +3274,7 @@ function execSwipe(act, idx, ev) {
     if (ch) changes.push(ch);
   });
   if (!changes.length) return;
+  if (currentTab === "Today" && changes.some(function(ch) { return ch.kind === "All" || ch.kind === "Buy"; })) refreshTodayCalInPlace();
   if (selectedSet.size > 0) clearSelection();
   var actNames = {
     postpone: "Отложено", done: "Выполнено", cancel: "Отменено",
@@ -3341,6 +3415,7 @@ function applyResched(targets, directVal, tab) {
     }
   });
   if (!changes.length) return;
+  if (currentTab === "Today") refreshTodayCalInPlace();
   clearSelection(); closeModal(true);
   showSwipeResultThen(targets, "Перенесено" + (changes.length > 1 ? " (" + changes.length + ")" : ""), "warn", false,
     (oldTab === "Today" && tab === "All") ? "All" : tab, { changes:changes });

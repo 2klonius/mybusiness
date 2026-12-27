@@ -72,7 +72,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227b";
+var APP_VER = "20261227c";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -2403,7 +2403,8 @@ async function syncSheetDataImpl(manual) {
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (typeof updateReminderBadge === "function") updateReminderBadge();
     if (typeof checkDueReminders === "function") checkDueReminders();
-    if (["Today", "All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
+    if (currentTab === "Today" && typeof refreshTodayBackground === "function") refreshTodayBackground();
+    else if (["Today", "All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
     syncProgressSet(100, "Готово");
     pushSyncHistory("download", true, "Данные обновлены · дел " + (appData.All || []).length + ", расходов " + (appData.Expenses || []).length);
     syncOk = true;
