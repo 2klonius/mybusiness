@@ -85,7 +85,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227p";
+var APP_VER = "20261227q";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -1685,7 +1685,7 @@ function sheetPwaAckIds(table, accepted) {
     if (!seen[id]) { seen[id] = 1; ids.push(id); }
     if (iVer >= 0) versions[id] = String(row[iVer] || "").trim();
   }
-  return ids.length ? { ids: ids, versions: versions } : null;
+  return ids.length ? { ids: ids } : null;
 }
 function sheetIndexer(rows, hasHeader) {
   var head = hasHeader ? (rows[0] || []) : [];
@@ -2210,13 +2210,16 @@ function applyIncrementalResponse(kind, resp) {
     gsSeedShadows("Buy", acceptedBuy);
   }
   var vCol = header.indexOf("Версия"), idCol = header.indexOf("Идентификатор");
+  var deferredNow = (window.__mdDeferredIncoming && window.__mdDeferredIncoming[kind]) || [];
+  var deferredNowIds = {};
+  deferredNow.forEach(function(it) { if (it && it.Идентификатор) deferredNowIds[String(it.Идентификатор)] = 1; });
+  changedIds = changedIds.concat(pulledIds.filter(function(id) { return !hasPendingSheetDelete(kind, id); }));
+  changedIds = changedIds.filter(function(id) { return !deferredNowIds[String(id)]; });
+  changedIds = changedIds.filter(function(id, i, a) { return a.indexOf(id) === i; });
   if (vCol >= 0 && idCol >= 0) rows.forEach(function(row) { var rid = String(row[idCol] || "").trim(); if (rid && changedIds.indexOf(rid) !== -1) changedVersions[rid] = String(row[vCol] || "").trim(); });
-  changedIds = changedIds.filter(function(id) { return !deferredIds[String(id)]; });
   if (window.__mdDeferredIncoming) delete window.__mdDeferredIncoming[kind];
   var acceptedDeletedVersions = {};
   acceptedDeleted.forEach(function(id) { if (deletedVersions[id]) acceptedDeletedVersions[id] = deletedVersions[id]; });
-  changedIds = changedIds.concat(pulledIds.filter(function(id) { return !hasPendingSheetDelete(kind, id); }));
-  changedIds = changedIds.filter(function(id, i, a) { return a.indexOf(id) === i; });
   return { serviceReady: true, ids: changedIds, deletedIds: acceptedDeleted, versions: changedVersions, deletedVersions: acceptedDeletedVersions };
 }
 async function applyIncrementalChanges() {

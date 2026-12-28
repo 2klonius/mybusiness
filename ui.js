@@ -372,7 +372,8 @@ function renderQuickBar() {
   }
   if (currentTab === "Expenses") {
     if (quickFilter.length) quickFilter = quickFilter.filter(function(x) { return x !== "expFuture" && x !== "expPast"; });
-    qb.innerHTML = '<button type="button" class="icon-btn q-btn exp-stats-btn" onclick="openExpenseStats()" title="Сводная статистика" aria-label="Сводная статистика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>';
+    qb.innerHTML = '<button type="button" class="icon-btn q-btn exp-stats-btn" onclick="openExpenseStats()" title="Сводная статистика" aria-label="Сводная статистика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>' +
+      '<button type="button" class="icon-btn q-btn exp-chart-btn" onclick="openExpenseChart()" title="График расходов" aria-label="График расходов"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="20" x2="21" y2="20"/><rect x="6" y="12" width="3" height="8"/><rect x="11" y="7" width="3" height="13"/><rect x="16" y="14" width="3" height="6"/></svg></button>';
     updateHeaderHeight();
     return;
   }
@@ -1344,14 +1345,15 @@ function renderTodayPage(area) {
   noteRows.sort(function(a, b) { return (parseRuDate(b.it.Период) || 0) - (parseRuDate(a.it.Период) || 0); });
   noteRows = noteRows.slice(0, 2);
 
+  var listsToday = listRows.filter(function(x) { return x.isToday; }).length;
   var heroHtml = '<section class="bento-card bento-hero">' +
     '<div class="bento-hero-top"><div class="bento-hero-copy"><div class="bento-hello">' + hello + '</div><div class="bento-date">' + DAYS_RU[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_RU[now.getMonth()] + '</div></div>' +
-    '<div class="bento-ring" style="--p:' + pct + '" role="img" aria-label="Выполнено ' + pct + '%"><span>' + (totalPlan ? '<b>' + pct + '%</b><small>готово</small>' : '<b>✓</b><small>свободно</small>') + '</span></div></div>' +
+    '<div class="bento-ring" style="--p:' + pct + '" role="img" aria-label="Выполнено ' + pct + '%"><span><b>' + pct + '%</b></span></div></div>' +
     '<div class="bento-hero-stats">' +
       '<button type="button" class="bento-stat ' + (overdue.length ? 'urgent' : '') + '" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>' + overdue.length + '</b><small>просрочено</small></button>' +
       '<button type="button" class="bento-stat" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'today\')"><b>' + dueToday.length + '</b><small>на сегодня</small></button>' +
       '<button type="button" class="bento-stat good" onclick="switchTab(\'All\')"><b>' + doneToday + '</b><small>выполнено</small></button>' +
-      '<button type="button" class="bento-stat money" onclick="switchTab(\'Expenses\')"><b>' + esc(fmtMoney(round2(expSum))) + '</b><small>расходы</small></button>' +
+      '<button type="button" class="bento-stat lists" onclick="switchTab(\'Buy\')"><b>' + listsToday + '</b><small>списки</small></button>' +
     '</div></section>';
 
   var tasksHtml = '<section class="bento-card bento-tasks"><div class="bento-head"><h3>Дела на сегодня' + (taskRows.length ? ' <span class="bento-badge">' + taskRows.length + '</span>' : '') + '</h3><button type="button" class="bento-link" onclick="switchTab(\'All\')">Все дела →</button></div>';
@@ -3617,7 +3619,7 @@ function closeModal(force) {
     ov.classList.remove("show");
     setTimeout(function() {
       if (m && !ov.classList.contains("show")) {
-        m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "vac-stats-modal", "buy-modal", "buy-item-modal", "modal-dragging", "rem-modal", "stats-filters-hidden");
+        m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "exp-chart-modal", "vac-stats-modal", "buy-modal", "buy-item-modal", "modal-dragging", "rem-modal", "stats-filters-hidden");
         m.querySelectorAll(".adv-panel.open").forEach(function(p) { p.classList.remove("open"); });
         m.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); if (typeof cselResetSearch === "function") cselResetSearch(el); });
         if (typeof resetReminderCtx === "function") resetReminderCtx();
@@ -5570,7 +5572,7 @@ function expStatsMonthRange() {
 }
 function expStatsDefaultCfg() {
   var r = expStatsMonthRange();
-  return { from: r.from, to: r.to, types: [], descs: [], byDesc: false, byDate: false, sort: "name_asc" };
+  return { from: r.from, to: r.to, types: [], descs: [], byDesc: false, byDate: false, sort: "name_asc", chartMode: "month" };
 }
 var expStatsCfg = expStatsDefaultCfg();
 try {
@@ -5581,6 +5583,7 @@ try {
   if (!Array.isArray(expStatsCfg.types)) expStatsCfg.types = [];
   if (!Array.isArray(expStatsCfg.descs)) expStatsCfg.descs = [];
   if (!expStatsCfg.from && !expStatsCfg.to) { var __rr = expStatsMonthRange(); expStatsCfg.from = __rr.from; expStatsCfg.to = __rr.to; }
+  if (["day", "month", "year"].indexOf(expStatsCfg.chartMode) === -1) expStatsCfg.chartMode = "month";
   localStorage.setItem("md_exp_stats_ver", EXP_STATS_VER);
   localStorage.setItem("md_exp_stats", JSON.stringify(expStatsCfg));
 } catch (e) {}
@@ -5588,11 +5591,18 @@ function expStatsSave() { try { localStorage.setItem("md_exp_stats", JSON.string
 function expStatsSet(k, v) {
   expStatsCfg[k] = v; expStatsSave();
   updateExpStatsTable();
+  if (document.getElementById("expChartHost")) updateExpenseChart();
+}
+function expStatsSetChartMode(v) {
+  expStatsCfg.chartMode = (["day", "month", "year"].indexOf(v) !== -1) ? v : "month";
+  expStatsSave();
+  updateExpenseChart();
 }
 function expStatsSetSort(v) { expStatsCfg.sort = v; expStatsSave(); updateExpStatsTable(); }
 function expStatsReset() {
   expStatsCfg = expStatsDefaultCfg(); expStatsSave();
-  renderExpenseStatsModal();
+  var m = document.getElementById("mSheet");
+  if (m && m.classList.contains("exp-chart-modal")) renderExpenseChartModal(); else renderExpenseStatsModal();
 }
 function expStatsNorm(s) { return String(s || "").trim().toLowerCase().replace(/ё/g, "е"); }
 function expStatsSortName(a, b) { return String(a || "").localeCompare(String(b || ""), "ru"); }
@@ -5754,6 +5764,7 @@ function expStatsToggleMulti(kind, val, ev) {
     if (lbl) lbl.textContent = expStatsMultiLabel(kind);
   }
   updateExpStatsTable();
+  if (document.getElementById("expChartHost")) updateExpenseChart();
 }
 var STATS_FILTER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>';
 function toggleStatsFilters(ev) {
@@ -5775,7 +5786,7 @@ function renderExpenseStatsModal() {
   var sortOpts = [{ v: "name_asc", l: "По алфавиту ↑" }, { v: "name_desc", l: "По алфавиту ↓" }, { v: "sum_desc", l: "Сумма ↓" }, { v: "sum_asc", l: "Сумма ↑" }];
   var rowsHtml = expStatsTableHtml(data);
   document.body.classList.add("form-open");
-  m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "buy-modal", "buy-item-modal", "stats-filters-hidden");
+  m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "buy-modal", "buy-item-modal", "exp-chart-modal", "stats-filters-hidden");
   m.classList.add("form-modal", "exp-stats-modal", "stats-filters-hidden");
   m.innerHTML = '<div class="m-head"><h2>Сводная статистика</h2><div class="m-head-acts"><button type="button" class="close-round stats-filters-btn" id="statsFiltersBtn" onclick="toggleStatsFilters(event)" title="Показать отбор" aria-label="Показать отбор" aria-expanded="false">' + STATS_FILTER_SVG + '</button><button type="button" class="close-round" onclick="closeModal(true)" title="Закрыть" aria-label="Закрыть">' + X_SVG + '</button></div></div>' +
     '<div class="form-card stats-card">' +
@@ -5791,6 +5802,97 @@ function renderExpenseStatsModal() {
   openModalSheet();
 }
 function openExpenseStats() { renderExpenseStatsModal(); }
+function expChartNiceMax(v) {
+  if (!(v > 0)) return 100;
+  var exp = Math.floor(Math.log(v) / Math.LN10), pow = Math.pow(10, exp), f = v / pow;
+  var nf = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return nf * pow;
+}
+function expChartData() {
+  var data = expStatsData(), mode = expStatsCfg.chartMode || "month";
+  if (["day", "month", "year"].indexOf(mode) === -1) mode = "month";
+  var map = {}, order = [];
+  data.groups.forEach(function(g) {
+    g.dtList.forEach(function(dt) {
+      var key = String(dt.key || "");
+      var bKey, bLabel;
+      if (key === "nodate" || !dt.ts) { bKey = "nodate"; bLabel = "Без даты"; }
+      else if (mode === "year") { bKey = key.slice(0, 4); bLabel = bKey; }
+      else if (mode === "month") { bKey = key.slice(0, 7); bLabel = key.slice(5, 7) + "." + key.slice(0, 4); }
+      else { bKey = key; bLabel = dt.label; }
+      if (!map[bKey]) { map[bKey] = { key: bKey, label: bLabel, sum: 0, count: 0 }; order.push(bKey); }
+      map[bKey].sum = round2(map[bKey].sum + (Number(dt.sum) || 0));
+      map[bKey].count += Number(dt.count) || 0;
+    });
+  });
+  var buckets = order.map(function(k) { return map[k]; });
+  buckets.sort(function(a, b) {
+    if (a.key === "nodate" && b.key !== "nodate") return 1;
+    if (b.key === "nodate" && a.key !== "nodate") return -1;
+    return a.key.localeCompare(b.key);
+  });
+  var total = 0, count = 0;
+  buckets.forEach(function(b) { total = round2(total + b.sum); count += b.count; });
+  return { buckets: buckets, total: total, count: count };
+}
+function expChartSvgHtml(buckets) {
+  if (!buckets.length) return '<div class="stats-empty">Нет данных</div>';
+  var W = 640, H = 320, L = 68, R = 18, T = 28, B = 58;
+  var plotW = W - L - R, plotH = H - T - B;
+  var maxV = 0;
+  buckets.forEach(function(b) { if (b.sum > maxV) maxV = b.sum; });
+  var yMax = expChartNiceMax(maxV);
+  var svg = '<svg class="exp-chart-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="График расходов по датам">';
+  for (var gi = 0; gi <= 4; gi++) {
+    var gv = yMax * gi / 4, gy = T + plotH - (gv / yMax) * plotH;
+    svg += '<line class="exp-chart-grid" x1="' + L + '" y1="' + gy.toFixed(1) + '" x2="' + (W - R) + '" y2="' + gy.toFixed(1) + '"/>' +
+      '<text class="exp-chart-y" x="' + (L - 8) + '" y="' + (gy + 3).toFixed(1) + '">' + esc(round2(gv) ? fmtAmountPlain(Math.round(gv)) : "0") + '</text>';
+  }
+  svg += '<line class="exp-chart-axis" x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + (T + plotH) + '"/>' +
+    '<line class="exp-chart-axis" x1="' + L + '" y1="' + (T + plotH) + '" x2="' + (W - R) + '" y2="' + (T + plotH) + '"/>';
+  var n = buckets.length, slot = plotW / n;
+  var barW = Math.max(3, Math.min(46, slot * 0.62));
+  var labelStep = n > 12 ? Math.ceil(n / 8) : 1;
+  buckets.forEach(function(b, i) {
+    var bh = yMax ? (b.sum / yMax) * plotH : 0;
+    var x = L + slot * i + (slot - barW) / 2;
+    var y = T + plotH - bh;
+    svg += '<rect class="exp-chart-bar" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(0, bh).toFixed(1) + '" rx="3"><title>' + esc(b.label + ": " + fmtMoney(b.sum)) + '</title></rect>';
+    if (n <= 12 && b.sum > 0) svg += '<text class="exp-chart-val" x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '">' + esc(fmtAmountPlain(b.sum)) + '</text>';
+    if (i % labelStep === 0) svg += '<text class="exp-chart-lbl" x="' + (x + barW / 2).toFixed(1) + '" y="' + (T + plotH + 15) + '">' + esc(b.label) + '</text>';
+  });
+  svg += '</svg>';
+  return svg;
+}
+function updateExpenseChart() {
+  var host = document.getElementById("expChartHost"); if (!host) return;
+  var chart = expChartData();
+  host.innerHTML = expChartSvgHtml(chart.buckets);
+  var totalEl = document.getElementById("expChartTotal");
+  if (totalEl) totalEl.innerHTML = 'Итого: <b>' + esc(fmtMoney(chart.total)) + '</b> · операций: ' + chart.count;
+}
+function renderExpenseChartModal() {
+  var m = document.getElementById("mSheet"); if (!m) return;
+  var data = expStatsData();
+  var modeOpts = [{ v: "day", l: "По дням" }, { v: "month", l: "По месяцам" }, { v: "year", l: "По годам" }];
+  if (["day", "month", "year"].indexOf(expStatsCfg.chartMode) === -1) expStatsCfg.chartMode = "month";
+  document.body.classList.add("form-open");
+  m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "buy-modal", "buy-item-modal", "exp-stats-modal", "stats-filters-hidden");
+  m.classList.add("form-modal", "exp-chart-modal", "stats-filters-hidden");
+  m.innerHTML = '<div class="m-head"><h2>График расходов</h2><div class="m-head-acts"><button type="button" class="close-round stats-filters-btn" id="statsFiltersBtn" onclick="toggleStatsFilters(event)" title="Показать отбор" aria-label="Показать отбор" aria-expanded="false">' + STATS_FILTER_SVG + '</button><button type="button" class="close-round" onclick="closeModal(true)" title="Закрыть" aria-label="Закрыть">' + X_SVG + '</button></div></div>' +
+    '<div class="form-card exp-chart-card">' +
+      '<div class="stats-filters">' +
+        '<div class="row2"><div class="fg"><label>С даты</label><input type="date" class="fc" value="' + esc(expStatsCfg.from || "") + '" onchange="expStatsSet(\'from\',this.value)" /></div><div class="fg"><label>По дату</label><input type="date" class="fc" value="' + esc(expStatsCfg.to || "") + '" onchange="expStatsSet(\'to\',this.value)" /></div></div>' +
+        '<div class="row2"><div class="fg"><label>Вид расхода</label>' + expStatsMultiSelect("types", data.types) + '</div><div class="fg"><label>Режим</label>' + buildSelect("exp_chart_mode", modeOpts, expStatsCfg.chartMode, "expStatsSetChartMode(value)") + '</div></div>' +
+        '<div class="fg"><label>Описание</label>' + expStatsMultiSelect("descs", data.descs) + '</div>' +
+      '</div>' +
+      '<div class="exp-chart-body"><div class="exp-chart-wrap" id="expChartHost"></div><div class="exp-chart-total" id="expChartTotal"></div></div>' +
+    '</div>' +
+    '<div class="m-foot"><button type="button" class="btn btn-sec" onclick="expStatsReset()">Сбросить отбор</button></div>';
+  updateExpenseChart();
+  openModalSheet();
+}
+function openExpenseChart() { renderExpenseChartModal(); }
 
 /* ---------- График отпусков ---------- */
 var VAC_PALETTE = ["#4da3ff", "#ff8a1a", "#30d158", "#af7aff", "#ff5f8f", "#2dd4bf", "#facc15", "#94a3b8"];

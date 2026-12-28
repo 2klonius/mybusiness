@@ -3440,3 +3440,31 @@ body.tab-today.tcal-hdr-cover .hdr-blur::after {
     rgba(var(--bg-rgb), 0.05) calc(100% - 4px),
     rgba(var(--bg-rgb), 0) 100%) !important;
 }
+
+
+/* ================= 20261227q: Мой день и график расходов ================= */
+/* 1. Кольцо процента и плитки в шапке «Мой день» */
+.bento-ring > span { align-items: center; justify-content: center; gap: 0; }
+.bento-ring b { font-size: 22px; line-height: 1; letter-spacing: -0.6px; }
+.bento-ring small { display: none !important; }
+.bento-stat.lists b { color: var(--acc); }
+.today-bento .bento-lists .today-buy-swipe,
+.today-bento .bento-lists .today-buy-swipe .card,
+.today-bento .bento-lists .bento-list-row {
+  border: 0 !important; box-shadow: none !important; outline: none !important;
+}
+
+/* 2. График расходов */
+.modal.exp-chart-modal { height: 100%; overflow: hidden; }
+.exp-chart-card { min-height: 0; }
+.exp-chart-body { flex: 1 1 auto; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.exp-chart-wrap { width: 100%; border-radius: 16px; background: var(--panel-2); padding: 8px 4px 4px; overflow: hidden; }
+.exp-chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.exp-chart-grid { stroke: var(--card-line); stroke-width: 1; }
+.exp-chart-axis { stroke: var(--card-line); stroke-width: 1.2; }
+.exp-chart-bar { fill: var(--acc); opacity: 0.9; }
+.exp-chart-val { fill: var(--txt); font-size: 10px; font-weight: 800; text-anchor: middle; }
+.exp-chart-lbl { fill: var(--muted); font-size: 9.5px; font-weight: 700; text-anchor: middle; }
+.exp-chart-y { fill: var(--muted); font-size: 9.5px; font-weight: 700; text-anchor: end; }
+.exp-chart-total { font-size: 12.5px; font-weight: 650; color: var(--muted); padding: 2px 4px 4px; }
+.exp-chart-total b { color: var(--txt); font-weight: 850; }

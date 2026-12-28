@@ -17,7 +17,7 @@
 // Скрипт запускается от имени владельца и может писать в таблицу, даже если
 // она не является «таблицей этого скрипта» (проект отдельный, доступ через openById).
 
-var SHEET_ID = "1hXRZGjlVuXNvJiGWJBRxPyXjoZX4fsCU";
+var SHEET_ID = "1Q3pxjBuJb4SWcmJDjhC4Fx6vDIt_TP27";
 var CONFIG = {
   All: {
     name: "All",
@@ -40,8 +40,8 @@ var CONFIG = {
   },
   Expenses: {
     name: "Expenses",
-    spreadsheetId: "15vWzQ2HtsjbAQ5imgv2Hyaz82PB6IvSo",
-    sheetGid: 874651627,
+    spreadsheetId: "1s7WNkTulGzUjL1gar7yMggrf7OgJE1Ao",
+    sheetGid: null,
     idCol: 6,
     expenses: true
   },
@@ -62,7 +62,7 @@ var CONFIG = {
   },
   DeletedExpenses: {
     name: "Deleted",
-    spreadsheetId: "15vWzQ2HtsjbAQ5imgv2Hyaz82PB6IvSo",
+    spreadsheetId: "1s7WNkTulGzUjL1gar7yMggrf7OgJE1Ao",
     exportOnly: true
   },
   DeletedBuy: {
@@ -334,7 +334,6 @@ function handleAck(ss, sh, cfg, payload) {
           if (String(vals[r][iP] || "").trim() !== "1") continue;
           var idv = String(vals[r][iId] || "").trim();
           if (!wanted[idv]) continue;
-          if (c1p >= 0 && String(vals[r][c1p] || "").trim() === "1") continue;
           var iVer = head.indexOf("Версия");
           if (versions[idv] && iVer >= 0 && String(vals[r][iVer] || "").trim() !== String(versions[idv])) continue;
           setTextCell(sh, r + 1, iP + 1, "0");
@@ -357,7 +356,6 @@ function handleAck(ss, sh, cfg, payload) {
           if (String(dvals[dr][dP] || "").trim() !== "1") continue;
           var did = String(dvals[dr][dId] || "").trim();
           if (!dw[did]) continue;
-          if (d1 >= 0 && String(dvals[dr][d1] || "").trim() === "1") continue;
           if (dList >= 0 && kind && String(dvals[dr][dList] || "").trim().toLowerCase() !== kind.toLowerCase()) continue;
           if (deletedVersions[did] && dVer >= 0 && String(dvals[dr][dVer] || "").trim() !== String(deletedVersions[did])) continue;
           setTextCell(dsh, dr + 1, dP + 1, "0");
