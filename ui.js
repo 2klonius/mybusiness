@@ -187,6 +187,7 @@ function updateStickyFade() {
   var scTop = listScrollTop();
   document.body.classList.toggle("exp-hdr-cover", currentTab === "Expenses" && scTop > 2);
   document.body.classList.toggle("tcal-hdr-cover", currentTab === "Today" && scTop > 2);
+  document.body.classList.toggle("all-hdr-cover", currentTab === "All" && scTop > 2);
   var cs = getComputedStyle(document.documentElement);
   var hdrH = parseFloat(cs.getPropertyValue("--hdr-h")) || 0;
   var dateH = parseFloat(cs.getPropertyValue("--date-h")) || 36;
