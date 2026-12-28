@@ -267,14 +267,14 @@ function pendingSyncIds(sh, cfg, ids) {
   var wanted = {};
   (ids || []).forEach(function(id) { id = String(id || "").trim(); if (id) wanted[id] = 1; });
   var layout = ensureHeaderCols(sh, cfg.expenses ? EXP_HEADER : (cfg.buy ? BUY_HEADER : cfg.header));
-  var c1 = layout.col["Для1С"], c2 = layout.col["ДляPWA"], idCol = layout.col["Идентификатор"];
-  if (!c1 || !c2 || !idCol) return [];
+  var c2 = layout.col["ДляPWA"], idCol = layout.col["Идентификатор"];
+  if (!c2 || !idCol) return [];
   var last = sh.getLastRow(); if (last < 2) return [];
   var vals = sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues(), blocked = {};
   for (var r = 0; r < vals.length; r++) {
     var id = String(vals[r][idCol - 1] || "").trim();
     if (!wanted[id]) continue;
-    if (String(vals[r][c1 - 1] || "").trim() === "1" || String(vals[r][c2 - 1] || "").trim() === "1") blocked[id] = 1;
+    if (String(vals[r][c2 - 1] || "").trim() === "1") blocked[id] = 1;
   }
   return Object.keys(blocked);
 }
@@ -775,11 +775,6 @@ function upsertExpenses(sh, items, tz) {
       var vals = mkRow(dateVal, num, row.ВидРасходаНаименование || "", numText(row.СуммаРасхода), row.Описание || "", docId, rowId, row.ВидРасхода || "");
       var safeRow = existingByRowId[rowId];
       if (safeRow) {
-        var oldPwa = layout.col["ДляPWA"] ? String(sh.getRange(safeRow, layout.col["ДляPWA"]).getValue() || "").trim() : "0";
-        var oldOneC = layout.col["Для1С"] ? String(sh.getRange(safeRow, layout.col["Для1С"]).getValue() || "").trim() : "0";
-        if (oldPwa === "1" || oldOneC === "1") safeRow = 0;
-      }
-      if (safeRow) {
         var targetRow = existingByRowId[rowId];
         delete existingByRowId[rowId];
         setTextRow(sh, targetRow, vals);
@@ -790,16 +785,15 @@ function upsertExpenses(sh, items, tz) {
     }
     Object.keys(existingByRowId).forEach(function(rowId) {
       var rr = existingByRowId[rowId];
-      var pwa = layout.col["ДляPWA"] ? String(sh.getRange(rr, layout.col["ДляPWA"]).getValue() || "").trim() : "0";
-      var oneC = layout.col["Для1С"] ? String(sh.getRange(rr, layout.col["Для1С"]).getValue() || "").trim() : "0";
-      if (pwa !== "1" && oneC !== "1") deleteSet[rr] = 1;
+      var sumCol = layout.col["СуммаРасхода"] || 4;
+      setTextCell(sh, rr, sumCol, "0");
+      writeSvcRow(sh, rr, layout, true, false, nowVer());
+      updated++;
     });
   }
-  var dels = Object.keys(deleteSet).map(Number).sort(function(a, b) { return b - a; });
-  dels.forEach(function(rr) { sh.deleteRow(rr); });
   if (appended.length) appendTextRows(sh, sh.getLastRow() + 1, appended);
   SpreadsheetApp.flush();
-  return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: dels.length });
+  return jsonOut({ ok: true, updated: updated, appended: appended.length, deleted: 0 });
 }
 var EXP_HEADER = ["Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор", "ИдентификаторСтроки", "ВидРасходаИд", "Для1С", "ДляPWA", "Версия"];
 var EXP_DELETED_HEADER = ["ДатаУдаления", "Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор", "ИдентификаторСтроки", "ВидРасходаИд", "Для1С", "ДляPWA", "Версия"];
@@ -863,12 +857,15 @@ function deleteExpenses(ss, sh, ids, items, tz) {
   var normIds = normalizeIds(ids);
   archiveExpensesDeleted(ss, sh, normIds, items, tz);
   var info = expensesRowsMap(sh);
-  var del = {};
-  normIds.forEach(function(id) {
-    (info.map[id] || []).forEach(function(rr) { del[rr] = 1; });
+  var layout = ensureHeaderCols(sh, EXP_HEADER);
+  var sumCol = layout.col["СуммаРасхода"] || 4;
+  var touched = {};
+  normIds.forEach(function(id) { (info.map[id] || []).forEach(function(rr) { touched[rr] = 1; }); });
+  var rows = Object.keys(touched).map(Number);
+  rows.forEach(function(rr) {
+    setTextCell(sh, rr, sumCol, "0");
+    writeSvcRow(sh, rr, layout, true, false, nowVer());
   });
-  var rows = Object.keys(del).map(Number).sort(function(a, b) { return b - a; });
-  rows.forEach(function(rr) { sh.deleteRow(rr); });
   SpreadsheetApp.flush();
   return jsonOut({ ok: true, deleted: rows.length });
 }

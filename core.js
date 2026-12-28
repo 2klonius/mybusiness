@@ -85,7 +85,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227q";
+var APP_VER = "20261227r";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -1838,7 +1838,7 @@ function mapGSheetExpenses(table, changesOnly, incomingOnly) {
   hasHeader = sheetHasHeader(rows, ["Дата", "Номер", "ВидРасхода", "СуммаРасхода", "Описание", "Идентификатор"]);
   col = sheetIndexer(rows, hasHeader);
   var iDate = col("Дата", 0), iNum = col("Номер", 1), iType = col("ВидРасхода", 2), iSum = col("СуммаРасхода", 3),
-      iDesc = col("Описание", 4), iDoc = col("Идентификатор", 5), iRow = col("ИдентификаторСтроки", 6), iTypeId = col("ВидРасходаИд", -1);
+      iDesc = col("Описание", 4), iDoc = col("Идентификатор", 5), iRow = col("ИдентификаторСтроки", 6), iTypeId = col("ВидРасходаИд", -1), iOneC = col("Для1С", -1);
   var docs = {}, order = [];
   for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
@@ -1852,6 +1852,7 @@ function mapGSheetExpenses(table, changesOnly, incomingOnly) {
     var dateStr = d ? fmtRuDT(d) : (row[iDate] || fmtRuDT(getTZNow()));
     var type = row[iType] || "";
     var sum = round2(expNum(row[iSum]));
+    if (sum === 0) continue;
     if (!docs[docId]) {
       docs[docId] = { Идентификатор: docId, Дата: dateStr, Номер: row[iNum] || "", Сумма: 0, Содержание: "", Расходы: [] };
       order.push(docId);

@@ -3468,3 +3468,61 @@ body.tab-today.tcal-hdr-cover .hdr-blur::after {
 .exp-chart-y { fill: var(--muted); font-size: 9.5px; font-weight: 700; text-anchor: end; }
 .exp-chart-total { font-size: 12.5px; font-weight: 650; color: var(--muted); padding: 2px 4px 4px; }
 .exp-chart-total b { color: var(--txt); font-weight: 850; }
+
+
+/* ================= 20261227r: улучшенный график расходов + альбомная ориентация ================= */
+/* График: масштаб, цвета видов, тренд, расшифровка */
+.exp-chart-tools { display: flex; align-items: center; gap: 6px; padding: 0 2px; }
+.exp-chart-tools-lbl { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-right: 2px; }
+.exp-chart-zoom-btn { width: 30px; height: 30px; flex: 0 0 30px; border: 0; border-radius: 50%; background: var(--pill-bg); color: var(--txt); font-size: 19px; font-weight: 750; font-family: inherit; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.exp-chart-zoom-btn:active { transform: scale(0.9); }
+.exp-chart-zoom-btn.reset { width: auto; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 750; color: var(--muted); }
+.exp-chart-zoom-val { min-width: 40px; text-align: center; font-size: 12px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.exp-chart-scroll { width: 100%; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; border-radius: 16px; touch-action: pan-x pan-y; }
+.exp-chart-wrap { width: 100%; overflow: visible; }
+.exp-chart-svg { min-width: 100%; }
+.exp-chart-col { cursor: pointer; }
+.exp-chart-hit { fill: transparent; }
+.exp-chart-col.selected .exp-chart-hit { fill: rgba(128, 128, 128, 0.14); }
+.exp-chart-seg { opacity: 0.94; }
+.exp-chart-trend { fill: none; stroke: #ff5c52; stroke-width: 2.4; stroke-dasharray: 7 5; stroke-linecap: round; }
+.exp-chart-unit { fill: var(--muted); font-size: 9.5px; font-weight: 800; }
+.exp-chart-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 0 2px; }
+.exp-chart-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--muted); }
+.exp-chart-color { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 10px; }
+.exp-chart-trend-key { height: 3px; border-radius: 2px; background: #ff5c52; width: 16px; flex-basis: 16px; }
+.exp-chart-breakdown { border-radius: 14px; background: var(--panel-2); padding: 8px 8px 6px; display: flex; flex-direction: column; gap: 6px; }
+.exp-chart-bd-head { font-size: 12px; font-weight: 700; color: var(--muted); }
+.exp-chart-bd-head b { color: var(--txt); font-weight: 850; }
+.exp-chart-hint { font-size: 12px; font-weight: 650; color: var(--muted); text-align: center; padding: 10px 4px; }
+.exp-chart-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.exp-chart-breakdown .stats-table th:nth-child(2), .exp-chart-breakdown .stats-table td:nth-child(2) { width: 54px; }
+.exp-chart-breakdown .stats-table th:nth-child(3), .exp-chart-breakdown .stats-table td:nth-child(3) { width: 92px; }
+.exp-chart-breakdown .stats-table td, .exp-chart-breakdown .stats-table th { padding: 5px 4px; }
+
+/* 4. Горизонтальная ориентация: всё растягивается и пролистывается */
+@media (orientation: landscape) {
+  .app-wrap { max-width: 100%; }
+  .main { max-width: 1100px; margin-left: auto; margin-right: auto; }
+  .hdr { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  .hdr-inner { max-width: 1100px; margin-left: auto; margin-right: auto; }
+  .dock { max-width: min(720px, calc(100% - 24px)); }
+  .page-picker { max-width: min(320px, calc(100% - 24px)); }
+  .modal { max-width: min(780px, calc(100% - 24px)); }
+  .modal-ov { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .today-bento { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .today-bento > .bento-hero, .today-bento > .bento-tasks { grid-column: span 12; }
+  .today-bento > .bento-expenses, .today-bento > .bento-lists, .today-bento > .bento-vac, .today-bento > .bento-notes { grid-column: span 6; }
+  .stats-body, .exp-chart-body, .buy-scroll, .vac-stats-body { overflow-x: auto; }
+  .stats-table, .vac-table { min-width: 420px; }
+  .lock-ov { overflow-y: auto; }
+  .lock-box { overflow-y: auto !important; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .hdr { padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 6px; }
+  .modal-ov { padding-top: calc(10px + env(safe-area-inset-top)); padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .modal { max-height: 100%; }
+  .modal .m-head { gap: 6px; }
+  .lock-box { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .lock-fit { gap: 8px; }
+}

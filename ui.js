@@ -373,7 +373,7 @@ function renderQuickBar() {
   if (currentTab === "Expenses") {
     if (quickFilter.length) quickFilter = quickFilter.filter(function(x) { return x !== "expFuture" && x !== "expPast"; });
     qb.innerHTML = '<button type="button" class="icon-btn q-btn exp-stats-btn" onclick="openExpenseStats()" title="Сводная статистика" aria-label="Сводная статистика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>' +
-      '<button type="button" class="icon-btn q-btn exp-chart-btn" onclick="openExpenseChart()" title="График расходов" aria-label="График расходов"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="20" x2="21" y2="20"/><rect x="6" y="12" width="3" height="8"/><rect x="11" y="7" width="3" height="13"/><rect x="16" y="14" width="3" height="6"/></svg></button>';
+      '<button type="button" class="icon-btn q-btn exp-chart-btn" onclick="openExpenseChart()" title="График расходов" aria-label="График расходов"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5 7.5 8l3 2.5 8-6.5" fill="none" stroke-width="2.2"/><path d="M14.5 4H18v3.5" fill="none" stroke-width="2.2"/><path d="M5 14h2.6v6H5z" fill="currentColor" stroke="none"/><path d="M9.2 12h2.6v8H9.2z" fill="currentColor" stroke="none"/><path d="M13.4 9h2.6v11h-2.6z" fill="currentColor" stroke="none"/><path d="M17.6 11h2.6v9h-2.6z" fill="currentColor" stroke="none"/></svg></button>';
     updateHeaderHeight();
     return;
   }
@@ -5802,27 +5802,35 @@ function renderExpenseStatsModal() {
   openModalSheet();
 }
 function openExpenseStats() { renderExpenseStatsModal(); }
+var EXP_CHART_PALETTE = ["#4da3ff", "#ff8a1a", "#30d158", "#af7aff", "#ff5f8f", "#2dd4bf", "#facc15", "#94a3b8", "#e0715e", "#9ac27a", "#f97316", "#38bdf8"];
+var expChartZoom = 1, expChartSelected = "", expChartPinch = null;
 function expChartNiceMax(v) {
   if (!(v > 0)) return 100;
   var exp = Math.floor(Math.log(v) / Math.LN10), pow = Math.pow(10, exp), f = v / pow;
   var nf = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
   return nf * pow;
 }
+function expChartBucketKey(key, ts, mode, label) {
+  if (key === "nodate" || !ts) return { key: "nodate", label: "Без даты" };
+  if (mode === "year") return { key: key.slice(0, 4), label: key.slice(0, 4) };
+  if (mode === "month") return { key: key.slice(0, 7), label: key.slice(5, 7) + "." + key.slice(0, 4) };
+  return { key: key, label: label };
+}
 function expChartData() {
   var data = expStatsData(), mode = expStatsCfg.chartMode || "month";
   if (["day", "month", "year"].indexOf(mode) === -1) mode = "month";
+  var colors = {}, ci = 0;
+  (data.types || []).forEach(function(t) { if (!colors[t]) { colors[t] = EXP_CHART_PALETTE[ci % EXP_CHART_PALETTE.length]; ci++; } });
   var map = {}, order = [];
   data.groups.forEach(function(g) {
+    if (!colors[g.type]) { colors[g.type] = EXP_CHART_PALETTE[ci % EXP_CHART_PALETTE.length]; ci++; }
     g.dtList.forEach(function(dt) {
-      var key = String(dt.key || "");
-      var bKey, bLabel;
-      if (key === "nodate" || !dt.ts) { bKey = "nodate"; bLabel = "Без даты"; }
-      else if (mode === "year") { bKey = key.slice(0, 4); bLabel = bKey; }
-      else if (mode === "month") { bKey = key.slice(0, 7); bLabel = key.slice(5, 7) + "." + key.slice(0, 4); }
-      else { bKey = key; bLabel = dt.label; }
-      if (!map[bKey]) { map[bKey] = { key: bKey, label: bLabel, sum: 0, count: 0 }; order.push(bKey); }
-      map[bKey].sum = round2(map[bKey].sum + (Number(dt.sum) || 0));
-      map[bKey].count += Number(dt.count) || 0;
+      var bk = expChartBucketKey(String(dt.key || ""), dt.ts, mode, dt.label);
+      if (!map[bk.key]) { map[bk.key] = { key: bk.key, label: bk.label, sum: 0, count: 0, parts: {} }; order.push(bk.key); }
+      var b = map[bk.key];
+      b.sum = round2(b.sum + (Number(dt.sum) || 0));
+      b.count += Number(dt.count) || 0;
+      b.parts[g.type] = round2((b.parts[g.type] || 0) + (Number(dt.sum) || 0));
     });
   });
   var buckets = order.map(function(k) { return map[k]; });
@@ -5831,46 +5839,179 @@ function expChartData() {
     if (b.key === "nodate" && a.key !== "nodate") return -1;
     return a.key.localeCompare(b.key);
   });
-  var total = 0, count = 0;
-  buckets.forEach(function(b) { total = round2(total + b.sum); count += b.count; });
-  return { buckets: buckets, total: total, count: count };
+  var total = 0, count = 0, usedMap = {}, usedTypes = [];
+  buckets.forEach(function(b) {
+    total = round2(total + b.sum); count += b.count;
+    Object.keys(b.parts).forEach(function(t) { if (b.parts[t] > 0 && !usedMap[t]) { usedMap[t] = 1; usedTypes.push(t); } });
+  });
+  return { buckets: buckets, total: total, count: count, colors: colors, types: data.types || [], usedTypes: usedTypes, mode: mode };
 }
-function expChartSvgHtml(buckets) {
+function expChartTrendSvg(chart, yMax, T, plotH, L, slot) {
+  var buckets = chart.buckets || [], pts = [];
+  buckets.forEach(function(b, i) { if (b.key !== "nodate") pts.push({ x: i, y: b.sum }); });
+  if (pts.length < 2) return "";
+  var n = pts.length, sx = 0, sy = 0, sxy = 0, sxx = 0;
+  pts.forEach(function(p) { sx += p.x; sy += p.y; sxy += p.x * p.y; sxx += p.x * p.x; });
+  var den = n * sxx - sx * sx; if (!den) return "";
+  var slope = (n * sxy - sx * sy) / den, inter = (sy - slope * sx) / n;
+  function py(v) { v = Math.max(0, Math.min(yMax, v)); return T + plotH - (v / yMax) * plotH; }
+  var x1 = L + slot * (pts[0].x + 0.5), x2 = L + slot * (pts[n - 1].x + 0.5);
+  var y1 = py(inter + slope * pts[0].x), y2 = py(inter + slope * pts[n - 1].x);
+  return '<line class="exp-chart-trend" x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+}
+function expChartSvgHtml(chart) {
+  var buckets = chart.buckets || [];
   if (!buckets.length) return '<div class="stats-empty">Нет данных</div>';
-  var W = 640, H = 320, L = 68, R = 18, T = 28, B = 58;
+  var W = 640, H = 340, L = 70, R = 18, T = 30, B = 60;
   var plotW = W - L - R, plotH = H - T - B;
   var maxV = 0;
   buckets.forEach(function(b) { if (b.sum > maxV) maxV = b.sum; });
   var yMax = expChartNiceMax(maxV);
-  var svg = '<svg class="exp-chart-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="График расходов по датам">';
+  var svg = '<svg class="exp-chart-svg" style="width:' + Math.round(expChartZoom * 100) + '%" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="График расходов по датам">';
   for (var gi = 0; gi <= 4; gi++) {
     var gv = yMax * gi / 4, gy = T + plotH - (gv / yMax) * plotH;
     svg += '<line class="exp-chart-grid" x1="' + L + '" y1="' + gy.toFixed(1) + '" x2="' + (W - R) + '" y2="' + gy.toFixed(1) + '"/>' +
       '<text class="exp-chart-y" x="' + (L - 8) + '" y="' + (gy + 3).toFixed(1) + '">' + esc(round2(gv) ? fmtAmountPlain(Math.round(gv)) : "0") + '</text>';
   }
+  svg += '<text class="exp-chart-unit" x="8" y="' + (T - 10) + '">₽</text>';
   svg += '<line class="exp-chart-axis" x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + (T + plotH) + '"/>' +
     '<line class="exp-chart-axis" x1="' + L + '" y1="' + (T + plotH) + '" x2="' + (W - R) + '" y2="' + (T + plotH) + '"/>';
   var n = buckets.length, slot = plotW / n;
   var barW = Math.max(3, Math.min(46, slot * 0.62));
   var labelStep = n > 12 ? Math.ceil(n / 8) : 1;
+  var usedTypes = chart.usedTypes || [];
   buckets.forEach(function(b, i) {
+    var sx = L + slot * i, x = sx + (slot - barW) / 2;
     var bh = yMax ? (b.sum / yMax) * plotH : 0;
-    var x = L + slot * i + (slot - barW) / 2;
-    var y = T + plotH - bh;
-    svg += '<rect class="exp-chart-bar" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(0, bh).toFixed(1) + '" rx="3"><title>' + esc(b.label + ": " + fmtMoney(b.sum)) + '</title></rect>';
-    if (n <= 12 && b.sum > 0) svg += '<text class="exp-chart-val" x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '">' + esc(fmtAmountPlain(b.sum)) + '</text>';
+    var topY = T + plotH - bh;
+    svg += '<g class="exp-chart-col' + (expChartSelected === b.key ? ' selected' : '') + '" onclick="expChartSelectBucket(\'' + esc(b.key) + '\')">';
+    svg += '<rect class="exp-chart-hit" x="' + sx.toFixed(1) + '" y="' + T + '" width="' + slot.toFixed(1) + '" height="' + plotH + '"><title>' + esc(b.label + ": " + fmtMoney(b.sum)) + '</title></rect>';
+    var acc = 0;
+    usedTypes.forEach(function(t) {
+      var val = Number(b.parts[t]) || 0; if (val <= 0) return;
+      var h = (val / yMax) * plotH;
+      var y = T + plotH - acc - h;
+      var col = chart.colors[t] || "var(--acc)";
+      svg += '<rect class="exp-chart-seg" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(0.5, h).toFixed(1) + '" fill="' + esc(col) + '" rx="1.5"><title>' + esc(t + ": " + fmtMoney(val)) + '</title></rect>';
+      acc += h;
+    });
+    if (n <= 12 && b.sum > 0) svg += '<text class="exp-chart-val" x="' + (x + barW / 2).toFixed(1) + '" y="' + (topY - 5).toFixed(1) + '">' + esc(fmtAmountPlain(b.sum)) + '</text>';
     if (i % labelStep === 0) svg += '<text class="exp-chart-lbl" x="' + (x + barW / 2).toFixed(1) + '" y="' + (T + plotH + 15) + '">' + esc(b.label) + '</text>';
+    svg += '</g>';
   });
+  svg += expChartTrendSvg(chart, yMax, T, plotH, L, slot);
   svg += '</svg>';
   return svg;
+}
+function expChartBreakdownHtml(chart) {
+  if (!expChartSelected) return '<div class="exp-chart-hint">Нажмите на колонку, чтобы открыть расшифровку по видам расходов</div>';
+  var bucket = null;
+  (chart.buckets || []).forEach(function(b) { if (b.key === expChartSelected) bucket = b; });
+  if (!bucket) return '<div class="exp-chart-hint">Нажмите на колонку, чтобы открыть расшифровку по видам расходов</div>';
+  var data = expStatsData(), mode = chart.mode;
+  function match(key) {
+    key = String(key || "");
+    if (expChartSelected === "nodate") return key === "nodate";
+    if (key === "nodate") return false;
+    if (mode === "year") return key.slice(0, 4) === expChartSelected;
+    if (mode === "month") return key.slice(0, 7) === expChartSelected;
+    return key === expChartSelected;
+  }
+  var rows = [], total = 0, count = 0;
+  data.groups.forEach(function(g) {
+    var gs = 0, gc = 0;
+    g.dtList.forEach(function(dt) { if (match(dt.key)) { gs = round2(gs + dt.sum); gc += dt.count || 0; } });
+    if (!gs && !gc) return;
+    var entry = { type: g.type, sum: gs, count: gc, descs: [], dates: [] };
+    if (expStatsCfg.byDesc) {
+      g.dList.forEach(function(d) {
+        var ds = 0, dc = 0, dates = [];
+        d.dtList.forEach(function(dt) { if (match(dt.key)) { ds = round2(ds + dt.sum); dc += dt.count || 0; if (expStatsCfg.byDate) dates.push({ label: dt.label, sum: dt.sum, count: dt.count }); } });
+        if (ds || dc) entry.descs.push({ desc: d.desc, sum: ds, count: dc, dates: dates });
+      });
+    } else if (expStatsCfg.byDate) {
+      g.dtList.forEach(function(dt) { if (match(dt.key)) entry.dates.push({ label: dt.label, sum: dt.sum, count: dt.count }); });
+    }
+    rows.push(entry); total = round2(total + gs); count += gc;
+  });
+  rows.sort(function(a, b) { return (b.sum - a.sum) || String(a.type).localeCompare(String(b.type), "ru"); });
+  function rowHtml(label, cnt, sum, cls, color) {
+    return '<tr class="' + cls + '"><td>' + (color ? '<span class="exp-chart-dot" style="background:' + esc(color) + '"></span>' : '') + esc(label) + '</td><td>' + cnt + '</td><td class="stats-sum">' + esc(fmtMoney(sum)) + '</td></tr>';
+  }
+  var html = '<div class="exp-chart-bd-head">Расшифровка: <b>' + esc(bucket.label) + '</b> · итого <b>' + esc(fmtMoney(total)) + '</b> · операций: ' + count + '</div>' +
+    '<table class="stats-table"><thead><tr><th>Вид расхода / расшифровка</th><th>Кол-во</th><th>Сумма</th></tr></thead><tbody>';
+  rows.forEach(function(e) {
+    html += rowHtml(e.type, e.count, e.sum, "stats-main", chart.colors[e.type] || "");
+    if (expStatsCfg.byDesc) {
+      e.descs.forEach(function(d) {
+        html += rowHtml("↳ " + d.desc, d.count, d.sum, "stats-sub", "");
+        if (expStatsCfg.byDate) d.dates.forEach(function(dt) { html += rowHtml("• " + dt.label, dt.count, dt.sum, "stats-sub2", ""); });
+      });
+    } else if (expStatsCfg.byDate) {
+      e.dates.forEach(function(dt) { html += rowHtml("↳ " + dt.label, dt.count, dt.sum, "stats-sub", ""); });
+    }
+  });
+  if (!rows.length) html += '<tr><td colspan="3" class="stats-empty">Нет данных</td></tr>';
+  html += '</tbody></table>';
+  return html;
 }
 function updateExpenseChart() {
   var host = document.getElementById("expChartHost"); if (!host) return;
   var chart = expChartData();
-  host.innerHTML = expChartSvgHtml(chart.buckets);
+  var found = false;
+  (chart.buckets || []).forEach(function(b) { if (b.key === expChartSelected) found = true; });
+  if (!found) expChartSelected = "";
+  var scrollEl = document.getElementById("expChartScroll");
+  var keepLeft = scrollEl ? scrollEl.scrollLeft : 0;
+  host.innerHTML = expChartSvgHtml(chart);
+  var zl = document.getElementById("expChartZoomVal"); if (zl) zl.textContent = Math.round(expChartZoom * 100) + "%";
+  var legend = document.getElementById("expChartLegend");
+  if (legend) {
+    var h = "";
+    (chart.usedTypes || []).forEach(function(t) {
+      h += '<span class="exp-chart-legend-item"><i class="exp-chart-color" style="background:' + esc(chart.colors[t] || "var(--acc)") + '"></i>' + esc(t) + '</span>';
+    });
+    var trendN = (chart.buckets || []).filter(function(b) { return b.key !== "nodate"; }).length;
+    if (trendN >= 2) h += '<span class="exp-chart-legend-item"><i class="exp-chart-color exp-chart-trend-key"></i>Тренд</span>';
+    legend.innerHTML = h;
+  }
   var totalEl = document.getElementById("expChartTotal");
   if (totalEl) totalEl.innerHTML = 'Итого: <b>' + esc(fmtMoney(chart.total)) + '</b> · операций: ' + chart.count;
+  var bd = document.getElementById("expChartBreakdown");
+  if (bd) bd.innerHTML = expChartBreakdownHtml(chart);
+  if (scrollEl) scrollEl.scrollLeft = keepLeft;
 }
+function expChartZoomBy(delta) {
+  expChartZoom = Math.max(1, Math.min(4, Math.round((expChartZoom + delta) * 100) / 100));
+  updateExpenseChart();
+}
+function expChartZoomReset() { expChartZoom = 1; updateExpenseChart(); }
+function expChartSelectBucket(key) {
+  expChartSelected = String(key || "");
+  updateExpenseChart();
+  var bd = document.getElementById("expChartBreakdown");
+  if (bd && bd.scrollIntoView) { try { bd.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
+}
+function expChartTouchDist(e) {
+  if (!e.touches || e.touches.length < 2) return 0;
+  var dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+function expChartTouchStart(e) {
+  if (e.touches && e.touches.length === 2) {
+    var d = expChartTouchDist(e);
+    if (d > 0) expChartPinch = { d: d, zoom: expChartZoom };
+  }
+}
+function expChartTouchMove(e) {
+  if (!expChartPinch || !e.touches || e.touches.length !== 2) return;
+  var d = expChartTouchDist(e); if (!d) return;
+  if (e.cancelable) { try { e.preventDefault(); } catch (err) {} }
+  var z = expChartPinch.zoom * (d / expChartPinch.d);
+  z = Math.max(1, Math.min(4, Math.round(z * 20) / 20));
+  if (Math.abs(z - expChartZoom) >= 0.04) { expChartZoom = z; updateExpenseChart(); }
+}
+function expChartTouchEnd() { expChartPinch = null; }
 function renderExpenseChartModal() {
   var m = document.getElementById("mSheet"); if (!m) return;
   var data = expStatsData();
@@ -5885,8 +6026,15 @@ function renderExpenseChartModal() {
         '<div class="row2"><div class="fg"><label>С даты</label><input type="date" class="fc" value="' + esc(expStatsCfg.from || "") + '" onchange="expStatsSet(\'from\',this.value)" /></div><div class="fg"><label>По дату</label><input type="date" class="fc" value="' + esc(expStatsCfg.to || "") + '" onchange="expStatsSet(\'to\',this.value)" /></div></div>' +
         '<div class="row2"><div class="fg"><label>Вид расхода</label>' + expStatsMultiSelect("types", data.types) + '</div><div class="fg"><label>Режим</label>' + buildSelect("exp_chart_mode", modeOpts, expStatsCfg.chartMode, "expStatsSetChartMode(value)") + '</div></div>' +
         '<div class="fg"><label>Описание</label>' + expStatsMultiSelect("descs", data.descs) + '</div>' +
+        '<div class="stats-checks"><label class="chk-row"><input type="checkbox" ' + (expStatsCfg.byDesc ? "checked" : "") + ' onchange="expStatsSet(\'byDesc\',this.checked)" /> По описанию</label><label class="chk-row"><input type="checkbox" ' + (expStatsCfg.byDate ? "checked" : "") + ' onchange="expStatsSet(\'byDate\',this.checked)" /> По дням</label></div>' +
       '</div>' +
-      '<div class="exp-chart-body"><div class="exp-chart-wrap" id="expChartHost"></div><div class="exp-chart-total" id="expChartTotal"></div></div>' +
+      '<div class="exp-chart-body">' +
+        '<div class="exp-chart-tools"><span class="exp-chart-tools-lbl">Масштаб</span><button type="button" class="exp-chart-zoom-btn" onclick="expChartZoomBy(-0.25)" title="Уменьшить" aria-label="Уменьшить">−</button><span class="exp-chart-zoom-val" id="expChartZoomVal">' + Math.round(expChartZoom * 100) + '%</span><button type="button" class="exp-chart-zoom-btn" onclick="expChartZoomBy(0.25)" title="Увеличить" aria-label="Увеличить">+</button><button type="button" class="exp-chart-zoom-btn reset" onclick="expChartZoomReset()">Сброс</button></div>' +
+        '<div class="exp-chart-scroll" id="expChartScroll" ontouchstart="expChartTouchStart(event)" ontouchmove="expChartTouchMove(event)" ontouchend="expChartTouchEnd()" ontouchcancel="expChartTouchEnd()"><div class="exp-chart-wrap" id="expChartHost"></div></div>' +
+        '<div class="exp-chart-legend" id="expChartLegend"></div>' +
+        '<div class="exp-chart-total" id="expChartTotal"></div>' +
+        '<div class="exp-chart-breakdown" id="expChartBreakdown"></div>' +
+      '</div>' +
     '</div>' +
     '<div class="m-foot"><button type="button" class="btn btn-sec" onclick="expStatsReset()">Сбросить отбор</button></div>';
   updateExpenseChart();
