@@ -74,7 +74,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227n";
+var APP_VER = "20261227o";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -2727,7 +2727,7 @@ function reminderTextsCore(kind, item) {
   }
   return { title: String(item.Категория || "Дело"), body: String(item.ТекстДела || "Напоминание") };
 }
-var pushSyncTimer = null;
+var pushSyncTimer = null, pushSyncInFlight = false, pushSyncPending = false;
 function getPushClientId() {
   var id = "";
   try { id = localStorage.getItem("md_push_client") || ""; } catch (e) {}
@@ -2759,21 +2759,49 @@ function collectPushReminders() {
   addList("Buy", appData.Buy);
   return out;
 }
+function pushNormalizedReminders() {
+  var rem = collectPushReminders();
+  rem.sort(function(a, b) { return String(a.id || "").localeCompare(String(b.id || "")); });
+  return rem;
+}
+function pushSignatureFor(base, clientId, tz, reminders) {
+  return simpleHash(String(base || "") + "|" + String(clientId || "") + "|" + String(tz) + "|" + JSON.stringify(reminders || []));
+}
+function pushGetSyncedSig() { try { return localStorage.getItem("md_push_sig") || ""; } catch (e) { return ""; } }
+function pushSetSyncedSig(sig) {
+  try { if (sig) localStorage.setItem("md_push_sig", sig); else localStorage.removeItem("md_push_sig"); } catch (e) {}
+}
+function buildPushRequest() {
+  var base = pushBaseUrl(), clientId = getPushClientId(), tz = appSettings.tz;
+  var reminders = pushNormalizedReminders();
+  return { base: base, clientId: clientId, timezone: tz, reminders: reminders, sig: pushSignatureFor(base, clientId, tz, reminders) };
+}
 function schedulePushSync() {
   if (!appSettings.pushEnabled || !pushBaseUrl()) return;
+  var req = buildPushRequest();
+  if (req.sig === pushGetSyncedSig()) return;
   if (pushSyncTimer) clearTimeout(pushSyncTimer);
   pushSyncTimer = setTimeout(function() { pushSyncTimer = null; pushSyncNow(); }, 900);
 }
 async function pushSyncNow() {
   if (!appSettings.pushEnabled) return false;
-  var base = pushBaseUrl(); if (!base) return false;
+  var req = buildPushRequest();
+  if (!req.base) return false;
+  if (req.sig === pushGetSyncedSig()) return true;
+  if (pushSyncInFlight) { pushSyncPending = true; return false; }
+  pushSyncInFlight = true;
   try {
-    var res = await fetch(base + "/reminders", {
+    var res = await fetch(req.base + "/reminders", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ clientId: getPushClientId(), timezone: appSettings.tz, reminders: collectPushReminders(), updatedAt: Date.now() })
+      body: JSON.stringify({ clientId: req.clientId, timezone: req.timezone, reminders: req.reminders, updatedAt: Date.now() })
     });
-    return res.ok;
+    if (res && res.ok) { pushSetSyncedSig(req.sig); return true; }
+    return false;
   } catch (e) { return false; }
+  finally {
+    pushSyncInFlight = false;
+    if (pushSyncPending) { pushSyncPending = false; schedulePushSync(); }
+  }
 }
 async function enablePushNotifications() {
   if (typeof showToast !== "function") return;
@@ -2784,19 +2812,26 @@ async function enablePushNotifications() {
     var perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     if (perm !== "granted") { showToast("Разрешите уведомления в браузере"); return; }
     var reg = await navigator.serviceWorker.ready;
-    var kr = await fetch(base + "/vapid-public-key");
-    if (!kr.ok) throw new Error("vapid key " + kr.status);
-    var kj = await kr.json();
-    var keyB64 = kj.key || kj.publicKey || "";
-    if (!keyB64) throw new Error("empty vapid key");
+    var keyB64 = "";
+    try { keyB64 = localStorage.getItem("md_push_vapid") || ""; } catch (e) {}
+    if (!keyB64) {
+      var kr = await fetch(base + "/vapid-public-key");
+      if (!kr.ok) throw new Error("vapid key " + kr.status);
+      var kj = await kr.json();
+      keyB64 = kj.key || kj.publicKey || "";
+      if (!keyB64) throw new Error("empty vapid key");
+      try { localStorage.setItem("md_push_vapid", keyB64); } catch (e) {}
+    }
     var sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToU8(keyB64) });
+    var req = buildPushRequest();
     var res = await fetch(base + "/subscribe", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ clientId: getPushClientId(), subscription: sub, timezone: appSettings.tz, reminders: collectPushReminders(), ua: navigator.userAgent })
+      body: JSON.stringify({ clientId: req.clientId, subscription: sub, timezone: req.timezone, reminders: req.reminders, ua: navigator.userAgent })
     });
     if (!res.ok) throw new Error("subscribe " + res.status);
     appSettings.pushEnabled = true; saveCfg();
+    pushSetSyncedSig(req.sig);
     showToast("Push-уведомления включены");
     if (typeof currentTab !== "undefined" && currentTab === "Settings") renderCurrentTab();
   } catch (e) {
@@ -2818,6 +2853,7 @@ async function disablePushNotifications() {
     }
   } catch (e) {}
   appSettings.pushEnabled = false; saveCfg();
+  pushSetSyncedSig("");
   if (typeof showToast === "function") showToast("Push-уведомления отключены");
   if (typeof currentTab !== "undefined" && currentTab === "Settings") renderCurrentTab();
 }
