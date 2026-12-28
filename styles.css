@@ -3381,3 +3381,14 @@ body.kb-list .search-blur::after {
     rgba(var(--bg-rgb), 0.04) 94%,
     rgba(var(--bg-rgb), 0) 100%) !important;
 }
+
+
+/* ================= 20261227i: стабильный поиск с клавиатурой ================= */
+body.kb-list #mainApp { overflow: hidden !important; top: 0 !important; }
+body.kb-list .dock { touch-action: none; }
+body.kb-list .search-blur {
+  height: calc(var(--kb-behind, 0px) + 56px + var(--search-gap, 8px) + 20px) !important;
+  will-change: backdrop-filter;
+}
+html.kb-list { overscroll-behavior: none; }
+html.kb-list body { overscroll-behavior: none; }

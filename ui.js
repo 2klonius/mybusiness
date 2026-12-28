@@ -218,7 +218,7 @@ function updateHeaderHeight() {
   document.documentElement.style.setProperty("--hdr-h", Math.round(r.height) + "px");
   updateStickyFade();
 }
-var lastKbOpen = false, lastKbList = false, lastVvh = -1, lastVvTop = -1, lastKbH = -1, kbListScroll = 0;
+var lastKbOpen = false, lastKbList = false, lastVvh = -1, lastVvTop = -1, lastKbH = -1, lastKbBehind = -1, kbListScroll = 0;
 var kbBaseH = 0, kbBaseW = 0;
 function isEditableEl(el) {
   if (!el) return false;
@@ -250,10 +250,12 @@ function updateViewportVars() {
   var kb = (vv && editing) ? Math.max(0, kbBaseH - vv.height) : 0;
   if (kb <= 80) kb = 0;
   var rvh = Math.round(vh), rtop = Math.round(top), rkb = Math.round(kb);
+  var kbBehind = Math.max(0, Math.round(layoutH - vh));
   var rootStyle = document.documentElement.style;
   if (rvh !== lastVvh) { rootStyle.setProperty("--vvh", rvh + "px"); lastVvh = rvh; }
   if (rtop !== lastVvTop) { rootStyle.setProperty("--vv-top", rtop + "px"); lastVvTop = rtop; }
   if (rkb !== lastKbH) { rootStyle.setProperty("--kb-h", rkb + "px"); lastKbH = rkb; }
+  if (kbBehind !== lastKbBehind) { rootStyle.setProperty("--kb-behind", kbBehind + "px"); lastKbBehind = kbBehind; }
   var kbOpen = kb > 0;
   if (kbOpen !== lastKbOpen) {
     document.body.classList.toggle("kb-open", kbOpen);
@@ -300,7 +302,8 @@ function resetKeyboardLayoutForModal() {
   }
   rootStyle.setProperty("--vv-top", "0px");
   rootStyle.setProperty("--kb-h", "0px");
-  lastVvTop = 0; lastKbH = 0; lastKbOpen = false; lastKbList = false; kbListScroll = 0;
+  rootStyle.setProperty("--kb-behind", "0px");
+  lastVvTop = 0; lastKbH = 0; lastKbBehind = 0; lastKbOpen = false; lastKbList = false; kbListScroll = 0;
   setTimeout(updateViewportVars, 80);
   setTimeout(updateViewportVars, 360);
   setTimeout(updateViewportVars, 720);
@@ -6681,6 +6684,30 @@ function initFabMagnet() {
     if (!raf) raf = requestAnimationFrame(apply);
   });
 }
+function initKbDockScroll() {
+  var dock = document.getElementById("dock"); if (!dock) return;
+  var sy = 0, startTop = 0, active = false, moved = false;
+  function host() { return document.querySelector("#mainApp .app-wrap"); }
+  dock.addEventListener("touchstart", function(e) {
+    if (!document.body.classList.contains("kb-list")) return;
+    if (!e.touches || e.touches.length !== 1) return;
+    var h = host(); if (!h) return;
+    sy = e.touches[0].clientY; startTop = h.scrollTop; active = true; moved = false;
+  }, { passive: true });
+  dock.addEventListener("touchmove", function(e) {
+    if (!active || !e.touches || !e.touches.length) return;
+    if (!document.body.classList.contains("kb-list")) { active = false; return; }
+    var h = host(); if (!h) return;
+    var dy = e.touches[0].clientY - sy;
+    if (!moved && Math.abs(dy) < 8) return;
+    moved = true;
+    if (e.cancelable) { try { e.preventDefault(); } catch (err) {} }
+    h.scrollTop = startTop - dy;
+  }, { passive: false });
+  function finish() { active = false; moved = false; }
+  dock.addEventListener("touchend", finish, { passive: true });
+  dock.addEventListener("touchcancel", finish, { passive: true });
+}
 function initDockSwipe() {
   var dock = document.getElementById("dock"); if (!dock) return;
   var sx = 0, sy = 0, tracking = false, pid = null;
@@ -6739,6 +6766,7 @@ function initDockSwipe() {
   initModalSwipe();
   initEdgeGestures();
   initDockSwipe();
+  initKbDockScroll();
   initStackTilt();
   initFabMagnet();
   if (typeof animateCounters === "function") { try { animateCounters(document.getElementById("contentArea")); } catch (e) {} }
