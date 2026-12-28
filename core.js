@@ -74,7 +74,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227i";
+var APP_VER = "20261227j";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -329,7 +329,7 @@ function bufToB64(buf) {
 }
 
 /* ---------- Безопасность: Face ID + код-пароль ---------- */
-var LOCK = { input: "", setupStage: 0, firstPin: "", busy: false, unlockTimer: null, pinVisible: false, faceAttempted: false };
+var LOCK = { input: "", setupStage: 0, firstPin: "", busy: false, unlockTimer: null, pinVisible: false, faceAttempted: false, faceInFlight: false, faceTimer: null };
 function simpleHash(str) {
   var h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length;
   for (var i = 0; i < str.length; i++) {
@@ -431,6 +431,8 @@ function fitLockScale() {
   box.style.overflowY = "hidden";
 }
 function initLockScreen() {
+  if (LOCK.faceInFlight) return;
+  if (LOCK.faceTimer) { clearTimeout(LOCK.faceTimer); LOCK.faceTimer = null; }
   var aeLock = document.activeElement;
   if (aeLock && aeLock.blur && aeLock !== document.body) { try { aeLock.blur(); } catch (e) {} }
   LOCK.input = ""; LOCK.firstPin = ""; LOCK.busy = false; LOCK.setupStage = hasPin() ? 0 : 1; LOCK.pinVisible = false; LOCK.faceAttempted = false;
@@ -458,7 +460,12 @@ function initLockScreen() {
       window.visualViewport.addEventListener("scroll", refitLock);
     }
   }
-  if (hasFace() && window.PublicKeyCredential) setTimeout(function() { if (!LOCK.busy && !LOCK.faceAttempted) verifyFaceID(); }, 140);
+  if (hasFace() && window.PublicKeyCredential) {
+    LOCK.faceTimer = setTimeout(function() {
+      LOCK.faceTimer = null;
+      if (!LOCK.busy && !LOCK.faceAttempted && !LOCK.faceInFlight) verifyFaceID();
+    }, 140);
+  }
 }
 function pinPress(d) {
   if (LOCK.busy) return;
@@ -686,7 +693,7 @@ function disableFaceID() {
   if (currentTab === "Settings") renderCurrentTab();
 }
 async function verifyFaceID() {
-  if (LOCK.busy) return;
+  if (LOCK.busy || LOCK.faceInFlight) return;
   var sub = document.getElementById("lockSubText"), btn = document.getElementById("btnFace");
   if (!window.PublicKeyCredential || !navigator.credentials || !hasFace()) {
     if (sub) sub.textContent = hasPin() ? "Face ID недоступен. Введите код-пароль" : "Face ID недоступен. Придумайте код-пароль";
@@ -695,6 +702,7 @@ async function verifyFaceID() {
     return;
   }
   LOCK.busy = true;
+  LOCK.faceInFlight = true;
   LOCK.faceAttempted = true;
   LOCK.pinVisible = false;
   updateLockUI();
@@ -712,11 +720,13 @@ async function verifyFaceID() {
     });
     if (btn) btn.classList.remove("scanning");
     if (box) box.classList.remove("scanning");
+    LOCK.faceInFlight = false;
     LOCK.busy = false;
     unlockWithAnim("face");
   } catch (e) {
     if (btn) btn.classList.remove("scanning");
     if (box) box.classList.remove("scanning");
+    LOCK.faceInFlight = false;
     LOCK.busy = false;
     if (sub) sub.textContent = hasPin() ? "Face ID не пройден. Введите код-пароль ниже" : "Face ID не пройден. Придумайте код-пароль";
     setLockMsg("Face ID не распознан — используйте код-пароль", true);

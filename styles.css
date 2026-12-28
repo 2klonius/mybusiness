@@ -3392,3 +3392,19 @@ body.kb-list .search-blur {
 }
 html.kb-list { overscroll-behavior: none; }
 html.kb-list body { overscroll-behavior: none; }
+
+
+/* ================= 20261227j: непрозрачное поле поиска ================= */
+#mainApp .dock .dock-search,
+html[data-theme="light"] #mainApp .dock .dock-search,
+body.kb-list #mainApp .dock .dock-search,
+body.search-focused #mainApp .dock .dock-search,
+#mainApp .dock .dock-search:focus-within {
+  background-color: var(--card-solid) !important;
+  background-image: none !important;
+  border: 1px solid var(--card-line) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
