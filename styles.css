@@ -3153,9 +3153,6 @@ body::before, body::after { opacity: 0.22; }
 
 /* 9. Lock screen без белого фона и с крупными кнопками ввода */
 .lock-brand { display: none !important; }
-html[data-theme="light"] .lock-ov { --bg: #070708; --bg-rgb: 7, 7, 8; --txt: #ffffff; --muted: #a1a1aa; --panel: #1b1b1f; --panel-2: #25252a; --card-line: rgba(255,255,255,.14); --ok: #30d158; --err: #ff453a; --acc: #ff8a1a; --acc-s: rgba(255,138,26,.18); }
-.lock-ov { bottom: 0 !important; height: 100vh !important; height: 100dvh !important; max-height: none !important; background-color: #050506 !important; }
-html.lock-open, html.lock-open body { background-color: #050506 !important; }
 .pin-pad { grid-template-columns: repeat(3, 96px); gap: 12px; }
 .pin-key { width: 96px; height: 96px; font-size: 38px; }
 .pin-fn { font-size: 26px; }
@@ -3164,3 +3161,92 @@ html.lock-open, html.lock-open body { background-color: #050506 !important; }
 .lock-ov { transition: opacity .18s ease, visibility .18s, transform .18s ease; }
 .lock-box.unlocked .lock-ico, .lock-box.unlocked .lock-title, .lock-box.unlocked .lock-sub,
 .lock-box.unlocked .lock-face, .lock-box.unlocked .pin-area { transition-duration: .14s; }
+
+
+/* ================= 20261227e: правки по отзыву ================= */
+/* 1-2. Lock screen: во весь экран, светлая тема — светлая, без чёрной полосы и серой плашки */
+.lock-ov {
+  position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+  height: auto !important; min-height: 100vh !important; min-height: 100lvh !important; max-height: none !important;
+  background-color: var(--bg) !important;
+}
+html.lock-open, html.lock-open body { background-color: var(--bg) !important; }
+.lock-pin-toggle { min-height: 44px; font-size: 13.5px; }
+html[data-theme="light"] .lock-pin-toggle { background: rgba(0, 0, 0, 0.05); border-color: rgba(0, 0, 0, 0.14); color: var(--muted); }
+html[data-theme="dark"] .lock-pin-toggle { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); color: var(--muted); }
+.md-veil { background: var(--bg) !important; }
+
+/* 3. Быстрый поиск: градиент цвета клавиатуры снизу в прозрачный, над полем — прозрачно */
+:root { --kb-rgb: 44, 44, 46; }
+html[data-theme="light"] { --kb-rgb: 209, 211, 217; }
+.search-blur {
+  height: calc(56px + var(--search-gap, 8px)) !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  overflow: hidden;
+}
+.search-blur::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to top,
+    rgb(var(--kb-rgb)) 0%,
+    rgb(var(--kb-rgb)) 42%,
+    rgba(var(--kb-rgb), 0.96) 55%,
+    rgba(var(--kb-rgb), 0.78) 68%,
+    rgba(var(--kb-rgb), 0.50) 80%,
+    rgba(var(--kb-rgb), 0.20) 91%,
+    rgba(var(--kb-rgb), 0) 100%) !important;
+}
+body.kb-list .dock { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.kb-list .dock::before {
+  top: 0 !important; left: -12px !important; right: -12px !important; bottom: calc(-1 * var(--search-gap, 8px)) !important;
+  background: linear-gradient(to top,
+    rgb(var(--kb-rgb)) 0%,
+    rgb(var(--kb-rgb)) 55%,
+    rgba(var(--kb-rgb), 0.92) 70%,
+    rgba(var(--kb-rgb), 0.62) 82%,
+    rgba(var(--kb-rgb), 0.25) 93%,
+    rgba(var(--kb-rgb), 0) 100%) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  border-radius: 0 !important;
+}
+
+/* 4. В карточках — без фона под кнопкой сохранения */
+.modal .m-foot { background: transparent !important; }
+.modal .m-foot::before,
+.modal.form-modal .m-foot::before,
+.modal.exp-row-modal .m-foot::before,
+.modal.exp-doc-modal .m-foot::before {
+  display: none !important; content: none !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+
+/* 5. Расписание: компактные круглые кнопки свайпа, группировка дня без фона с лёгким размытием */
+.tcal-day .tcal-date {
+  background: transparent !important;
+  -webkit-backdrop-filter: blur(8px) saturate(1.05) !important;
+  backdrop-filter: blur(8px) saturate(1.05) !important;
+  border-radius: 0 !important; padding: 3px 6px !important; margin: 0 -2px 4px !important;
+  box-shadow: none !important; touch-action: pan-y;
+}
+.tcal-day { scroll-margin-top: calc(var(--hdr-h, 116px) + 2px) !important; }
+.tcal-task-wrap .sw-btn,
+.tcal-task-wrap .sw-btn.sw-hot {
+  width: 48px !important; flex: 0 0 48px !important;
+  height: auto !important; max-height: none !important; align-self: center !important;
+}
+.tcal-task-wrap .sw-btn .sw-circle,
+.tcal-task-wrap .sw-btn.sw-hot .sw-circle {
+  width: 40px !important; height: 40px !important; border-radius: 50% !important;
+}
+.tcal-task-wrap .sw-actions { padding: 0 4px; }
+
+/* 7. Настройки: название обмена вместо чекбокса (серый — выкл, оранжевый — вкл) */
+.gs-sync-row .tbl-tag {
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+.gs-sync-row .tbl-tag:active { transform: scale(0.96); }
+.gs-sync-row .tbl-tag.sync-on { background: var(--acc-s); color: var(--acc); }
+.gs-sync-row .tbl-tag.sync-off { background: var(--pill-bg); color: var(--muted); }
+.gs-chk { display: none !important; }

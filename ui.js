@@ -948,7 +948,7 @@ function todayCalDayHtml(day) {
   var hh = TCAL_HOUR_H, laneH = hh * 24;
   var now = getTZNow(), isToday = day.key === todayKeyOf(now);
   var html = '<section class="tcal-day" data-day="' + day.key + '">' +
-    '<div class="grp-date tcal-date" role="button" tabindex="0" onclick="todayCalPickDate()" title="Выбрать дату"><span class="grp-date-title">' + esc(todayCalDateLabel(day)) + '</span><span class="grp-date-count">' + (day.all.length + (day.lists ? day.lists.length : 0)) + '</span></div>' +
+    '<div class="grp-date tcal-date" role="button" tabindex="0" onpointerdown="todayCalDateDown(event,this)" onpointermove="todayCalDateMove(event)" onpointerup="todayCalDateUp(event,this)" onpointercancel="todayCalDateCancel()" oncontextmenu="return false" title="Нажмите — перейти к дате, удерживайте — выбрать дату"><span class="grp-date-title">' + esc(todayCalDateLabel(day)) + '</span><span class="grp-date-count">' + (day.all.length + (day.lists ? day.lists.length : 0)) + '</span></div>' +
     '<div class="tcal-day-body">';
   var headBtns = "";
   if (day.lists && day.lists.length) {
@@ -1085,21 +1085,67 @@ function refreshTodayCalInPlace() {
   requestAnimationFrame(function() { if (typeof maybeLoadMoreTodayCal === "function") maybeLoadMoreTodayCal(); });
   return true;
 }
+var tcDatePress = null;
+function todayCalDateCancel() {
+  if (!tcDatePress) return;
+  clearTimeout(tcDatePress.timer);
+  tcDatePress = null;
+}
+function todayCalDateDown(ev, el) {
+  if (ev && ev.pointerType === "mouse" && ev.button !== 0) return;
+  todayCalDateCancel();
+  var dayEl = el && el.closest ? el.closest(".tcal-day") : null;
+  var key = dayEl ? dayEl.getAttribute("data-day") : "";
+  if (!key) return;
+  var rec = { el: el, day: key, x: ev ? ev.clientX : 0, y: ev ? ev.clientY : 0, longFired: false, timer: null };
+  rec.timer = setTimeout(function() {
+    if (tcDatePress !== rec) return;
+    rec.longFired = true;
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
+    todayCalPickDate();
+  }, 520);
+  tcDatePress = rec;
+}
+function todayCalDateMove(ev) {
+  if (!tcDatePress || tcDatePress.longFired) return;
+  var dx = (ev ? ev.clientX : 0) - tcDatePress.x, dy = (ev ? ev.clientY : 0) - tcDatePress.y;
+  if (Math.abs(dx) > 10 || Math.abs(dy) > 10) todayCalDateCancel();
+}
+function todayCalDateUp(ev, el) {
+  if (!tcDatePress) return;
+  var rec = tcDatePress;
+  tcDatePress = null;
+  clearTimeout(rec.timer);
+  if (rec.longFired) { if (ev && ev.preventDefault) ev.preventDefault(); return; }
+  todayCalScrollToDay(rec.day);
+}
+function todayCalScrollToDay(dateKey) {
+  var key = String(dateKey || "");
+  var el = document.querySelector('#contentArea .tcal-day[data-day="' + key + '"]');
+  if (!el) { todayCalJumpToDate(key); return; }
+  try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { el.scrollIntoView(); }
+}
 function todayCalPickDate() {
+  todayCalDateCancel();
   var tKey = todayCalState ? todayCalState.tKey : todayKeyOf(getTZNow());
+  var now = getTZNow(), base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   var m = document.getElementById("mSheet"); if (!m) return;
+  var btns = "";
+  for (var off = 0; off <= 7; off++) {
+    if (off === 6) continue;
+    var dt = new Date(base.getTime() + off * 86400000);
+    var lbl = off === 0 ? "Сегодня" : off === 1 ? "Завтра" : off === 7 ? "Через неделю" : DAYS_RU[dt.getDay()];
+    var dkey = toInD(dt);
+    btns += '<button type="button" class="btn btn-sec" style="justify-content:flex-start" onclick="todayCalJumpToDate(\'' + dkey + '\')">' + lbl + " (" + pad2(dt.getDate()) + "." + pad2(dt.getMonth() + 1) + ')</button>';
+  }
   modalCtx = { sh: null, idx: -1, isNew: false };
-  document.body.classList.add("form-open");
-  m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden");
-  m.classList.add("form-modal");
+  document.body.classList.remove("form-open");
+  m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden");
   m.innerHTML = '<div class="m-head"><h2>Перейти к дате</h2><button type="button" class="close-round" title="Закрыть" aria-label="Закрыть" onclick="closeModal(true)">' + X_SVG + '</button></div>' +
-    '<div class="form-card"><div class="fg"><label>Дата</label><input type="date" class="fc" id="tcalJumpDate" value="' + tKey + '" onchange="todayCalJumpToDate(this.value)" /></div></div>' +
+    '<div style="display:flex;flex-direction:column;gap:7px">' + btns + '</div>' +
+    '<div class="fg"><label>Или выберите дату</label><input type="date" class="fc" id="tcalJumpDate" value="' + tKey + '" /></div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="todayCalJumpToDate((document.getElementById(\'tcalJumpDate\')||{}).value)">Перейти</button></div>';
   openModalSheet();
-  setTimeout(function() {
-    var inp = document.getElementById("tcalJumpDate");
-    if (inp && inp.showPicker) { try { inp.showPicker(); } catch (e) {} }
-  }, 120);
 }
 function todayCalJumpToDate(dateKey) {
   var m = String(dateKey || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -3673,6 +3719,13 @@ function updateTaskStatusNote(forceText) {
   if (q) text += " В очереди: " + q + ".";
   el.textContent = text;
 }
+function toggleSyncFlag(kind) {
+  var key = kind === "Expenses" ? "syncExpenses" : (kind === "Buy" ? "syncBuy" : "syncAll");
+  appSettings[key] = !(appSettings[key] !== false);
+  saveCfg();
+  if (currentTab === "Settings") renderCurrentTab();
+  showToast(appSettings[key] ? "Обмен включён" : "Обмен выключен");
+}
 function renderSettings(area) {
   var upd = localStorage.getItem("md_upd") || "не сохранялось";
   var tzOpts = []; for (var z = -12; z <= 14; z++) tzOpts.push({ v: String(z), l: "UTC" + (z >= 0 ? "+" + z : z) + (z === 3 ? " (МСК)" : "") });
@@ -3687,9 +3740,9 @@ function renderSettings(area) {
   area.innerHTML = '<div class="grid">' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3></div>' +
     '<div class="settings-note">PWA синхронизируется с Google Таблицей, а не с локальным XLSX-файлом.</div>' +
-    '<div class="gs-sync-row"><input type="checkbox" class="gs-chk" id="s_sync_all"' + (appSettings.syncAll !== false ? ' checked' : '') + ' onchange="appSettings.syncAll=this.checked;saveCfg()" title="Синхронизация дел, блокнота и отпусков" aria-label="Синхронизация дел, блокнота и отпусков" /><div class="fg"><div class="tbl-tag">Дела · Блокнот · Отпуска</div><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div></div>' +
-    '<div class="gs-sync-row"><input type="checkbox" class="gs-chk" id="s_sync_expenses"' + (appSettings.syncExpenses !== false ? ' checked' : '') + ' onchange="appSettings.syncExpenses=this.checked;saveCfg()" title="Синхронизация расходов" aria-label="Синхронизация расходов" /><div class="fg"><div class="tbl-tag">Расходы</div><input type="text" class="fc" value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div></div>' +
-    '<div class="gs-sync-row"><input type="checkbox" class="gs-chk" id="s_sync_buy"' + (appSettings.syncBuy !== false ? ' checked' : '') + ' onchange="appSettings.syncBuy=this.checked;saveCfg()" title="Синхронизация списков" aria-label="Синхронизация списков" /><div class="fg"><div class="tbl-tag">Списки</div><input type="text" class="fc" value="' + esc(appSettings.gsheetBuyUrl || "") + '" oninput="appSettings.gsheetBuyUrl=this.value.trim();saveCfg()" /></div></div></div>' +
+    '<div class="gs-sync-row"><div class="fg"><div class="tbl-tag sync-toggle ' + (appSettings.syncAll !== false ? 'sync-on' : 'sync-off') + '" role="button" tabindex="0" onclick="toggleSyncFlag(\'All\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleSyncFlag(\'All\')}" title="Включить/выключить обмен">Дела · Блокнот · Отпуска</div><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div></div>' +
+    '<div class="gs-sync-row"><div class="fg"><div class="tbl-tag sync-toggle ' + (appSettings.syncExpenses !== false ? 'sync-on' : 'sync-off') + '" role="button" tabindex="0" onclick="toggleSyncFlag(\'Expenses\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleSyncFlag(\'Expenses\')}" title="Включить/выключить обмен">Расходы</div><input type="text" class="fc" value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div></div>' +
+    '<div class="gs-sync-row"><div class="fg"><div class="tbl-tag sync-toggle ' + (appSettings.syncBuy !== false ? 'sync-on' : 'sync-off') + '" role="button" tabindex="0" onclick="toggleSyncFlag(\'Buy\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleSyncFlag(\'Buy\')}" title="Включить/выключить обмен">Списки</div><input type="text" class="fc" value="' + esc(appSettings.gsheetBuyUrl || "") + '" oninput="appSettings.gsheetBuyUrl=this.value.trim();saveCfg()" /></div></div></div>' +
     '<div class="card settings-card"><h3>Push-уведомления</h3>' +
     '<div class="settings-note">Для уведомлений на заблокированном телефоне. Укажите URL развёрнутого push-воркера и включите подписку.</div>' +
     '<div class="fg"><label>URL push-сервера</label><input type="text" class="fc" id="s_push_url" value="' + esc(appSettings.pushUrl || "") + '" placeholder="https://ваш-воркер.workers.dev" oninput="appSettings.pushUrl=this.value.trim();saveCfg()" /></div>' +
