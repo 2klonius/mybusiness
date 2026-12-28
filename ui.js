@@ -3766,6 +3766,8 @@ function toggleSyncFlag(kind) {
   appSettings[key] = !(appSettings[key] !== false);
   saveCfg();
   if (currentTab === "Settings") renderCurrentTab();
+  if (typeof refreshConnBadge === "function") { try { refreshConnBadge(true); } catch (e) {} }
+  if (typeof updateTaskStatusNote === "function") { try { updateTaskStatusNote(); } catch (e) {} }
   showToast(appSettings[key] ? "Обмен включён" : "Обмен выключен");
 }
 function renderSettings(area) {
@@ -6248,6 +6250,11 @@ function updatePull(d) {
 function doPullRefresh() {
   if (pullState.busy || connState.hold) return;
   if (currentTab === "Settings") return;
+  if (typeof anySyncEnabled === "function" && !anySyncEnabled()) {
+    if (typeof showToast === "function") showToast("Синхронизация выключена");
+    refreshConnBadge(true);
+    return;
+  }
   pullState.busy = true; pullState.active = false; pullState.dist = 0;
   connState.hold = true;
   clearTimeout(connState.holdTimer);

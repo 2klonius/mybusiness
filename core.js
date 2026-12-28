@@ -74,7 +74,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227f";
+var APP_VER = "20261227g";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -207,16 +207,16 @@ function applyDayAccent(eff) {
     var h = getTZNow().getHours();
     var band = h < 6 ? "night" : h < 10 ? "morning" : h < 16 ? "day" : h < 20 ? "evening" : "night";
     var dark = {
-      night:   { acc: "#e8a05a", accS: "rgba(232,160,90,0.20)", glow: "rgba(232,160,90,0.52)", ci: "rgba(232,160,90,0.34)", cs: "rgba(232,160,90,0.13)" },
-      morning: { acc: "#f2a850", accS: "rgba(242,168,80,0.22)", glow: "rgba(242,168,80,0.56)", ci: "rgba(242,168,80,0.36)", cs: "rgba(242,168,80,0.14)" },
-      day:     { acc: "#f5a03c", accS: "rgba(245,160,60,0.22)", glow: "rgba(245,160,60,0.55)", ci: "rgba(245,160,60,0.36)", cs: "rgba(245,160,60,0.14)" },
-      evening: { acc: "#e98b49", accS: "rgba(233,139,73,0.22)", glow: "rgba(233,139,73,0.56)", ci: "rgba(233,139,73,0.38)", cs: "rgba(233,139,73,0.14)" }
+      night:   { acc: "#ff8a4c", accS: "rgba(255,138,76,0.20)", glow: "rgba(255,138,76,0.52)", ci: "rgba(255,138,76,0.36)", cs: "rgba(255,138,76,0.14)" },
+      morning: { acc: "#ffa033", accS: "rgba(255,160,51,0.22)", glow: "rgba(255,160,51,0.58)", ci: "rgba(255,166,76,0.38)", cs: "rgba(255,160,51,0.15)" },
+      day:     { acc: "#ff9626", accS: "rgba(255,150,38,0.22)", glow: "rgba(255,150,38,0.55)", ci: "rgba(255,146,54,0.38)", cs: "rgba(255,146,54,0.145)" },
+      evening: { acc: "#ff703d", accS: "rgba(255,112,61,0.22)", glow: "rgba(255,112,61,0.58)", ci: "rgba(255,124,74,0.40)", cs: "rgba(255,112,61,0.15)" }
     };
     var light = {
-      night:   { acc: "#b8732e", accS: "rgba(184,115,46,0.15)", glow: "rgba(184,115,46,0.38)", ci: "rgba(184,115,46,0.28)", cs: "rgba(184,115,46,0.11)" },
-      morning: { acc: "#c17a2a", accS: "rgba(193,122,42,0.15)", glow: "rgba(193,122,42,0.40)", ci: "rgba(193,122,42,0.30)", cs: "rgba(193,122,42,0.12)" },
-      day:     { acc: "#c97a26", accS: "rgba(201,122,38,0.14)", glow: "rgba(201,122,38,0.40)", ci: "rgba(201,122,38,0.30)", cs: "rgba(201,122,38,0.12)" },
-      evening: { acc: "#bd6c2a", accS: "rgba(189,108,42,0.15)", glow: "rgba(189,108,42,0.40)", ci: "rgba(189,108,42,0.30)", cs: "rgba(189,108,42,0.12)" }
+      night:   { acc: "#cf6a00", accS: "rgba(207,106,0,0.15)", glow: "rgba(207,106,0,0.38)", ci: "rgba(207,106,0,0.30)", cs: "rgba(207,106,0,0.12)" },
+      morning: { acc: "#dd6b00", accS: "rgba(221,107,0,0.15)", glow: "rgba(221,107,0,0.40)", ci: "rgba(221,107,0,0.32)", cs: "rgba(221,107,0,0.125)" },
+      day:     { acc: "#e86f00", accS: "rgba(232,111,0,0.15)", glow: "rgba(232,111,0,0.40)", ci: "rgba(255,137,34,0.34)", cs: "rgba(255,137,34,0.125)" },
+      evening: { acc: "#d95b12", accS: "rgba(217,91,18,0.15)", glow: "rgba(217,91,18,0.40)", ci: "rgba(217,91,18,0.32)", cs: "rgba(217,91,18,0.125)" }
     };
     var pal = (eff === "light" ? light : dark)[band] || (eff === "light" ? light.day : dark.day);
     var palettes = {
@@ -244,7 +244,7 @@ function applyThemeDynamic(showMsg) {
   applyUiPrefs();
   applyDayAccent(eff);
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", eff === "light" ? "#f5ede1" : "#16100b");
+  if (meta) meta.setAttribute("content", eff === "light" ? "#ffffff" : "#000000");
   if (showMsg) showToast("Тема: " + (themeMode === "auto" ? "Авто (" + (eff === "light" ? "светлая" : "тёмная") + ")" : (eff === "light" ? "Светлая" : "Тёмная")));
 }
 function setAccentMode(a) {
@@ -1153,20 +1153,22 @@ function connBadgeSet(mode, p) {
   } else {
     b.classList.add("state-offline", "offline"); connSetIcon(b, CONN_ICO_OFF);
     connRingSet(b, 0);
-    var tt = (typeof navigator !== "undefined" && !navigator.onLine) ? "Нет сети" : (typeof readGsQueue === "function" && readGsQueue().length ? "Есть неотправленные изменения" : "Нет связи с Google Таблицей");
+    var tt = (typeof navigator !== "undefined" && !navigator.onLine) ? "Нет сети" : (typeof readGsQueue === "function" && readGsQueue().some(function(x) { return typeof syncKindEnabled !== "function" || syncKindEnabled(x.kind || "All"); }) ? "Есть неотправленные изменения" : "Нет связи с Google Таблицей");
     b.title = tt; b.setAttribute("aria-label", tt);
   }
 }
 function refreshConnBadge(force) {
   if (connState.hold && !force) return;
-  var qn = (typeof readGsQueue === "function") ? readGsQueue().length : 0;
-  if (currentTab === "Settings") connBadgeSet("hidden");
+  var qall = (typeof readGsQueue === "function") ? readGsQueue() : [];
+  var qn = qall.filter(function(x) { return typeof syncKindEnabled !== "function" || syncKindEnabled(x.kind || "All"); }).length;
+  var syncOff = (typeof anySyncEnabled === "function") && !anySyncEnabled();
+  if (currentTab === "Settings" || syncOff) connBadgeSet("hidden");
   else if (syncBusy) connBadgeSet("loading");
   else if (navigator.onLine && qn > 0) connBadgeSet("loading");
   else if (onlineMode && !qn) connBadgeSet("hidden");
   else connBadgeSet("offline");
   var qbadge = document.getElementById("connQueueCnt");
-  if (qbadge) { qbadge.textContent = qn > 0 ? String(qn) : ""; }
+  if (qbadge) { qbadge.textContent = (!syncOff && qn > 0) ? String(qn) : ""; }
 }
 function expNum(v) { if (typeof v === "number") return isFinite(v) ? v : 0; var s = String(v == null ? "" : v).replace(/[\s\u00a0]/g, "").replace(",", "."); var n = parseFloat(s); return isFinite(n) ? n : 0; }
 function round2(n) { n = Number(n) || 0; return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -1434,7 +1436,7 @@ function scheduleBackgroundFlush() {
 function flushGsQueue() {
   if (gsFlushPromise) return gsFlushPromise;
   var p = (async function() {
-    var initialQ = readGsQueue();
+    var initialQ = readGsQueue().filter(function(x) { return syncKindEnabled(x.kind || "All"); });
     if (!initialQ.length) return true;
     if (!navigator.onLine) throw new Error("нет сети");
     var url = String(appSettings.gsheetWriteUrl || "").trim();
@@ -2550,6 +2552,10 @@ function startSyncLoop() {
   });
   function bgSyncTick() {
     if (mdIsLocked()) return;
+    if (typeof anySyncEnabled === "function" && !anySyncEnabled()) {
+      if (typeof checkDueReminders === "function") checkDueReminders();
+      return;
+    }
     if (!navigator.onLine || syncBusy) return;
     if (bgSyncFailTs && Date.now() - bgSyncFailTs < 45000) return;
     if (Date.now() - sheetLastTs() > GSHEET_STALE_MS) {
