@@ -1998,7 +1998,7 @@ body.kb-list .dock {
 }
 body.kb-list .bottom-fade { display: none !important; }
 .search-blur {
-  display: none; position: absolute; left: 0; right: 0; bottom: 0; height: calc(62px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); z-index: 35;
+  display: none; position: absolute; left: 0; right: 0; bottom: 0; height: calc(52px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); z-index: 35;
   pointer-events: none; background: transparent;
   -webkit-backdrop-filter: blur(16px) saturate(1.05);
   backdrop-filter: blur(16px) saturate(1.05);
@@ -2488,16 +2488,16 @@ body.kb-list .hdr {
     rgba(var(--bg-rgb), 0) 100%) !important;
 }
 
-/* List search field: smooth transparency from keyboard top to above the field */
-.search-blur { height: calc(72px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); }
+/* List search field: compact fade anchored to the bottom, upper half transparent */
+.search-blur { height: calc(52px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); }
 .search-blur::after {
   background: linear-gradient(to top,
     rgba(var(--bg-rgb), 0.98) 0%,
-    rgba(var(--bg-rgb), 0.92) 16%,
-    rgba(var(--bg-rgb), 0.76) 36%,
-    rgba(var(--bg-rgb), 0.52) 56%,
-    rgba(var(--bg-rgb), 0.26) 76%,
-    rgba(var(--bg-rgb), 0.08) 90%,
+    rgba(var(--bg-rgb), 0.94) 22%,
+    rgba(var(--bg-rgb), 0.78) 40%,
+    rgba(var(--bg-rgb), 0.46) 56%,
+    rgba(var(--bg-rgb), 0.18) 70%,
+    rgba(var(--bg-rgb), 0.04) 84%,
     rgba(var(--bg-rgb), 0) 100%) !important;
 }
 
@@ -3100,3 +3100,67 @@ body::before, body::after { opacity: 0.22; }
 .share-opt input:checked + .share-opt-txt + .share-sw::after { transform: translateX(16px); }
 .share-foot { display: flex; gap: 8px; }
 .share-foot .btn { flex: 1 1 0; }
+
+/* ================= 20261227d ================= */
+/* 2. Поиск: компактный фон */
+.search-blur { height: calc(52px + var(--search-gap, calc(9px + env(safe-area-inset-bottom, 0px)))); }
+
+/* 13. Сотрудник в группировке «Дела» — оранжевый */
+.grp-emp, .grp-emp span { color: var(--acc) !important; }
+
+/* 12. Размытый фон под датой в расписании */
+.tcal-day { scroll-margin-top: calc(var(--hdr-h, 116px) + var(--date-h, 38px) + 10px); }
+.tcal-day .tcal-date { background: rgba(var(--bg-rgb), 0.62) !important; -webkit-backdrop-filter: blur(12px) saturate(135%) !important; backdrop-filter: blur(12px) saturate(135%) !important; border-radius: 14px; padding: 3px 10px; margin: 2px 0 4px; }
+
+/* 4. Компактное расписание */
+.tcal-day-body { padding: 7px 8px 22px; margin-bottom: 4px; border-radius: 15px; }
+.tcal-untimed-row { padding: 0 0 4px; }
+.tcal-untimed-btn { padding: 5px 8px; font-size: 11.5px; }
+.tcal-lane { background-image: repeating-linear-gradient(to bottom, rgba(128, 128, 140, 0.16) 0, rgba(128, 128, 140, 0.16) 1px, transparent 1px, transparent 36px); }
+.tcal-task { border-left: 0; padding: 4px 24px 10px 10px; min-height: 48px; border-radius: 8px 10px 10px 8px; overflow: hidden; }
+.tcal-task::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 3px 0 0 3px; background: linear-gradient(to bottom, var(--tcal-c, var(--acc)) 0%, var(--tcal-c, var(--acc)) 30%, transparent 100%); pointer-events: none; }
+.tcal-task-title { font-size: 12.5px; -webkit-line-clamp: 2; }
+.tcal-task-time { font-size: 10.5px; }
+.tcal-task-cat { font-size: 10px; }
+.tcal-empty-day { padding: 10px 8px; text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); }
+.tcal-task-wrap { position: absolute; left: 0; right: 0; }
+.tcal-task-wrap .sw-wrap { border-radius: 8px 10px 10px 8px; }
+.tcal-task-wrap .card.tcal-card { padding: 0 !important; background: transparent !important; border: 0 !important; border-radius: 8px 10px 10px 8px; gap: 0; display: block; overflow: visible; min-height: 0; }
+.tcal-task-wrap .card.tcal-card::before { display: none !important; }
+.tcal-task-wrap .tcal-task { position: relative; left: auto; right: auto; top: auto !important; width: 100%; display: flex; }
+.tcal-task-wrap .sw-btn { width: 54px; }
+.tcal-task-wrap .sw-circle { width: 40px; height: 40px; }
+.tcal-task-wrap .sw-circle svg { width: 20px; height: 20px; }
+
+/* 11. «Мой день»: колокольчик выключения уведомления и свайпы списков */
+.today-rem-bell { position: relative; z-index: 1; width: 27px; height: 27px; flex: 0 0 27px; margin: 1px 0 0; padding: 0; border-radius: 50%; border: 2px solid var(--muted); background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; font-family: inherit; font-size: 12px; font-weight: 850; line-height: 1; transition: transform .16s ease, border-color .18s ease, color .18s ease, background .18s ease; touch-action: manipulation; }
+.today-rem-bell svg { width: 14px; height: 14px; }
+.today-rem-bell:active { transform: scale(.86); }
+.today-rem-bell.counting { border-color: var(--acc); color: var(--acc); background: var(--acc-s); animation: bellCountdown 1s linear infinite; }
+@keyframes bellCountdown { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.today-bento .today-task-row { gap: 8px; }
+.today-bento .today-rem-bell { margin: 0; }
+.today-bento .today-buy-swipe .card { padding: 0 !important; border: 0 !important; background: transparent !important; display: block; border-radius: 12px; gap: 0; }
+.today-bento .today-buy-swipe.sw-open-l .card, .today-bento .today-buy-swipe.sw-open-r .card { background: transparent !important; border: 0 !important; }
+.bento-list-row { flex-direction: row; align-items: center; gap: 8px; }
+.bento-list-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+
+/* ================= 20261227d: доработки ================= */
+/* 6. Чекбоксы синхронизации слева от полей адресов */
+.gs-sync-row { display: flex; align-items: center; gap: 9px; }
+.gs-sync-row .fg { flex: 1 1 auto; min-width: 0; }
+.gs-chk { width: 20px; height: 20px; flex: 0 0 20px; margin: 0; accent-color: var(--acc); }
+
+/* 9. Lock screen без белого фона и с крупными кнопками ввода */
+.lock-brand { display: none !important; }
+html[data-theme="light"] .lock-ov { --bg: #070708; --bg-rgb: 7, 7, 8; --txt: #ffffff; --muted: #a1a1aa; --panel: #1b1b1f; --panel-2: #25252a; --card-line: rgba(255,255,255,.14); --ok: #30d158; --err: #ff453a; --acc: #ff8a1a; --acc-s: rgba(255,138,26,.18); }
+.lock-ov { bottom: 0 !important; height: 100vh !important; height: 100dvh !important; max-height: none !important; background-color: #050506 !important; }
+html.lock-open, html.lock-open body { background-color: #050506 !important; }
+.pin-pad { grid-template-columns: repeat(3, 96px); gap: 12px; }
+.pin-key { width: 96px; height: 96px; font-size: 38px; }
+.pin-fn { font-size: 26px; }
+.lock-face.scanning { animation-duration: .7s; }
+.lock-check.show { animation-duration: .55s; }
+.lock-ov { transition: opacity .18s ease, visibility .18s, transform .18s ease; }
+.lock-box.unlocked .lock-ico, .lock-box.unlocked .lock-title, .lock-box.unlocked .lock-sub,
+.lock-box.unlocked .lock-face, .lock-box.unlocked .pin-area { transition-duration: .14s; }

@@ -39,12 +39,14 @@ var appSettings = Object.assign({
   tz: 3, defEmp: DEFAULT_EMP, faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
+  syncAll: true, syncExpenses: true, syncBuy: true,
   accent: "orange", uiStyle: "glass", density: "normal",
   pushUrl: PUSH_WORKER_DEFAULT_URL, pushEnabled: false,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
 appSettings.accent = "orange";
 appSettings.uiStyle = "glass";
+["syncAll", "syncExpenses", "syncBuy"].forEach(function(k) { appSettings[k] = appSettings[k] !== false; });
 if (["normal", "compact"].indexOf(appSettings.density) === -1) appSettings.density = "normal";
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
@@ -72,7 +74,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227c";
+var APP_VER = "20261227d";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -456,7 +458,7 @@ function initLockScreen() {
       window.visualViewport.addEventListener("scroll", refitLock);
     }
   }
-  if (hasFace() && window.PublicKeyCredential) setTimeout(function() { if (!LOCK.busy && !LOCK.faceAttempted) verifyFaceID(); }, 500);
+  if (hasFace() && window.PublicKeyCredential) setTimeout(function() { if (!LOCK.busy && !LOCK.faceAttempted) verifyFaceID(); }, 140);
 }
 function pinPress(d) {
   if (LOCK.busy) return;
@@ -577,8 +579,9 @@ function unlockWithAnim(method) {
       if (chk) chk.classList.remove("show");
       LOCK.busy = false;
       tryOpenPendingReminder();
-    }, 440);
-  }, 640);
+      mdFlushUnlockWaiters();
+    }, 200);
+  }, 300);
 }
 function unlockApp() {
   var ov = document.getElementById("lockOverlay"), ma = document.getElementById("mainApp");
@@ -588,19 +591,86 @@ function unlockApp() {
   startListEnter(ma, true);
   LOCK.busy = false;
   tryOpenPendingReminder();
+  mdFlushUnlockWaiters();
+}
+var mdUnlockWaiters = [];
+function mdIsLocked() {
+  var ov = document.getElementById("lockOverlay");
+  return !!(typeof LOCK !== "undefined" && LOCK.busy) || !!(ov && ov.classList.contains("show")) || !!(document.documentElement && document.documentElement.classList.contains("lock-open"));
+}
+function mdAfterUnlock(fn) {
+  if (typeof fn !== "function") return;
+  if (!mdIsLocked()) { setTimeout(fn, 0); return; }
+  mdUnlockWaiters.push(fn);
+}
+function mdFlushUnlockWaiters() {
+  if (mdIsLocked()) return;
+  var list = mdUnlockWaiters.splice(0, mdUnlockWaiters.length);
+  list.forEach(function(fn) { setTimeout(function() { try { fn(); } catch (e) {} }, 0); });
 }
 var pendingReminderTarget = null;
+function findReminderById(kind, id) {
+  var arr = (appData && appData[kind || "All"]) || [];
+  for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === String(id)) return arr[i];
+  return null;
+}
+function markReminderOpened(kind, id) {
+  kind = kind === "Buy" ? "Buy" : "All";
+  var it = findReminderById(kind, id);
+  if (!it) return null;
+  if (it.Напоминание && !it.НапоминаниеОтправлено) {
+    it.НапоминаниеОтправлено = true;
+    try { saveSt(); } catch (e) {}
+    if (typeof queueSheetUpsert === "function") { try { queueSheetUpsert(kind, it); } catch (e) {} }
+    if (typeof updateReminderBadge === "function") { try { updateReminderBadge(); } catch (e) {} }
+    if (typeof renderQuickBar === "function" && typeof currentTab !== "undefined" && (currentTab === "All" || currentTab === "Buy" || currentTab === "Today")) { try { renderQuickBar(); } catch (e) {} }
+  }
+  return it;
+}
 function requestOpenReminder(kind, id) {
   if (!id) return;
-  pendingReminderTarget = { kind: kind || "All", id: String(id) };
+  kind = kind === "Buy" ? "Buy" : "All";
+  pendingReminderTarget = { kind: kind, id: String(id) };
+  markReminderOpened(kind, id);
   tryOpenPendingReminder();
 }
 function tryOpenPendingReminder() {
   if (!pendingReminderTarget) return;
   var ov = document.getElementById("lockOverlay");
   if ((ov && ov.classList.contains("show")) || document.documentElement.classList.contains("lock-open")) return;
+  if (LOCK.busy) return;
   var t = pendingReminderTarget; pendingReminderTarget = null;
+  markReminderOpened(t.kind, t.id);
   if (typeof openReminderCard === "function") setTimeout(function() { try { openReminderCard(t.kind, t.id); } catch (e) {} }, 420);
+}
+async function consumePushMarks() {
+  try {
+    if (typeof caches === "undefined") return;
+    var cache = await caches.open("md-push-marks");
+    var reqs = await cache.keys();
+    var changed = false;
+    for (var i = 0; i < reqs.length; i++) {
+      try {
+        var u = new URL(reqs[i].url);
+        var m = decodeURIComponent(u.pathname).match(/__md_push__\/([^/]+):(.+)$/);
+        if (m) {
+          var kind = m[1] === "Buy" ? "Buy" : "All", id = m[2];
+          var res = await cache.match(reqs[i]);
+          var info = {};
+          try { info = res ? await res.json() : {}; } catch (e) { info = {}; }
+          var it = findReminderById(kind, id);
+          if (it && it.Напоминание && !it.НапоминаниеОтправлено) {
+            var due = info && info.due ? Date.parse(info.due) : NaN;
+            var d = parseRuDate(it.Напоминание);
+            var same = !isFinite(due) || (d && Math.abs(d.getTime() - due) < 10 * 60 * 1000);
+            if (same) { it.НапоминаниеОтправлено = true; changed = true; if (typeof queueSheetUpsert === "function") { try { queueSheetUpsert(kind, it); } catch (e) {} } }
+          }
+        }
+        await cache.delete(reqs[i]);
+      } catch (e) {}
+    }
+    if (changed) { try { saveSt(); } catch (e) {} if (typeof updateReminderBadge === "function") { try { updateReminderBadge(); } catch (e) {} } }
+  } catch (e) {}
 }
 function consumeReminderParam() {
   try {
@@ -1302,8 +1372,18 @@ function sheetItemFor(kind, it) {
     Дата: it.Дата || fmtRuDT(getTZNow())
   };
 }
+function syncKindEnabled(kind) {
+  kind = kind || "All";
+  if (kind === "Buy") return appSettings.syncBuy !== false;
+  if (kind === "Expenses") return appSettings.syncExpenses !== false;
+  return appSettings.syncAll !== false;
+}
+function anySyncEnabled() {
+  return appSettings.syncAll !== false || appSettings.syncExpenses !== false || appSettings.syncBuy !== false;
+}
 function queueSheetChange(kind, action, data) {
   kind = kind || "All";
+  if (!syncKindEnabled(kind)) return;
   var id = action === "delete" ? data : (data && data.Идентификатор);
   if (!id) return;
   var q = readGsQueue();
@@ -1326,6 +1406,7 @@ function queueSheetDelete(kind, itemOrId) {
   var id = item ? String(item.Идентификатор || "") : String(itemOrId || "");
   if (!id) return;
   kind = kind || "All";
+  if (!syncKindEnabled(kind)) return;
   var q = readGsQueue();
   q = q.filter(function(x) {
     if ((x.kind || "All") !== kind) return true;
@@ -1365,6 +1446,7 @@ async function sendGsPayload(url, payload) {
 var gsFlushPromise = null, gsFlushSchedule = null, gsFlushBlockedUntil = 0;
 function scheduleBackgroundFlush() {
   if (!navigator.onLine || !String(appSettings.gsheetWriteUrl || "").trim()) return;
+  if (!anySyncEnabled()) return;
   if (gsFlushSchedule) clearTimeout(gsFlushSchedule);
   gsFlushSchedule = setTimeout(function() {
     gsFlushSchedule = null;
@@ -1393,7 +1475,7 @@ function flushGsQueue() {
   var pendingBlocked = false;
     try {
       while (guard++ < 300) {
-        var q = readGsQueue();
+        var q = readGsQueue().filter(function(x) { return syncKindEnabled(x.kind || "All"); });
         if (!q.length) break;
         var first = q[0], kind = first.kind || "All", action = first.action;
         var selected = [], items = [], ids = [];
@@ -2123,7 +2205,11 @@ function applyIncrementalResponse(kind, resp) {
 async function applyIncrementalChanges() {
   var url = String(appSettings.gsheetWriteUrl || "").trim();
   if (!url) return { needFull: true, failed: false, serviceNotReady: false };
-  var kinds = ["All", "Notes", "Vacations", "Expenses", "Buy"];
+  var kinds = [];
+  if (syncKindEnabled("All")) kinds.push("All", "Notes", "Vacations");
+  if (syncKindEnabled("Expenses")) kinds.push("Expenses");
+  if (syncKindEnabled("Buy")) kinds.push("Buy");
+  if (!kinds.length) return { needFull: false, failed: false, serviceNotReady: false };
   var resps = null;
   syncProgressPhaseAt(0.08, "Загрузка изменений");
   try {
@@ -2164,52 +2250,58 @@ async function applyIncrementalChanges() {
 async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
   pFrom = pFrom == null ? 4 : pFrom; pTo = pTo == null ? 68 : pTo;
   syncProgressPhase(pFrom, pTo, "Загрузка из Google Таблицы");
-  var totalFetches = 3 + (expId ? 1 : 0) + (buyId ? 1 : 0), fetchedCount = 0;
+  var syncAllOn = appSettings.syncAll !== false, syncExpOn = appSettings.syncExpenses !== false, syncBuyOn = appSettings.syncBuy !== false;
+  var totalFetches = (syncAllOn ? 3 : 0) + (expId && syncExpOn ? 1 : 0) + (buyId && syncBuyOn ? 1 : 0), fetchedCount = 0;
   function fetched() { fetchedCount++; syncProgressPhaseAt(totalFetches ? fetchedCount / totalFetches : 1, "Загрузка из Google Таблицы"); }
   function tracked(promise) {
     return promise.then(function(v) { fetched(); return v; }, function(e) { fetched(); throw e; });
   }
   var hadExpenses = Array.isArray(appData.Expenses) && appData.Expenses.length > 0;
-  var expPromise = expId ? tracked(fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid)).then(function(t) { return { ok: true, list: mapGSheetExpenses(t, hadExpenses, false), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
-  var buyPromise = buyId ? tracked(fetchGSheetTable(buyId, GSHEET_BUY_SHEET, 30000, buyGid)).then(function(t) { return { ok: true, list: mapGSheetBuy(t), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
-  var tables = await Promise.all([
+  var expPromise = (expId && syncExpOn) ? tracked(fetchGSheetTable(expId, GSHEET_EXPENSES_SHEET, 30000, expGid)).then(function(t) { return { ok: true, list: mapGSheetExpenses(t, hadExpenses, false), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
+  var buyPromise = (buyId && syncBuyOn) ? tracked(fetchGSheetTable(buyId, GSHEET_BUY_SHEET, 30000, buyGid)).then(function(t) { return { ok: true, list: mapGSheetBuy(t), table: t }; }, function() { return { ok: false }; }) : Promise.resolve({ ok: false });
+  var tables = syncAllOn ? await Promise.all([
     tracked(fetchGSheetTable(id, "All", 45000)),
     tracked(fetchGSheetTable(id, "Notes", 20000)),
     tracked(fetchGSheetTable(id, "Vacations", 20000))
-  ]);
-  var allHasRemCol = sheetTableHasColumn(tables[0], "Напоминание");
-  var allHasRemSentCol = sheetTableHasColumn(tables[0], "НапоминаниеОтправлено");
+  ]) : [null, null, null];
   var remSchemaMigrated = false;
   try { remSchemaMigrated = localStorage.getItem("md_rem_schema_ver") === "20261222"; } catch (e) {}
-  var all = mapGSheetAll(tables[0]);
-  var notes = mapGSheetNotes(tables[1]);
-  var vacs = mapGSheetVacations(tables[2]);
-  if (!all.length) throw new Error("в листе All нет данных");
-  var rem = {}, pendingSent = [];
-  (appData.All || []).forEach(function(t) { if (t && t.Идентификатор && t.Напоминание) rem[t.Идентификатор] = { Напоминание: t.Напоминание, НапоминаниеОтправлено: !!t.НапоминаниеОтправлено }; });
-  all.forEach(function(t) {
-    var r = rem[t.Идентификатор];
-    var sheetRem = String(t.Напоминание || "");
-    var sheetSent = !!t.НапоминаниеОтправлено;
-    if (sheetRem) {
-      t.Напоминание = sheetRem;
-      var localSent = !!(r && r.Напоминание === sheetRem && r.НапоминаниеОтправлено);
-      t.НапоминаниеОтправлено = !!(sheetSent || localSent);
-    } else if (r && (!allHasRemCol || !remSchemaMigrated)) {
-      var newRem = t.ДатаВыполнения || r.Напоминание;
-      t.Напоминание = newRem;
-      t.НапоминаниеОтправлено = !!(newRem && newRem === r.Напоминание && r.НапоминаниеОтправлено);
-    } else {
-      t.Напоминание = ""; t.НапоминаниеОтправлено = false;
-    }
-    if (t.Напоминание && t.НапоминаниеОтправлено && !sheetSent) pendingSent.push({ kind: "All", item: t });
-  });
-  appData.All = all;
-  gsSeedShadows("All", all);
-  appData.Notes = notes;
-  gsSeedShadows("Notes", notes);
-  appData.Vacations = vacs;
-  gsSeedShadows("Vacations", vacs);
+  var allHasRemCol = false;
+  var pendingSent = [];
+  var all = [], notes = [], vacs = [];
+  if (syncAllOn) {
+    allHasRemCol = sheetTableHasColumn(tables[0], "Напоминание");
+    var allHasRemSentCol = sheetTableHasColumn(tables[0], "НапоминаниеОтправлено");
+    all = mapGSheetAll(tables[0]);
+    notes = mapGSheetNotes(tables[1]);
+    vacs = mapGSheetVacations(tables[2]);
+    if (!all.length) throw new Error("в листе All нет данных");
+    var rem = {};
+    (appData.All || []).forEach(function(t) { if (t && t.Идентификатор && t.Напоминание) rem[t.Идентификатор] = { Напоминание: t.Напоминание, НапоминаниеОтправлено: !!t.НапоминаниеОтправлено }; });
+    all.forEach(function(t) {
+      var r = rem[t.Идентификатор];
+      var sheetRem = String(t.Напоминание || "");
+      var sheetSent = !!t.НапоминаниеОтправлено;
+      if (sheetRem) {
+        t.Напоминание = sheetRem;
+        var localSent = !!(r && r.Напоминание === sheetRem && r.НапоминаниеОтправлено);
+        t.НапоминаниеОтправлено = !!(sheetSent || localSent);
+      } else if (r && (!allHasRemCol || !remSchemaMigrated)) {
+        var newRem = t.ДатаВыполнения || r.Напоминание;
+        t.Напоминание = newRem;
+        t.НапоминаниеОтправлено = !!(newRem && newRem === r.Напоминание && r.НапоминаниеОтправлено);
+      } else {
+        t.Напоминание = ""; t.НапоминаниеОтправлено = false;
+      }
+      if (t.Напоминание && t.НапоминаниеОтправлено && !sheetSent) pendingSent.push({ kind: "All", item: t });
+    });
+    appData.All = all;
+    gsSeedShadows("All", all);
+    appData.Notes = notes;
+    gsSeedShadows("Notes", notes);
+    appData.Vacations = vacs;
+    gsSeedShadows("Vacations", vacs);
+  }
   var ex = await expPromise;
   var acceptedExpIds = null;
   if (ex && ex.ok && Array.isArray(ex.list)) {
@@ -2261,11 +2353,13 @@ async function fullLoadAllSheets(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
       var a = sheetPwaAckIds(table, accepted);
       if (a) ackJobs.push({ kind: kind, ids: a.ids, versions: a.versions || {} });
     }
-    addAckJob("All", tables[0], acceptedAllIds);
-    addAckJob("Notes", tables[1], acceptedNotesIds);
-    addAckJob("Vacations", tables[2], acceptedVacIds);
-    if (ex && ex.ok && ex.table && acceptedExpIds) addAckJob("Expenses", ex.table, acceptedExpIds);
-    if (bu && bu.ok && bu.table) addAckJob("Buy", bu.table, acceptedBuyIds);
+    if (syncAllOn) {
+      addAckJob("All", tables[0], acceptedAllIds);
+      addAckJob("Notes", tables[1], acceptedNotesIds);
+      addAckJob("Vacations", tables[2], acceptedVacIds);
+    }
+    if (syncExpOn && ex && ex.ok && ex.table && acceptedExpIds) addAckJob("Expenses", ex.table, acceptedExpIds);
+    if (syncBuyOn && bu && bu.ok && bu.table) addAckJob("Buy", bu.table, acceptedBuyIds);
     if (ackJobs.length) {
       await Promise.all(ackJobs.map(function(a) {
         return sendGsPayload(ackWriteUrl, { action: "ack", sheet: a.kind, ids: a.ids, deletedIds: [], versions: a.versions, deletedVersions: {} }).catch(function() {});
@@ -2286,7 +2380,7 @@ async function fullSyncAndEnsure(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
   if (pendingSent && pendingSent.length) pendingSent.forEach(function(x) { if (typeof queueSheetUpsert === "function") queueSheetUpsert(x.kind, x.item); });
   try {
     localStorage.setItem("md_inc_ver", "20261221inc1");
-    localStorage.setItem("md_inc_src", [id, expId, expGid, buyId, buyGid].join("|"));
+    localStorage.setItem("md_inc_src", [appSettings.syncAll !== false ? 1 : 0, appSettings.syncExpenses !== false ? 1 : 0, appSettings.syncBuy !== false ? 1 : 0, id, expId, expGid, buyId, buyGid].join("|"));
   } catch (e) {}
 }
 function syncSheetData(manual) {
@@ -2298,6 +2392,8 @@ function syncSheetData(manual) {
 }
 async function syncSheetDataImpl(manual) {
   if (syncBusy) return false;
+  if (mdIsLocked()) return false;
+  if (!anySyncEnabled()) { if (manual && typeof showToast === "function") showToast("Синхронизация выключена"); return false; }
   if (!manual && document.body.classList.contains("modal-open")) return false;
   if (!manual && typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
   if (!navigator.onLine) {
@@ -2306,22 +2402,23 @@ async function syncSheetDataImpl(manual) {
     refreshConnBadge(true);
     return false;
   }
-  var id = parseGSheetId(appSettings.gsheetUrl || GSHEET_DEFAULT_URL);
-  if (!id) return false;
-  var expId = parseGSheetId(appSettings.gsheetExpensesUrl || GSHEET_EXPENSES_DEFAULT_URL);
-  var expGid = parseGSheetGid(appSettings.gsheetExpensesUrl || GSHEET_EXPENSES_DEFAULT_URL);
-  var buyId = parseGSheetId(appSettings.gsheetBuyUrl || GSHEET_BUY_DEFAULT_URL);
-  var buyGid = parseGSheetGid(appSettings.gsheetBuyUrl || GSHEET_BUY_DEFAULT_URL);
+  var syncAllOn = appSettings.syncAll !== false, syncExpOn = appSettings.syncExpenses !== false, syncBuyOn = appSettings.syncBuy !== false;
+  var id = syncAllOn ? parseGSheetId(appSettings.gsheetUrl || GSHEET_DEFAULT_URL) : "";
+  if (syncAllOn && !id) return false;
+  var expId = syncExpOn ? parseGSheetId(appSettings.gsheetExpensesUrl || GSHEET_EXPENSES_DEFAULT_URL) : "";
+  var expGid = syncExpOn ? parseGSheetGid(appSettings.gsheetExpensesUrl || GSHEET_EXPENSES_DEFAULT_URL) : "";
+  var buyId = syncBuyOn ? parseGSheetId(appSettings.gsheetBuyUrl || GSHEET_BUY_DEFAULT_URL) : "";
+  var buyGid = syncBuyOn ? parseGSheetGid(appSettings.gsheetBuyUrl || GSHEET_BUY_DEFAULT_URL) : "";
   syncBusy = true; onlineMode = false;
   try { document.body.classList.add("syncing"); } catch (e) {}
-  var hadQueue = readGsQueue().length > 0;
+  var hadQueue = readGsQueue().some(function(x) { return syncKindEnabled(x.kind || "All"); });
   var syncOk = false;
   if (typeof updateTaskStatusNote === "function") updateTaskStatusNote(hadQueue ? "Отправка изменений…" : "Загрузка из Google Таблицы…");
   try {
     syncProgressStart(hadQueue ? "upload" : "download", hadQueue ? "Выгрузка изменений" : "Загрузка из Google Таблицы");
     refreshConnBadge(true);
     var incVer = "20261221inc1";
-    var srcSig = [id, expId, expGid, buyId, buyGid].join("|");
+    var srcSig = [syncAllOn ? 1 : 0, syncExpOn ? 1 : 0, syncBuyOn ? 1 : 0, id, expId, expGid, buyId, buyGid].join("|");
     var prevVer = "", prevSrc = "";
     try { prevVer = localStorage.getItem("md_inc_ver") || ""; prevSrc = localStorage.getItem("md_inc_src") || ""; } catch (e) {}
     var needInitial = prevVer !== incVer || prevSrc !== srcSig;
@@ -2372,7 +2469,7 @@ async function syncSheetDataImpl(manual) {
       dictSynced = localStorage.getItem("md_dicts_synced") === "1";
     } catch (e) {}
     var needDictFetch = manual || dictsDirty || !dictSynced || (Date.now() - dictFetchTs > 5 * 60 * 1000);
-    if (needDictFetch) {
+    if (needDictFetch && syncAllOn) {
       var dictRes = await fetchGSheetTable(id, "Dictionaries", 20000).then(function(t) { return { ok: true, table: t }; }, function() { return { ok: false }; });
       syncProgressPhaseAt(0.5, "Загрузка справочников");
       var dictHas = false, dictMerged = 0;
@@ -2481,6 +2578,7 @@ function startSyncLoop() {
     refreshConnBadge(true);
   });
   function bgSyncTick() {
+    if (mdIsLocked()) return;
     if (!navigator.onLine || syncBusy) return;
     if (bgSyncFailTs && Date.now() - bgSyncFailTs < 45000) return;
     if (Date.now() - sheetLastTs() > GSHEET_STALE_MS) {
@@ -2499,7 +2597,7 @@ function startSyncLoop() {
   if (syncTimer) clearInterval(syncTimer);
   syncTimer = setInterval(bgSyncTick, 30000);
   if (reminderTimer) clearInterval(reminderTimer);
-  reminderTimer = setInterval(function() { if (typeof checkDueReminders === "function") checkDueReminders(); }, 15000);
+  reminderTimer = setInterval(function() { if (!mdIsLocked() && typeof checkDueReminders === "function") checkDueReminders(); }, 15000);
 }
 // ---------- Уведомления и бейдж иконки ----------
 function reminderDateStr(v) {
@@ -2638,7 +2736,7 @@ function collectPushReminders() {
   var out = [], now = Date.now();
   function addList(kind, list) {
     (list || []).forEach(function(item) {
-      if (!reminderTargetActive(item, kind) || !item.Напоминание) return;
+      if (!reminderTargetActive(item, kind) || !item.Напоминание || item.НапоминаниеОтправлено) return;
       var d = parseRuDate(item.Напоминание); if (!d) return;
       var due = d.getTime();
       if (due < now - 24 * 3600 * 1000) return;
@@ -2720,6 +2818,7 @@ function checkDueReminders() {
     (list || []).forEach(function(t) {
       if (!t || !t.Напоминание || t.НапоминаниеОтправлено) return;
       if (!reminderTargetActive(t, kind)) return;
+      if (pendingReminderTarget && pendingReminderTarget.kind === kind && pendingReminderTarget.id === String(t.Идентификатор || "")) return;
       var d = parseRuDate(t.Напоминание);
       if (d && d.getTime() <= now) {
         fireTaskReminder(t, kind);

@@ -334,6 +334,7 @@ function getExpenseDayState(it) {
   return d0 > t0 ? "future" : "past";
 }
 var SHARE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><polyline points="7 8 12 3 17 8"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+var BELL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
 function shareBtnHtml() {
   return '<button type="button" class="icon-btn q-btn share-btn" onclick="openShareModal()" title="Поделиться" aria-label="Поделиться">' + SHARE_SVG + '</button>';
 }
@@ -341,16 +342,23 @@ function renderQuickBar() {
   var qb = document.getElementById("quickBar");
   updateFilterSortBadges();
   if (!qb) return;
-  if (currentTab === "Today") { qb.innerHTML = ""; updateHeaderHeight(); return; }
+  if (currentTab === "Today") {
+    var todayNotifyCnt = (appData.All || []).filter(function(it) { return isTaskActive(it) && it.Напоминание; }).length +
+      (appData.Buy || []).filter(function(l) { return isBuyListActiveForCal(l) && l.Напоминание; }).length;
+    if (quickFilter.indexOf("notifyToday") !== -1 && todayNotifyCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "notifyToday"; });
+    qb.innerHTML = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notifyToday") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notifyToday\')" title="С напоминанием: ' + todayNotifyCnt + '" aria-label="Только с уведомлениями">' + BELL_SVG + (todayNotifyCnt > 0 ? '<span class="q-cnt-badge">' + todayNotifyCnt + '</span>' : '') + '</button>';
+    updateHeaderHeight();
+    return;
+  }
   if (currentTab === "Notes") {
     if (quickFilter.length) quickFilter = [];
-    qb.innerHTML = shareBtnHtml();
+    qb.innerHTML = "";
     updateHeaderHeight();
     return;
   }
   if (currentTab === "Expenses") {
     if (quickFilter.length) quickFilter = quickFilter.filter(function(x) { return x !== "expFuture" && x !== "expPast"; });
-    qb.innerHTML = '<button type="button" class="icon-btn q-btn exp-stats-btn" onclick="openExpenseStats()" title="Сводная статистика" aria-label="Сводная статистика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>' + shareBtnHtml();
+    qb.innerHTML = '<button type="button" class="icon-btn q-btn exp-stats-btn" onclick="openExpenseStats()" title="Сводная статистика" aria-label="Сводная статистика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>';
     updateHeaderHeight();
     return;
   }
@@ -361,9 +369,9 @@ function renderQuickBar() {
     return;
   }
   if (currentTab === "Buy") {
-    var buyNotifyCnt = (appData.Buy || []).filter(function(l) { return l && !l.Удалена && l.Напоминание && l.Статус !== "Завершен" && l.Статус !== "Отменен"; }).length;
+    var buyNotifyCnt = (appData.Buy || []).filter(function(l) { return l && !l.Удалена && String(l.Напоминание || "").trim(); }).length;
     if (quickFilter.indexOf("notify") !== -1 && buyNotifyCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "notify"; });
-    qb.innerHTML = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notify") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notify\')" title="С напоминанием: ' + buyNotifyCnt + '" aria-label="Только с уведомлениями"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>' + (buyNotifyCnt > 0 ? '<span class="q-cnt-badge">' + buyNotifyCnt + '</span>' : '') + '</button>' + shareBtnHtml();
+    qb.innerHTML = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notify") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notify\')" title="С напоминанием: ' + buyNotifyCnt + '" aria-label="Только с уведомлениями"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>' + (buyNotifyCnt > 0 ? '<span class="q-cnt-badge">' + buyNotifyCnt + '</span>' : '') + '</button>';
     updateHeaderHeight();
     return;
   }
@@ -378,7 +386,7 @@ function renderQuickBar() {
     if (quickFilter.indexOf("overdue") !== -1 && ovCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "overdue"; });
   if (quickFilter.indexOf("today") !== -1 && tdCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "today"; });
   var notifyCnt = (appData.All || []).filter(function(it) { return isTaskActive(it) && it.Напоминание; }).length;
-  var html = shareBtnHtml() + '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notify") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notify\')" title="С напоминанием: ' + notifyCnt + '" aria-label="Только с уведомлениями"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>' + (notifyCnt > 0 ? '<span class="q-cnt-badge">' + notifyCnt + '</span>' : '') + '</button>';
+  var html = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notify") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notify\')" title="С напоминанием: ' + notifyCnt + '" aria-label="Только с уведомлениями"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>' + (notifyCnt > 0 ? '<span class="q-cnt-badge">' + notifyCnt + '</span>' : '') + '</button>';
   if (ovCnt > 0) html += '<button type="button" class="icon-btn q-btn overdue ' + (quickFilter.indexOf("overdue") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'overdue\')" title="Просрочено: ' + ovCnt + '" aria-label="Просрочено">' + FLAME_SVG + '<span class="q-cnt-badge">' + ovCnt + '</span></button>';
   if (tdCnt > 0) html += '<button type="button" class="icon-btn q-btn today ' + (quickFilter.indexOf("today") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'today\')" title="Сегодня: ' + tdCnt + '" aria-label="Сегодня">' + CAL_SVG + '<span class="q-cnt-badge">' + tdCnt + '</span></button>';
   qb.innerHTML = html;
@@ -589,7 +597,7 @@ function updateFabForTab(tab) {
     Notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="18" y2="12"/></svg>',
     Vacations: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>',
     Expenses: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/><line x1="15" y1="15" x2="18" y2="15"/></svg>',
-    Buy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7h11"/><path d="M10 17h11"/><path d="M2.5 7l2.2 2.2L8.5 5"/><path d="M2.5 17l2.2 2.2L8.5 15"/></svg>'
+    Buy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7h7"/><path d="M12 17h7"/><path d="M2.5 7l2 2 3.5-4"/><path d="M2.5 17l2 2 3.5-4"/></svg>'
   };
   var labels = { Today: "Новое дело", All: "Новое дело", Notes: "Новая заметка", Vacations: "Новый отпуск", Expenses: "Новый расход", Buy: "Новый список" };
   btn.innerHTML = icons[tab] || icons.All;
@@ -802,7 +810,55 @@ function todayCompleteTask(id) {
   execSwipe("done", idx);
 }
 var todayCalState = null;
-var TCAL_HOUR_H = 52;
+var TCAL_HOUR_H = 36;
+var todayRemTimer = null, todayRemKey = "", todayRemSeconds = 0, todayRemBtn = null;
+function todayRemBellHtml(kind, id) {
+  return '<button type="button" class="today-rem-bell" data-kind="' + kind + '" data-id="' + esc(id) + '" onclick="event.stopPropagation();todayReminderOff(this)" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выключить уведомление" title="Выключить уведомление">' + BELL_SVG + '</button>';
+}
+function todayRemResetBell() {
+  if (todayRemTimer) { clearTimeout(todayRemTimer); todayRemTimer = null; }
+  if (todayRemBtn) { todayRemBtn.classList.remove("counting"); todayRemBtn.innerHTML = BELL_SVG; }
+  todayRemKey = ""; todayRemSeconds = 0; todayRemBtn = null;
+}
+function todayReminderOff(btn) {
+  if (!btn) return;
+  var kind = btn.getAttribute("data-kind") === "Buy" ? "Buy" : "All";
+  var id = String(btn.getAttribute("data-id") || "");
+  var key = kind + ":" + id;
+  if (todayRemTimer && todayRemKey === key) { todayRemResetBell(); showToast("Отмена"); return; }
+  todayRemResetBell();
+  var arr = appData[kind] || [], item = null;
+  for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === id) { item = arr[i]; break; }
+  if (!item) return;
+  todayRemKey = key; todayRemBtn = btn; todayRemSeconds = 3;
+  btn.classList.add("counting");
+  function paint() { if (todayRemBtn) todayRemBtn.textContent = String(Math.max(1, todayRemSeconds)); }
+  paint();
+  function step() {
+    todayRemSeconds--;
+    if (todayRemSeconds <= 0) {
+      todayRemTimer = null;
+      if (todayRemBtn) { todayRemBtn.classList.remove("counting"); todayRemBtn.innerHTML = BELL_SVG; }
+      todayRemKey = ""; todayRemBtn = null;
+      var a2 = appData[kind] || [], it = null;
+      for (var j = 0; j < a2.length; j++) if (a2[j] && String(a2[j].Идентификатор || "") === id) { it = a2[j]; break; }
+      if (it) {
+        it.Напоминание = ""; it.НапоминаниеОтправлено = false;
+        saveSt();
+        if (typeof queueSheetUpsert === "function") queueSheetUpsert(kind, it);
+        if (typeof updateReminderBadge === "function") updateReminderBadge();
+        showToast("Уведомление выключено");
+        var y = saveScrollPos();
+        renderCurrentTab();
+        requestAnimationFrame(function() { try { window.scrollTo(0, y); } catch (e) {} });
+      }
+      return;
+    }
+    paint();
+    todayRemTimer = setTimeout(step, 1000);
+  }
+  todayRemTimer = setTimeout(step, 1000);
+}
 function todayCardHtml(r, isOver) {
   var it = r.it;
   var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
@@ -823,6 +879,7 @@ function todayCardHtml(r, isOver) {
   var inner = dot +
     '<div class="today-task-row">' +
       '<button type="button" class="today-task-check" data-id="' + esc(idStr) + '" onclick="event.stopPropagation();todayCompleteTask(this.getAttribute(\'data-id\'))" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выполнить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>' +
+      (it.Напоминание ? todayRemBellHtml("All", idStr) : "") +
       '<div class="today-task-main"><div class="card-top"><div class="card-title">' + linkify(it.ТекстДела || "Без названия") + '</div></div><div class="pills">' + p + '</div></div>' +
     '</div>';
   return wrapSwipe(inner, "All", r.idx, false, selectedSet.has(r.idx), pCls + (away ? " away-card" : ""));
@@ -832,6 +889,7 @@ function isBuyListActiveForCal(l) {
 }
 function todayCalBuildDays() {
   var now = getTZNow(), tKey = todayKeyOf(now), map = {}, order = [];
+  var notifyOnly = (typeof currentTab !== "undefined" && currentTab === "Today" && typeof quickFilter !== "undefined" && quickFilter.indexOf("notifyToday") !== -1);
   function ensureDay(d) {
     var dayKey = todayKeyOf(d);
     if (!map[dayKey]) {
@@ -842,6 +900,7 @@ function todayCalBuildDays() {
   }
   (appData.All || []).forEach(function(it, idx) {
     if (!it || !isTaskActive(it)) return;
+    if (notifyOnly && !it.Напоминание) return;
     var d = parseRuDate(it.ДатаВыполнения); if (!d) return;
     var dayKey = todayKeyOf(d); if (dayKey < tKey) return;
     var day = ensureDay(d);
@@ -851,6 +910,7 @@ function todayCalBuildDays() {
   });
   (appData.Buy || []).forEach(function(l, idx) {
     if (!isBuyListActiveForCal(l)) return;
+    if (notifyOnly && !l.Напоминание) return;
     var d = parseRuDate(l.Дата); if (!d) return;
     var dayKey = todayKeyOf(d); if (dayKey < tKey) return;
     var day = ensureDay(d);
@@ -888,7 +948,7 @@ function todayCalDayHtml(day) {
   var hh = TCAL_HOUR_H, laneH = hh * 24;
   var now = getTZNow(), isToday = day.key === todayKeyOf(now);
   var html = '<section class="tcal-day" data-day="' + day.key + '">' +
-    '<div class="grp-date tcal-date"><span class="grp-date-title">' + esc(todayCalDateLabel(day)) + '</span><span class="grp-date-count">' + (day.all.length + (day.lists ? day.lists.length : 0)) + '</span></div>' +
+    '<div class="grp-date tcal-date" role="button" tabindex="0" onclick="todayCalPickDate()" title="Выбрать дату"><span class="grp-date-title">' + esc(todayCalDateLabel(day)) + '</span><span class="grp-date-count">' + (day.all.length + (day.lists ? day.lists.length : 0)) + '</span></div>' +
     '<div class="tcal-day-body">';
   var headBtns = "";
   if (day.lists && day.lists.length) {
@@ -898,26 +958,33 @@ function todayCalDayHtml(day) {
     headBtns += '<button type="button" class="tcal-untimed-btn" onclick="openDayTasksInAll(\'' + day.key + '\')"><span class="tcal-untimed-num">' + day.untimed.length + '</span><span>без времени</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></button>';
   }
   if (headBtns) html += '<div class="tcal-untimed-row">' + headBtns + '</div>';
-  html += '<div class="tcal-hours"><div class="tcal-axis">';
-  for (var h = 0; h < 24; h++) html += '<div class="tcal-hour" style="top:' + (h * hh) + 'px">' + pad2(h) + ':00</div>';
-  html += '</div><div class="tcal-lane" style="height:' + laneH + 'px">';
-  if (isToday) {
-    var mins = now.getHours() * 60 + now.getMinutes();
-    html += '<div class="tcal-now" style="top:' + Math.round(mins / 60 * hh) + 'px"><span>сейчас</span></div>';
+  var hasPlans = !!(day.timed.length || day.untimed.length || (day.lists && day.lists.length));
+  if (!hasPlans) {
+    html += '<div class="tcal-empty-day">Планов на этот день нет</div>';
+  } else {
+    html += '<div class="tcal-hours"><div class="tcal-axis">';
+    for (var h = 0; h < 24; h++) html += '<div class="tcal-hour" style="top:' + (h * hh) + 'px">' + pad2(h) + ':00</div>';
+    html += '</div><div class="tcal-lane" style="height:' + laneH + 'px">';
+    if (isToday) {
+      var mins = now.getHours() * 60 + now.getMinutes();
+      html += '<div class="tcal-now" style="top:' + Math.round(mins / 60 * hh) + 'px"><span>сейчас</span></div>';
+    }
+    day.timed.forEach(function(rec, i) {
+      var d = rec.d, it = rec.it, mins = d.getHours() * 60 + d.getMinutes();
+      var top = Math.round(mins / 60 * hh);
+      var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
+      var working = it.СтатусДела === "В работе";
+      var tBtn = '<button type="button" class="tcal-task ' + pCls + (working ? ' is-working' : '') + '">' +
+        '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
+        '<span class="tcal-task-title">' + esc(it.ТекстДела || "Без названия") + '</span>' +
+        (it.Категория ? '<span class="tcal-task-cat">' + esc(it.Категория) + '</span>' : '') +
+        (working ? '<span class="prio-dot"></span>' : '') +
+      '</button>';
+      html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(tBtn, "All", rec.idx, false, selectedSet.has(rec.idx), "tcal-card") + '</div>';
+    });
+    html += '</div></div>';
   }
-  day.timed.forEach(function(rec, i) {
-    var d = rec.d, it = rec.it, mins = d.getHours() * 60 + d.getMinutes();
-    var top = Math.round(mins / 60 * hh);
-    var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
-    var working = it.СтатусДела === "В работе";
-    html += '<button type="button" class="tcal-task ' + pCls + (working ? ' is-working' : '') + '" style="top:' + top + 'px;z-index:' + (10 + i) + '" onclick="if(Date.now()>suppressClickUntil)openEdit(\'All\',' + rec.idx + ')">' +
-      '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
-      '<span class="tcal-task-title">' + esc(it.ТекстДела || "Без названия") + '</span>' +
-      (it.Категория ? '<span class="tcal-task-cat">' + esc(it.Категория) + '</span>' : '') +
-      (working ? '<span class="prio-dot"></span>' : '') +
-    '</button>';
-  });
-  html += '</div></div></div></section>';
+  html += '</div></section>';
   return html;
 }
 function buildTodayCalChunk(maxDays) {
@@ -936,6 +1003,7 @@ function loadMoreTodayCal() {
   var html = buildTodayCalChunk(2);
   if (!html) return false;
   sentinel.insertAdjacentHTML("beforebegin", html);
+  if (typeof bindCards === "function") { try { bindCards(sentinel.parentNode); } catch (e) {} }
   if (todayCalState.idx >= todayCalState.days.length) { var end = document.getElementById("todayCalEnd"); if (end) end.classList.add("show"); }
   return true;
 }
@@ -1013,8 +1081,57 @@ function refreshTodayCalInPlace() {
   var fresh = tmp.firstElementChild;
   if (!fresh) return false;
   wrap.parentNode.replaceChild(fresh, wrap);
+  if (typeof bindCards === "function") { try { bindCards(fresh); } catch (e) {} }
   requestAnimationFrame(function() { if (typeof maybeLoadMoreTodayCal === "function") maybeLoadMoreTodayCal(); });
   return true;
+}
+function todayCalPickDate() {
+  var tKey = todayCalState ? todayCalState.tKey : todayKeyOf(getTZNow());
+  var m = document.getElementById("mSheet"); if (!m) return;
+  modalCtx = { sh: null, idx: -1, isNew: false };
+  document.body.classList.add("form-open");
+  m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden");
+  m.classList.add("form-modal");
+  m.innerHTML = '<div class="m-head"><h2>Перейти к дате</h2><button type="button" class="close-round" title="Закрыть" aria-label="Закрыть" onclick="closeModal(true)">' + X_SVG + '</button></div>' +
+    '<div class="form-card"><div class="fg"><label>Дата</label><input type="date" class="fc" id="tcalJumpDate" value="' + tKey + '" onchange="todayCalJumpToDate(this.value)" /></div></div>' +
+    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="todayCalJumpToDate((document.getElementById(\'tcalJumpDate\')||{}).value)">Перейти</button></div>';
+  openModalSheet();
+  setTimeout(function() {
+    var inp = document.getElementById("tcalJumpDate");
+    if (inp && inp.showPicker) { try { inp.showPicker(); } catch (e) {} }
+  }, 120);
+}
+function todayCalJumpToDate(dateKey) {
+  var m = String(dateKey || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return;
+  dateKey = m[1] + "-" + m[2] + "-" + m[3];
+  var mc = document.getElementById("mOv");
+  if (mc && mc.classList.contains("show")) closeModal(true);
+  if (currentTab !== "Today") { switchTab("Today"); return; }
+  var cal = todayCalBuildDays(), days = cal.days.slice(), found = -1;
+  for (var i = 0; i < days.length; i++) if (days[i].key === dateKey) { found = i; break; }
+  if (found < 0) {
+    var synth = { key: dateKey, y: +m[1], m: +m[2] - 1, day: +m[3], all: [], timed: [], untimed: [], lists: [] };
+    var ins = days.length;
+    for (var j = 0; j < days.length; j++) if (days[j].key > dateKey) { ins = j; break; }
+    days.splice(ins, 0, synth); found = ins;
+  }
+  var wrap = document.querySelector("#contentArea .today-cal-wrap");
+  if (!wrap || !wrap.parentNode) return;
+  todayCalState = { days: days, idx: 0, tKey: cal.tKey };
+  var buildTo = Math.max(2, found + 1), chunk = "";
+  while (todayCalState.idx < days.length && todayCalState.idx < buildTo) chunk += todayCalDayHtml(days[todayCalState.idx++]);
+  var freshHtml = '<section class="today-cal-wrap"><div class="today-cal-head"><h3>Расписание</h3><span class="today-cal-sub">по часам</span></div><div id="todayCalHost">' + chunk + '</div><div id="todayCalEnd" class="tcal-end' + (todayCalState.idx >= days.length ? ' show' : '') + '">Других планов нет</div><div id="todayCalSentinel" class="lazy-sentinel" aria-hidden="true"></div></section>';
+  var tmp = document.createElement("div"); tmp.innerHTML = freshHtml;
+  var fresh = tmp.firstElementChild;
+  if (!fresh) return;
+  wrap.parentNode.replaceChild(fresh, wrap);
+  if (typeof bindCards === "function") { try { bindCards(fresh); } catch (e) {} }
+  requestAnimationFrame(function() {
+    var el = fresh.querySelector('.tcal-day[data-day="' + dateKey + '"]');
+    if (el) { try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { el.scrollIntoView(); } }
+    setTimeout(function() { if (typeof maybeLoadMoreTodayCal === "function") maybeLoadMoreTodayCal(); }, 120);
+  });
 }
 function refreshTodayBackground() {
   if (currentTab !== "Today") return false;
@@ -1036,6 +1153,7 @@ setInterval(function() {
 }, 30000);
 function renderTodayPage(area) {
   var now = getTZNow(), tKey = todayKeyOf(now);
+  var notifyOnly = quickFilter.indexOf("notifyToday") !== -1;
   var t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   var h = now.getHours();
   var hello = h < 5 ? "Доброй ночи" : h < 11 ? "Доброе утро" : h < 17 ? "Хорошего дня" : "Добрый вечер";
@@ -1047,9 +1165,9 @@ function renderTodayPage(area) {
     if (!d) { if (isTaskActive(it)) noDate++; return; }
     var dk = todayKeyOf(d);
     if (dk === tKey) {
-      if (isTaskActive(it)) dueToday.push({ it: it, idx: idx });
+      if (isTaskActive(it)) { if (!notifyOnly || it.Напоминание) dueToday.push({ it: it, idx: idx }); }
       else if (it.СтатусДела === "Выполнено") doneToday++;
-    } else if (dk < tKey && isTaskActive(it)) overdue.push({ it: it, idx: idx });
+    } else if (dk < tKey && isTaskActive(it) && (!notifyOnly || it.Напоминание)) overdue.push({ it: it, idx: idx });
   });
   function prioRank(p) { return p === "Высокий" ? 0 : p === "Низкий" ? 2 : 1; }
   function cmpToday(a, b) {
@@ -1081,6 +1199,7 @@ function renderTodayPage(area) {
   var listRows = [];
   (appData.Buy || []).forEach(function(l, idx) {
     if (!l || l.Удалена) return;
+    if (notifyOnly && !l.Напоминание) return;
     var closed = l.Статус === "Завершен" || l.Статус === "Отменен";
     var goods = l.Товары || [], bought = 0;
     goods.forEach(function(g) { if (g && g.Куплено && !g.Отменено) bought++; });
@@ -1130,7 +1249,7 @@ function renderTodayPage(area) {
       return todayCardHtml(r, overdue.indexOf(r) !== -1);
     }).join('') + '</div>';
   } else {
-    tasksHtml += '<div class="bento-empty">На сегодня дел нет</div>';
+    tasksHtml += '<div class="bento-empty">' + (notifyOnly ? 'Дел с напоминанием нет' : 'На сегодня дел нет') + '</div>';
   }
   tasksHtml += '</section>';
 
@@ -1146,11 +1265,14 @@ function renderTodayPage(area) {
   if (shownLists.length) {
     listsHtml += '<div class="bento-list-rows">' + shownLists.map(function(r) {
       var p = r.total ? Math.round(r.bought * 100 / r.total) : 0;
-      return '<button type="button" class="bento-list-row' + (r.closed ? ' closed' : '') + '" onclick="openBuyList(' + r.idx + ')">' +
-        '<div class="bento-list-top"><span class="bento-list-name">' + esc(listTitle(r.it)) + '</span><span class="bento-list-cnt">' + r.bought + '/' + r.total + '</span></div>' +
-        '<div class="bento-progress"><i style="width:' + p + '%"></i></div></button>';
+      var idStr = String(r.it.Идентификатор || "");
+      var inner = '<div class="bento-list-row' + (r.closed ? ' closed' : '') + '">' +
+        (r.it.Напоминание ? todayRemBellHtml("Buy", idStr) : "") +
+        '<div class="bento-list-main"><div class="bento-list-top"><span class="bento-list-name">' + esc(listTitle(r.it)) + '</span><span class="bento-list-cnt">' + r.bought + '/' + r.total + '</span></div>' +
+        '<div class="bento-progress"><i style="width:' + p + '%"></i></div></div></div>';
+      return wrapSwipe(inner, "Buy", r.idx, false, selectedSet.has(r.idx), "today-buy-swipe");
     }).join('') + '</div>';
-  } else listsHtml += '<div class="bento-empty">Активных списков нет</div>';
+  } else listsHtml += '<div class="bento-empty">' + (notifyOnly ? 'Списков с напоминанием нет' : 'Активных списков нет') + '</div>';
   listsHtml += '</section>';
 
   var vacHtml = '<section class="bento-card bento-vac"><div class="bento-head"><h3>Отпуска</h3><button type="button" class="bento-link" onclick="switchTab(\'Vacations\')">Открыть →</button></div>';
@@ -1217,7 +1339,7 @@ function renderCurrentTab() {
         if (expSt === "past" && quickFilter.indexOf("expPast") === -1) continue;
       }
       if (currentTab === "Buy" && quickFilter.length) {
-        if (quickFilter.indexOf("notify") !== -1 && !it.Напоминание) continue;
+        if (quickFilter.indexOf("notify") !== -1 && !String(it.Напоминание || "").trim()) continue;
       }
       var testObj = it;
       if (currentTab === "Expenses") testObj = Object.assign({}, it, { ВидРасхода: expDocTypeNames(it) });
@@ -1341,12 +1463,31 @@ function openShareModal() {
   var list = (shareListCache || []).slice();
   if (selectedSet.size) list = list.filter(function(it) { return selectedSet.has(it._i); });
   if (!list.length) { showToast("Нечего отправить"); return; }
+  openShareSheet(tab, list);
+}
+function openShareSheet(tab, list) {
+  var cfg = SHARE_TABS[tab];
+  if (!cfg || !list || !list.length) return;
   shareState = { tab: tab, items: list, opts: {} };
   cfg.opts.forEach(function(o) { shareState.opts[o.k] = !!o.on; });
   renderShareModal();
   var ov = document.getElementById("shareOv");
   if (ov) { ov.classList.remove("show"); void ov.offsetWidth; ov.classList.add("show"); }
   if (typeof lockBodyScroll === "function") lockBodyScroll();
+}
+function shareCardHtml() {
+  return '<button type="button" class="close-round share-round" title="Поделиться" aria-label="Поделиться" onclick="shareCurrentCard()">' + SHARE_SVG + '</button>';
+}
+function shareCurrentCard() {
+  var m = document.getElementById("mSheet");
+  if (m && m.classList.contains("rem-modal") && reminderCtx.kind && reminderCtx.id) {
+    var rit = findReminderItem(reminderCtx.kind, reminderCtx.id);
+    if (rit) { openShareSheet(reminderCtx.kind === "Buy" ? "Buy" : "All", [rit]); return; }
+  }
+  if (m && m.classList.contains("exp-doc-modal") && expDraft) { openShareSheet("Expenses", [expDraft]); return; }
+  if (m && m.classList.contains("buy-modal") && buyCtx.draft) { openShareSheet("Buy", [buyCtx.draft]); return; }
+  var sh = modalCtx && modalCtx.sh;
+  if (sh && SHARE_TABS[sh] && appData[sh] && appData[sh][modalCtx.idx]) openShareSheet(sh, [appData[sh][modalCtx.idx]]);
 }
 function renderShareModal() {
   var sh = document.getElementById("shareSheet"); if (!sh) return;
@@ -1791,7 +1932,7 @@ function copyExpenseDocs(targets) {
 }
 function swipeTargetsFor(idx) {
   if (selectedSet.size) return Array.from(selectedSet);
-  var sourceTab = currentTab === "Today" ? "All" : currentTab;
+  var sourceTab = currentTab === "Today" ? (document.querySelector('.sw-wrap[data-tab="All"][data-idx="' + idx + '"]') ? "All" : "Buy") : currentTab;
   var w = document.querySelector('.sw-wrap[data-tab="' + sourceTab + '"][data-idx="' + idx + '"]');
   var st = w && w.closest ? w.closest(".card-stack.collapsed") : null;
   if (st) {
@@ -1987,7 +2128,7 @@ function renderExpenseDocModal() {
   var selBtn = '<button type="button" class="icon-btn sel-clear" id="expRowSelBtn" onclick="clearExpRowSel()" title="Снять выделение" aria-label="Снять выделение">' + SW_ICONS.done + '<span class="q-cnt-badge" id="expRowSelCnt"></span></button>';
   var delBtn = expDraftIsNew ? "" : '<button type="button" class="close-round del-round" title="Удалить карточку" aria-label="Удалить карточку" onclick="deleteExpenseCard()">' + SW_ICONS.trash + '</button>';
   var summary = '';
-  m.innerHTML = '<div class="m-head"><h2>' + title + '</h2><div class="m-head-acts">' + selBtn + delBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
+  m.innerHTML = '<div class="m-head"><h2>' + title + '</h2><div class="m-head-acts">' + selBtn + delBtn + shareCardHtml() + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card exp-doc-card">' + summary +
       '<div class="exp-doc-fixed">' +
         '<div class="exp-doc-total"><div class="exp-doc-total-sum" id="expDocTotal">' + esc(fmtMoney(total)) + '</div><input type="date" class="fc exp-doc-date" id="e_d" value="' + toInD(expDraft.Дата) + '" onchange="onExpDocDateChange(this.value)" aria-label="Дата расхода" /></div>' +
@@ -2793,7 +2934,7 @@ function bindCards(root) {
     card.addEventListener("pointerdown", function(e) {
       if (edgeNavPid !== null && e.pointerId === edgeNavPid) return;
       if (card.classList.contains("sw-result") || e.target.closest(".sw-undo")) return;
-      if (e.target.closest(".today-task-check")) return;
+      if (e.target.closest(".today-task-check") || e.target.closest(".today-rem-bell")) return;
       if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (stackEl && isStackTopWrap && stackEl.classList.contains("expanded")) {
@@ -3285,7 +3426,8 @@ function execSwipe(act, idx, ev) {
   var isRemoval = act === "done" || act === "cancel" || act === "delNote" || act === "buyDone" || act === "buyCancel";
   var resCls = (act === "done" || act === "approveVac" || act === "buyDone") ? "ok" : (act === "postpone" ? "warn" : "err");
   var msg = (actNames[act] || "Выполнено") + (targets.length > 1 ? " (" + targets.length + ")" : "");
-  showSwipeResultThen(targets, msg, resCls, isRemoval, currentTab === "Today" ? "All" : currentTab, { changes: changes });
+  var resTab = (act === "buyDone" || act === "buyCancel") ? "Buy" : (currentTab === "Today" ? "All" : currentTab);
+  showSwipeResultThen(targets, msg, resCls, isRemoval, resTab, { changes: changes });
   if (act === "done" && typeof completeDailyTask === "function") {
     targets.forEach(function(i) { var task = appData.All && appData.All[i]; if (task && task.Идентификатор) completeDailyTask(task.Идентификатор); });
   }
@@ -3545,9 +3687,9 @@ function renderSettings(area) {
   area.innerHTML = '<div class="grid">' +
     '<div class="card settings-card sync-card"><div class="sync-card-head"><h3>Google Таблица</h3></div>' +
     '<div class="settings-note">PWA синхронизируется с Google Таблицей, а не с локальным XLSX-файлом.</div>' +
-    '<div class="fg"><div class="tbl-tag">Дела · Блокнот · Отпуска</div><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div>' +
-    '<div class="fg"><div class="tbl-tag">Расходы</div><input type="text" class="fc" value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div>' +
-    '<div class="fg"><div class="tbl-tag">Списки</div><input type="text" class="fc" value="' + esc(appSettings.gsheetBuyUrl || "") + '" oninput="appSettings.gsheetBuyUrl=this.value.trim();saveCfg()" /></div></div>' +
+    '<div class="gs-sync-row"><input type="checkbox" class="gs-chk" id="s_sync_all"' + (appSettings.syncAll !== false ? ' checked' : '') + ' onchange="appSettings.syncAll=this.checked;saveCfg()" title="Синхронизация дел, блокнота и отпусков" aria-label="Синхронизация дел, блокнота и отпусков" /><div class="fg"><div class="tbl-tag">Дела · Блокнот · Отпуска</div><input type="text" class="fc" value="' + esc(appSettings.gsheetUrl || "") + '" oninput="appSettings.gsheetUrl=this.value.trim();saveCfg()" /></div></div>' +
+    '<div class="gs-sync-row"><input type="checkbox" class="gs-chk" id="s_sync_expenses"' + (appSettings.syncExpenses !== false ? ' checked' : '') + ' onchange="appSettings.syncExpenses=this.checked;saveCfg()" title="Синхронизация расходов" aria-label="Синхронизация расходов" /><div class="fg"><div class="tbl-tag">Расходы</div><input type="text" class="fc" value="' + esc(appSettings.gsheetExpensesUrl || "") + '" oninput="appSettings.gsheetExpensesUrl=this.value.trim();saveCfg()" /></div></div>' +
+    '<div class="gs-sync-row"><input type="checkbox" class="gs-chk" id="s_sync_buy"' + (appSettings.syncBuy !== false ? ' checked' : '') + ' onchange="appSettings.syncBuy=this.checked;saveCfg()" title="Синхронизация списков" aria-label="Синхронизация списков" /><div class="fg"><div class="tbl-tag">Списки</div><input type="text" class="fc" value="' + esc(appSettings.gsheetBuyUrl || "") + '" oninput="appSettings.gsheetBuyUrl=this.value.trim();saveCfg()" /></div></div></div>' +
     '<div class="card settings-card"><h3>Push-уведомления</h3>' +
     '<div class="settings-note">Для уведомлений на заблокированном телефоне. Укажите URL развёрнутого push-воркера и включите подписку.</div>' +
     '<div class="fg"><label>URL push-сервера</label><input type="text" class="fc" id="s_push_url" value="' + esc(appSettings.pushUrl || "") + '" placeholder="https://ваш-воркер.workers.dev" oninput="appSettings.pushUrl=this.value.trim();saveCfg()" /></div>' +
@@ -3697,8 +3839,9 @@ function openEdit(sh, idx, isNewFlag) {
   var copyIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
   var advIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
   var copyBtn = isNewFlag ? "" : '<button type="button" class="close-round copy-round" title="Копировать" onclick="duplicateModalItem()">' + copyIco + '</button>';
+  var cardShareBtn = (!isNewFlag && SHARE_TABS[sh]) ? shareCardHtml() : "";
   var advBtn = '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" aria-expanded="false" onclick="toggleAdvPanel()">' + advIco + '</button>';
-  var headActs = '<div class="m-head-acts">' + copyBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div>';
+  var headActs = '<div class="m-head-acts">' + cardShareBtn + copyBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div>';
   var advHead = '<div class="adv-head"><h3>Дополнительно</h3><button type="button" class="close-round" onclick="toggleAdvPanel(false)">' + X_SVG + '</button></div>';
   var summary = '<div class="adv-bar" onclick="toggleAdvPanel()" title="Дополнительно"><div class="form-summary" id="formSummary"></div></div>';
   var panelOpenTag = '<div class="adv-panel" id="advPanel">' + advHead + '<div class="adv-body">';
@@ -4329,7 +4472,9 @@ function renderBuyDayStacks(items) {
   }).join("");
 }
 function buySectionHtml(cls, title, items, collapsed, toggleFn) {
-  return '<section class="exp-group ' + cls + (collapsed ? " collapsed" : "") + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (collapsed ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span></div><div class="grp-body ' + (collapsed ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + renderBuyDayStacks(items) + '</div></div></div></div></section>';
+  var notifyActive = typeof quickFilter !== "undefined" && quickFilter.indexOf("notify") !== -1;
+  var col = notifyActive ? false : collapsed;
+  return '<section class="exp-group ' + cls + (col ? " collapsed" : "") + '"><div class="grp-date-wrap"><div class="grp-date exp-group-date ' + cls + '-date ' + (col ? "collapsed" : "") + '" onclick="' + toggleFn + '()"><span class="grp-date-title">' + title + '</span><span class="exp-group-count">' + items.length + '</span></div><div class="grp-body ' + (col ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + renderBuyDayStacks(items) + '</div></div></div></div></section>';
 }
 function renderBuyLists(list) {
   var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -4461,7 +4606,7 @@ function renderBuyListModal(animate, focusQuick) {
   var bDateVal = d.Дата ? toInD(d.Дата) : "";
   var bDtVal = bRemOn ? toInDT(d.Напоминание || d.Дата || fmtRuDT(getTZNow())) : ((bDateVal || toInD(getTZNow())) + "T09:00");
   m.innerHTML = '<div class="m-head"><h2 class="buy-title-edit" onclick="renameBuyListFromTitle()" title="Нажмите, чтобы изменить название">' + esc(d.Название || "Новый список") + '</h2><div class="m-head-acts">' +
-      selBtn + delBtn +
+      selBtn + delBtn + shareCardHtml() +
       '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" onclick="toggleAdvPanel()">' + advIco + '</button>' +
       '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card buy-card">' +
@@ -5825,12 +5970,27 @@ function closeReminderCard() {
 }
 function reminderQuickDatesHtml() {
   var now = getTZNow(), html = "";
-  for (var off = 0; off <= 7; off++) {
-    if (off === 6) continue;
-    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off);
-    var val = vacDateValStr(d);
-    var lbl = off === 0 ? "Сегодня" : off === 1 ? "Завтра" : off === 7 ? "Через неделю" : DAYS_RU[d.getDay()];
-    html += '<button type="button" class="rem-date-opt" onclick="reminderStart(\'resched\',event,\'' + val + '\')">' + lbl + ' <small>' + pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + '</small></button>';
+  function absVal(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + "T" + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
+  function btn(d, label, showTime) {
+    var sub = pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + (showTime ? " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) : "");
+    return '<button type="button" class="rem-date-opt" onclick="reminderStart(\'resched\',event,\'' + absVal(d) + '\')">' + label + ' <small>' + sub + '</small></button>';
+  }
+  var mins = [30, 60, 120, 180], mlbl = { 30: "Через 30 мин", 60: "Через 1 ч", 120: "Через 2 ч", 180: "Через 3 ч" };
+  mins.forEach(function(m) { var t = new Date(now.getTime() + m * 60000); html += btn(t, mlbl[m], true); });
+  [18, 20].forEach(function(h) {
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 0, 0);
+    if (d.getTime() <= now.getTime()) d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, h, 0, 0);
+    var sameDay = d.getDate() === now.getDate() && d.getMonth() === now.getMonth();
+    html += btn(d, (sameDay ? "Сегодня " : "Завтра ") + h + ":00", true);
+  });
+  var d8 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 8, 0, 0);
+  html += btn(d8, "Завтра 8:00", true);
+  var cur = reminderCtx && reminderCtx.kind && reminderCtx.id ? findReminderItem(reminderCtx.kind, reminderCtx.id) : null;
+  var base = cur ? (parseRuDate(cur.Напоминание) || parseRuDate(cur.ДатаВыполнения) || parseRuDate(cur.Дата)) : null;
+  var bh = base ? base.getHours() : now.getHours(), bm = base ? base.getMinutes() : now.getMinutes();
+  for (var off = 2; off <= 7; off++) {
+    var dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off, bh, bm, 0);
+    html += btn(dd, off === 7 ? "Через неделю" : "Через " + off + " дн.", true);
   }
   return html;
 }
@@ -5838,6 +5998,12 @@ function openReminderCard(kind, id) {
   kind = kind === "Buy" ? "Buy" : "All";
   var item = findReminderItem(kind, id);
   if (!item) { showToast("Напоминание не найдено"); return; }
+  if (item.Напоминание && !item.НапоминаниеОтправлено) {
+    item.НапоминаниеОтправлено = true;
+    try { if (typeof queueSheetUpsert === "function") queueSheetUpsert(kind, item); } catch (e) {}
+    try { saveSt(); } catch (e) {}
+    try { if (typeof updateReminderBadge === "function") updateReminderBadge(); } catch (e) {}
+  }
   resetReminderCtx();
   var m = document.getElementById("mSheet"); if (!m) { showToast("Не удалось открыть напоминание"); return; }
   reminderCtx.kind = kind; reminderCtx.id = id; cardDirty = false;
@@ -5848,7 +6014,7 @@ function openReminderCard(kind, id) {
   document.body.classList.add("form-open");
   m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden");
   m.classList.add("form-modal", "rem-modal");
-  m.innerHTML = '<div class="m-head"><h2>' + esc(texts.title) + '</h2><div class="m-head-acts"><button type="button" class="close-round" title="Закрыть" aria-label="Закрыть" onclick="closeReminderCard()">' + X_SVG + '</button></div></div>' +
+  m.innerHTML = '<div class="m-head"><h2>' + esc(texts.title) + '</h2><div class="m-head-acts">' + shareCardHtml() + '<button type="button" class="close-round" title="Закрыть" aria-label="Закрыть" onclick="closeReminderCard()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card rem-card">' +
       '<div class="rem-actions">' +
         '<button type="button" class="rem-act rem-done" id="remBtnDone" onclick="reminderAction(\'done\',event)">' + SW_ICONS.done + '<span>Выполнить</span></button>' +
@@ -5857,7 +6023,7 @@ function openReminderCard(kind, id) {
       '</div>' +
       '<div class="rem-date-pick" id="remDatePick">' +
         '<div class="rem-date-opts">' + reminderQuickDatesHtml() + '</div>' +
-        '<div class="rem-date-custom"><input type="date" class="fc" id="remDateInput" value="' + toInD(getTZNow()) + '" /><button type="button" class="btn btn-pri btn-sm" onclick="reminderStart(\'resched\',event,(document.getElementById(\'remDateInput\').value||\'\'))">Перенести</button></div>' +
+        '<div class="rem-date-custom"><input type="datetime-local" step="60" class="fc" id="remDateInput" value="' + toInDT(getTZNow()) + '" /><button type="button" class="btn btn-pri btn-sm" onclick="reminderStart(\'resched\',event,(document.getElementById(\'remDateInput\').value||\'\'))">Перенести</button></div>' +
       '</div>' +
       '<div class="rem-body">' +
         '<div class="rem-main-txt">' + esc(texts.body) + '</div>' +
@@ -5911,19 +6077,20 @@ function reminderCommit(action, dateVal) {
   if (!item) { closeReminderCard(); return; }
   var now = getTZNow(), actWord = action === "done" ? "Выполнено" : action === "cancel" ? "Отменено" : "Перенесено";
   if (action === "resched") {
-    var p = String(dateVal || "").split("-");
-    if (p.length !== 3) { closeReminderCard(); return; }
-    var y = Number(p[0]), mo = Number(p[1]) - 1, day = Number(p[2]);
+    var m = String(dateVal || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
+    if (!m) { closeReminderCard(); return; }
+    var y = Number(m[1]), mo = Number(m[2]) - 1, day = Number(m[3]);
+    var hasTime = m[4] !== undefined;
     if (kind === "Buy") {
       var oldBuyDate = parseRuDate(item.Дата) || parseRuDate(item.Напоминание);
-      var bh = oldBuyDate ? oldBuyDate.getHours() : 9, bm = oldBuyDate ? oldBuyDate.getMinutes() : 0;
+      var bh = hasTime ? Number(m[4]) : (oldBuyDate ? oldBuyDate.getHours() : 9), bm = hasTime ? Number(m[5]) : (oldBuyDate ? oldBuyDate.getMinutes() : 0);
       var newBuyVal = fmtRuDT(new Date(y, mo, day, bh, bm, 0));
       item.Дата = newBuyVal;
       item.Напоминание = newBuyVal; item.НапоминаниеОтправлено = false;
       queueSheetUpsert("Buy", item);
     } else {
       var oldExec = parseRuDate(item.ДатаВыполнения) || parseRuDate(item.Напоминание);
-      var eh = oldExec ? oldExec.getHours() : 9, em = oldExec ? oldExec.getMinutes() : 0;
+      var eh = hasTime ? Number(m[4]) : (oldExec ? oldExec.getHours() : 9), em = hasTime ? Number(m[5]) : (oldExec ? oldExec.getMinutes() : 0);
       var newTaskVal = fmtRuDT(new Date(y, mo, day, eh, em, 0));
       item.ДатаВыполнения = newTaskVal;
       item.Напоминание = newTaskVal; item.НапоминаниеОтправлено = false;
@@ -6464,7 +6631,6 @@ function initDockSwipe() {
   if (typeof handleLaunchParams === "function") handleLaunchParams();
   startSyncLoop();
   if (appSettings.pushEnabled && typeof schedulePushSync === "function") schedulePushSync();
-  if (typeof checkDueReminders === "function") checkDueReminders();
   initViewport();
   initPullRefresh();
   initStickyFade();
@@ -6481,5 +6647,18 @@ function initDockSwipe() {
       setTimeout(function() { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 1000);
     }
   }, 900);
-  syncSheetData(false);
+  function runDeferredStartup() {
+    if (typeof consumePushMarks === "function") {
+      Promise.resolve(consumePushMarks()).then(function() {
+        if (typeof checkDueReminders === "function") checkDueReminders();
+      }, function() {
+        if (typeof checkDueReminders === "function") checkDueReminders();
+      });
+    } else if (typeof checkDueReminders === "function") {
+      checkDueReminders();
+    }
+    if (typeof syncSheetData === "function") syncSheetData(false);
+  }
+  if (typeof mdAfterUnlock === "function") mdAfterUnlock(runDeferredStartup);
+  else runDeferredStartup();
 })();

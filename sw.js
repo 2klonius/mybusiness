@@ -1,5 +1,5 @@
 ﻿// Service worker приложения «Мои дела»: офлайн-кэш, уведомления и фоновое обновление.
-var MD_SW_VER = "20261227c";
+var MD_SW_VER = "20261227d";
 var MD_CACHE = "md-static-" + MD_SW_VER;
 var MD_PRECACHE = [
   "./",
@@ -120,15 +120,22 @@ self.addEventListener("push", function (e) {
   var title = data.title || "Мои дела";
   var kind = data.kind || (data.data && data.data.kind) || "All";
   var id = data.id || data.itemId || (data.data && data.data.id) || "";
+  var due = data.due || data.dueTs || (data.data && data.data.due) || "";
   var opts = {
     body: data.body || "",
     icon: "icon-192.png",
     badge: "icon-192.png",
     tag: data.tag || ("rem-" + kind + "-" + id),
     renotify: true,
-    data: { kind: kind, id: id }
+    data: { kind: kind, id: id, due: due }
   };
-  e.waitUntil(self.registration.showNotification(title, opts));
+  e.waitUntil((async function () {
+    try {
+      var cache = await caches.open("md-push-marks");
+      await cache.put(new Request("./__md_push__/" + encodeURIComponent(kind + ":" + id)), new Response(JSON.stringify({ due: due, ts: Date.now() }), { headers: { "Content-Type": "application/json" } }));
+    } catch (err) {}
+    try { await self.registration.showNotification(title, opts); } catch (err) {}
+  })());
 });
 
 self.addEventListener("pushsubscriptionchange", function (e) {
