@@ -837,8 +837,8 @@ function todayCompleteTask(id) {
 var todayCalState = null, todayCalCollapsed = new Set();
 var TCAL_HOUR_H = 36;
 var todayRemTimer = null, todayRemKey = "", todayRemSeconds = 0, todayRemBtn = null;
-function todayRemBellHtml(kind, id) {
-  return '<button type="button" class="today-rem-bell" data-kind="' + kind + '" data-id="' + esc(id) + '" onclick="event.stopPropagation();todayReminderOff(this)" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выключить уведомление" title="Выключить уведомление">' + BELL_FILLED_SVG + '</button>';
+function reminderPillHtml(kind, id) {
+  return '<button type="button" class="pill c-blu rem-pill rem-pill-btn" data-kind="' + kind + '" data-id="' + esc(id) + '" onclick="event.stopPropagation();todayReminderOff(this)" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выключить уведомление" title="Выключить уведомление">' + BELL_FILLED_SVG + '</button>';
 }
 function todayRemResetBell() {
   if (todayRemTimer) { clearTimeout(todayRemTimer); todayRemTimer = null; }
@@ -898,13 +898,12 @@ function todayCardHtml(r, isOver) {
     var ltxt = ln.length === 1 ? ln[0] : (ln.length + " " + pluralRu(ln.length, ["список", "списка", "списков"]));
     p += '<span class="pill c-blu wrap" title="' + esc(ln.join(", ")) + '">📋 ' + esc(ltxt) + '</span>';
   }
-  if (it.Напоминание) p += '<span class="pill c-blu rem-pill" title="Есть напоминание" aria-label="Есть напоминание">' + BELL_FILLED_SVG + '</span>';
+  if (it.Напоминание) p += reminderPillHtml("All", String(it.Идентификатор || ""));
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
   var idStr = String(it.Идентификатор || "");
   var inner = dot +
     '<div class="today-task-row">' +
       '<button type="button" class="today-task-check" data-id="' + esc(idStr) + '" onclick="event.stopPropagation();todayCompleteTask(this.getAttribute(\'data-id\'))" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выполнить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>' +
-      (it.Напоминание ? todayRemBellHtml("All", idStr) : "") +
       '<div class="today-task-main"><div class="card-top"><div class="card-title">' + linkify(it.ТекстДела || "Без названия") + '</div></div><div class="pills">' + p + '</div></div>' +
     '</div>';
   return wrapSwipe(inner, "All", r.idx, false, selectedSet.has(r.idx), pCls + (away ? " away-card" : ""));
@@ -1390,7 +1389,7 @@ function renderTodayPage(area) {
       var p = r.total ? Math.round(r.bought * 100 / r.total) : 0;
       var idStr = String(r.it.Идентификатор || "");
       var inner = '<div class="bento-list-row' + (r.closed ? ' closed' : '') + '">' +
-        (r.it.Напоминание ? todayRemBellHtml("Buy", idStr) : "") +
+        (r.it.Напоминание ? reminderPillHtml("Buy", idStr) : "") +
         '<div class="bento-list-main"><div class="bento-list-top"><span class="bento-list-name">' + esc(listTitle(r.it)) + '</span><span class="bento-list-cnt">' + r.bought + '/' + r.total + '</span></div>' +
         '<div class="bento-progress"><i style="width:' + p + '%"></i></div></div></div>';
       return wrapSwipe(inner, "Buy", r.idx, false, selectedSet.has(r.idx), "today-buy-swipe");
@@ -1795,7 +1794,7 @@ function cardTask(it) {
     var ltxt = ln.length === 1 ? ln[0] : (ln.length + " " + pluralRu(ln.length, ["список", "списка", "списков"]));
     p += '<span class="pill c-blu wrap" title="' + esc(ln.join(", ")) + '">📋 ' + esc(ltxt) + '</span>';
   }
-  if (it.Напоминание) p += '<span class="pill c-blu rem-pill" title="Есть напоминание" aria-label="Есть напоминание">' + BELL_FILLED_SVG + '</span>';
+  if (it.Напоминание) p += reminderPillHtml("All", String(it.Идентификатор || ""));
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
   return wrapSwipe(dot + '<div class="card-top"><div class="card-title">' + linkify(it.ТекстДела || "Без названия") + '</div></div><div class="pills">' + p + '</div>', "All", it._i, done, selectedSet.has(it._i), pCls + (away ? " away-card" : ""));
 }
@@ -3057,7 +3056,7 @@ function bindCards(root) {
     card.addEventListener("pointerdown", function(e) {
       if (edgeNavPid !== null && e.pointerId === edgeNavPid) return;
       if (card.classList.contains("sw-result") || e.target.closest(".sw-undo")) return;
-      if (e.target.closest(".today-task-check") || e.target.closest(".today-rem-bell")) return;
+      if (e.target.closest(".today-task-check") || e.target.closest(".today-rem-bell") || e.target.closest(".rem-pill-btn")) return;
       if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (stackEl && isStackTopWrap && stackEl.classList.contains("expanded")) {
@@ -4596,7 +4595,7 @@ function cardBuy(it) {
     var ttxt = tn.length === 1 ? tn[0] : (tn.length + " " + pluralRu(tn.length, ["дело", "дела", "дел"]));
     p += '<span class="pill c-grn wrap" title="' + esc(tn.join(", ")) + '">📋 ' + esc(ttxt) + '</span>';
   }
-  if (it.Напоминание) p += '<span class="pill c-blu rem-pill" title="Есть напоминание" aria-label="Есть напоминание">' + BELL_FILLED_SVG + '</span>';
+  if (it.Напоминание) p += reminderPillHtml("Buy", String(it.Идентификатор || ""));
   var done = it.Статус === "Завершен" || it.Статус === "Отменен";
   var cntHtml = '<div class="buy-card-count' + (bought ? "" : " zero") + '" title="Отмечено в списке">' + BUY_CHECK_SVG + '<span>' + bought + ' из ' + total + '</span></div>';
   return wrapSwipe('<div class="buy-card-top"><div class="card-title">' + esc(it.Название || "Новый список") + '</div>' + cntHtml + '</div><div class="pills">' + p + '</div>', "Buy", it._i, done, selectedSet.has(it._i), "");

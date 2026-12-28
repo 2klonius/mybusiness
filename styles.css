@@ -3540,3 +3540,14 @@ body.tab-today.tcal-hdr-cover .hdr-blur::after {
 .today-bento .bento-lists .bento-list-cnt { font-size:11.5px; }
 .today-bento .bento-lists .bento-progress { height:6px; }
 .today-bento .bento-lists .today-buy-swipe, .today-bento .bento-lists .today-buy-swipe .card { border-radius:15px; }
+
+/* ================= 20261229b: одинаковая ширина серых карточек, кликабельный голубой колокольчик ================= */
+.today-bento .bento-lists .bento-list-rows { align-items:stretch; }
+.today-bento .bento-lists .bento-list-rows > .sw-wrap,
+.today-bento .bento-lists .card.today-buy-swipe,
+.today-bento .bento-lists .bento-list-row { width:100%; max-width:100%; }
+.today-bento .bento-lists .card.today-buy-swipe { padding:0 !important; border:0 !important; background:transparent !important; box-shadow:none !important; border-radius:15px !important; display:block; gap:0; }
+.today-bento .bento-lists .card.today-buy-swipe::before { display:none !important; }
+.pill.rem-pill-btn { border:0; font-family:inherit; cursor:pointer; -webkit-appearance:none; appearance:none; transition:transform .16s ease, color .18s ease, background .18s ease; }
+.pill.rem-pill-btn:active { transform:scale(.88); }
+.pill.rem-pill-btn.counting { color:var(--acc); background:var(--acc-s); animation:bellCountdown 1s linear infinite; }
