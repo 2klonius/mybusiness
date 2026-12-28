@@ -983,7 +983,7 @@ function todayCalDayHtml(day) {
   } else {
     html += '<div class="tcal-hours"><div class="tcal-axis">';
     for (var h = 0; h < 24; h++) html += '<div class="tcal-hour" style="top:' + (h * hh) + 'px">' + pad2(h) + ':00</div>';
-    html += '</div><div class="tcal-lane" style="height:' + laneH + 'px">';
+    html += '</div><div class="tcal-lane" style="height:' + laneH + 'px" onclick="todayCalLaneClick(event,' + day.y + ',' + day.m + ',' + day.day + ')">';
     if (isToday) {
       var mins = now.getHours() * 60 + now.getMinutes();
       html += '<div class="tcal-now" style="top:' + Math.round(mins / 60 * hh) + 'px"><span>сейчас</span></div>';
@@ -1154,6 +1154,26 @@ function todayCalScrollToDay(dateKey) {
   var el = document.querySelector('#contentArea .tcal-day[data-day="' + key + '"]');
   if (!el) { todayCalJumpToDate(key); return; }
   try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { el.scrollIntoView(); }
+}
+function todayCalLaneClick(ev, y, m, day) {
+  if (!ev) return;
+  var tgt = ev.target;
+  if (tgt && tgt.closest && tgt.closest(".tcal-task-wrap, .tcal-now, .tcal-untimed-row")) return;
+  var lane = (tgt && tgt.closest) ? tgt.closest(".tcal-lane") : null;
+  if (!lane) return;
+  var r = lane.getBoundingClientRect();
+  if (!r.height) return;
+  var yPx = Math.max(0, Math.min(r.height - 1, ev.clientY - r.top));
+  var mins = Math.floor((yPx / r.height) * 24 * 60 / 30) * 30;
+  if (mins < 0) mins = 0;
+  if (mins > 23 * 60 + 30) mins = 23 * 60 + 30;
+  var hh = Math.floor(mins / 60), mm = mins % 60;
+  var dt = fmtRuDT(new Date(y, m, day, hh, mm, 0));
+  closeAllSwipes();
+  if (!Array.isArray(appData.All)) appData.All = [];
+  var now = fmtRuDT(getTZNow()), newId = genUUID();
+  appData.All.unshift({ Дата: now, ДатаВыполнения: dt, Категория: "Общее", Исполнитель: appSettings.defEmp || DEFAULT_EMP, ТекстДела: "", Приоритет: "Средний", СтатусДела: "Не начато", Напоминание: "", НапоминаниеОтправлено: false, Идентификатор: newId });
+  openEdit("All", 0, true);
 }
 function todayCalToggleCollapse(ev, key) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
@@ -2239,7 +2259,7 @@ function renderExpenseDocModal() {
         '</div>' +
       '</div>' +
     '</div>' +
-    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseDoc()">Сохранить</button></div>';
+    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseDoc()">' + (expDraftIsNew ? "Создать" : "Сохранить") + '</button></div>';
   updateExpRowSelBar(); bindExpRows(); refreshFormSummary(); resizeExpDocContent();
   bindExpRowsScroll();
   if (document.getElementById("advPanel") && document.getElementById("advPanel").classList.contains("open")) positionAdvPanel();
@@ -2559,7 +2579,7 @@ function renderExpenseRowModal() {
       '<div class="fg"><label>Описание</label><div class="desc-picker"><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button><button type="button" class="desc-drop-btn" onclick="toggleDescDropdown(event)" title="Сохранённые описания" aria-label="Сохранённые описания"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><div class="desc-menu" id="erDescMenu">' + renderExpDescMenuHtml() + '</div></div><div class="exp-chips" id="erDescChips"></div></div>' +
       '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
     '</div>' +
-    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseRow()">Сохранить</button></div>';
+    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveExpenseRow()">' + (expCtx.rowIsNew ? "Создать" : "Сохранить") + '</button></div>';
   syncExpRowClears(); renderExpTypeChips(); renderExpDescChips(); renderExpSumChips();
 }
 function getExpenseDescList() {
@@ -3945,6 +3965,7 @@ function duplicateModalItem() {
 function openEdit(sh, idx, isNewFlag) {
   closeAllSwipes();
   modalCtx = { sh: sh, idx: idx, isNew: !!isNewFlag }; cardDirty = false;
+  var saveLbl = isNewFlag ? "Создать" : "Сохранить";
   var it = appData[sh][idx], d = getDicts(), m = document.getElementById("mSheet");
   taskListDraft = sh === "All" ? getTaskListIds(it.Идентификатор || "") : [];
   var copyIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -3970,7 +3991,7 @@ function openEdit(sh, idx, isNewFlag) {
       '<div class="fg"><label>Списки</label><div id="taskListsField">' + taskListsFieldHtml() + '</div></div>' +
       '<div class="fg"><label class="chk-row rem-chk"><input type="checkbox" id="f_rem_on" ' + (it.Напоминание ? 'checked' : '') + ' onchange="toggleRemField(this.checked);cardDirty=true;refreshFormSummary()" /> 🔔 Уведомление в дату и время выполнения</label></div></div>' +
       panelCloseTag + '</div>' +
-      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveTask(' + idx + ')">Сохранить</button></div>';
+      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveTask(' + idx + ')">' + saveLbl + '</button></div>';
   } else if (sh === "Notes") {
     m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новая заметка" : "Заметка") + '</h2>' + headActs + '</div>' +
       cardOpen +
@@ -3978,7 +3999,7 @@ function openEdit(sh, idx, isNewFlag) {
       panelOpenTag +
       '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_nd" value="' + toInDT(it.Период) + '" oninput="cardDirty=true;refreshFormSummary()" /></div>' +
       panelCloseTag + '</div>' +
-      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveNote(' + idx + ')">Сохранить</button></div>';
+      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveNote(' + idx + ')">' + saveLbl + '</button></div>';
   } else if (sh === "Vacations") {
     m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новый отпуск" : "Отпуск") + '</h2>' + headActs + '</div>' +
       cardOpen +
@@ -3988,7 +4009,7 @@ function openEdit(sh, idx, isNewFlag) {
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыОтпуска, it.Статус || "Черновик", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Дней</label><input type="number" inputmode="numeric" min="1" class="fc" id="f_n" value="' + (it.КоличествоДней || 1) + '" oninput="onVacDaysInput()" onchange="onVacDaysInput()" /></div></div>' +
       '<div class="row2"><div class="fg"><label>Начало</label><input type="date" class="fc" id="f_d1" value="' + toInD(it.ДатаНачала) + '" onchange="onVacStartChange()" /></div><div class="fg"><label>Окончание</label><input type="date" class="fc" id="f_d2" value="' + toInD(it.ДатаОкончания) + '" onchange="onVacEndChange()" /></div></div>' +
       panelCloseTag + '</div>' +
-      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveVac(' + idx + ')">Сохранить</button></div>';
+      '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveVac(' + idx + ')">' + saveLbl + '</button></div>';
   }
   m.classList.remove("list-modal"); m.classList.add("form-modal");
   document.body.classList.add("form-open");
@@ -4742,7 +4763,7 @@ function renderBuyListModal(animate, focusQuick) {
         '</div>' +
       '</div>' +
     '</div>' +
-    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyList()">Сохранить</button></div>';
+    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyList()">' + (buyCtx.isNew ? "Создать" : "Сохранить") + '</button></div>';
   stackRiseKey = "";
   bindBuyRows();
   maybeShowStackHint();
@@ -4983,7 +5004,7 @@ function renderBuyItemModal() {
       '<div class="row2"><div class="fg"><label>Количество</label><input type="text" inputmode="decimal" class="fc" id="bi_qty" value="' + esc(String(d.Количество || 1)) + '" oninput="buyItemField(\'Количество\',this.value)" /></div><div class="fg"><label>Единица</label>' + buildSelect("bi_unit", unitList, d.Единица || "", "onBuyUnitSelect(value)") + '</div></div>' +
       '<div class="fg"><label>Группа</label>' + buildSelect("bi_place", buyPlaceOptions(d.Место || ""), d.Место || "", "buyItemPlaceChange(value)") + '</div>' +
     '</div></div>' +
-    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyItem()">Сохранить</button></div>';
+    '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyItem()">' + (buyCtx.itemNew ? "Создать" : "Сохранить") + '</button></div>';
   openModalSheet();
   setTimeout(function() { autoGrowBuyItem(document.getElementById("bi_name")); }, 0);
 }
