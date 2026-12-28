@@ -184,7 +184,9 @@ function listScrollTop() {
   return window.scrollY || 0;
 }
 function updateStickyFade() {
-  document.body.classList.toggle("exp-hdr-cover", currentTab === "Expenses" && listScrollTop() > 2);
+  var scTop = listScrollTop();
+  document.body.classList.toggle("exp-hdr-cover", currentTab === "Expenses" && scTop > 2);
+  document.body.classList.toggle("tcal-hdr-cover", currentTab === "Today" && scTop > 2);
   var cs = getComputedStyle(document.documentElement);
   var hdrH = parseFloat(cs.getPropertyValue("--hdr-h")) || 0;
   var dateH = parseFloat(cs.getPropertyValue("--date-h")) || 36;
