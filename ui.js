@@ -186,8 +186,7 @@ function listScrollTop() {
 function updateStickyFade() {
   var scTop = listScrollTop();
   document.body.classList.toggle("exp-hdr-cover", currentTab === "Expenses" && scTop > 2);
-  document.body.classList.toggle("tcal-hdr-cover", currentTab === "Today" && scTop > 2);
-  document.body.classList.toggle("all-hdr-cover", currentTab === "All" && scTop > 2);
+  document.body.classList.remove("all-hdr-cover");
   var cs = getComputedStyle(document.documentElement);
   var hdrH = parseFloat(cs.getPropertyValue("--hdr-h")) || 0;
   var dateH = parseFloat(cs.getPropertyValue("--date-h")) || 36;
@@ -202,6 +201,15 @@ function updateStickyFade() {
     el.style.opacity = over > 0.5 ? String(Math.max(0, 1 - over / empH)) : "";
     el.classList.toggle("is-stuck", over >= -1 && over < 10 && r.top >= (hdrH + dateH) - 2);
   });
+  var tcalStuck = false;
+  if (currentTab === "Today" && scTop > 2) {
+    var tdates = document.querySelectorAll("#contentArea .tcal-day .tcal-date");
+    for (var ti = 0; ti < tdates.length; ti++) {
+      var tr = tdates[ti].getBoundingClientRect();
+      if (tr.top <= hdrH + 12 && tr.bottom > hdrH - 2) { tcalStuck = true; break; }
+    }
+  }
+  document.body.classList.toggle("tcal-hdr-cover", tcalStuck);
 }
 function initStickyFade() {
   function onScroll() {

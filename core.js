@@ -74,7 +74,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227l";
+var APP_VER = "20261227m";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -329,7 +329,7 @@ function bufToB64(buf) {
 }
 
 /* ---------- Безопасность: Face ID + код-пароль ---------- */
-var LOCK = { input: "", setupStage: 0, firstPin: "", busy: false, unlockTimer: null, pinVisible: false, faceAttempted: false, faceInFlight: false, faceTimer: null };
+var LOCK = { input: "", setupStage: 0, firstPin: "", busy: false, unlockTimer: null, pinVisible: false, faceAttempted: false, faceInFlight: false, faceTimer: null, faceAutoShown: false, faceWaitVisible: false };
 function simpleHash(str) {
   var h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length;
   for (var i = 0; i < str.length; i++) {
@@ -432,7 +432,6 @@ function fitLockScale() {
 }
 function initLockScreen() {
   if (LOCK.faceInFlight) return;
-  if (LOCK.faceTimer) { clearTimeout(LOCK.faceTimer); LOCK.faceTimer = null; }
   var aeLock = document.activeElement;
   if (aeLock && aeLock.blur && aeLock !== document.body) { try { aeLock.blur(); } catch (e) {} }
   LOCK.input = ""; LOCK.firstPin = ""; LOCK.busy = false; LOCK.setupStage = hasPin() ? 0 : 1; LOCK.pinVisible = false; LOCK.faceAttempted = false;
@@ -460,13 +459,33 @@ function initLockScreen() {
       window.visualViewport.addEventListener("scroll", refitLock);
     }
   }
-  if (hasFace() && window.PublicKeyCredential) {
-    LOCK.faceTimer = setTimeout(function() {
-      LOCK.faceTimer = null;
-      if (!LOCK.busy && !LOCK.faceAttempted && !LOCK.faceInFlight) verifyFaceID();
-    }, 140);
+  if (hasFace() && window.PublicKeyCredential && !LOCK.faceAutoShown && !LOCK.faceWaitVisible) {
+    if (document.visibilityState && document.visibilityState !== "visible") {
+      LOCK.faceWaitVisible = true;
+    } else {
+      LOCK.faceAutoShown = true;
+      if (LOCK.faceTimer) { clearTimeout(LOCK.faceTimer); LOCK.faceTimer = null; }
+      LOCK.faceTimer = setTimeout(function() {
+        LOCK.faceTimer = null;
+        if (!LOCK.busy && !LOCK.faceAttempted && !LOCK.faceInFlight) verifyFaceID();
+      }, 160);
+    }
   }
 }
+document.addEventListener("visibilitychange", function() {
+  if (document.visibilityState !== "visible" || !LOCK.faceWaitVisible) return;
+  LOCK.faceWaitVisible = false;
+  var ov = document.getElementById("lockOverlay");
+  if (!ov || !ov.classList.contains("show")) return;
+  if (LOCK.faceAutoShown || LOCK.faceInFlight || LOCK.busy || LOCK.faceAttempted) return;
+  if (!hasFace() || !window.PublicKeyCredential) return;
+  LOCK.faceAutoShown = true;
+  if (LOCK.faceTimer) clearTimeout(LOCK.faceTimer);
+  LOCK.faceTimer = setTimeout(function() {
+    LOCK.faceTimer = null;
+    if (!LOCK.busy && !LOCK.faceAttempted && !LOCK.faceInFlight) verifyFaceID();
+  }, 160);
+});
 function pinPress(d) {
   if (LOCK.busy) return;
   if (LOCK.input.length >= 4) return;
@@ -556,6 +575,7 @@ function unlockWithAnim(method) {
       if (box) box.classList.remove("unlocked");
       if (chk) chk.classList.remove("show");
       LOCK.busy = false;
+      LOCK.faceAutoShown = false; LOCK.faceWaitVisible = false;
       tryOpenPendingReminder();
       mdFlushUnlockWaiters();
     }, 200);
@@ -568,6 +588,7 @@ function unlockApp() {
   document.documentElement.classList.remove("lock-open");
   startListEnter(ma, true);
   LOCK.busy = false;
+  LOCK.faceAutoShown = false; LOCK.faceWaitVisible = false;
   tryOpenPendingReminder();
   mdFlushUnlockWaiters();
 }
@@ -694,6 +715,8 @@ function disableFaceID() {
 }
 async function verifyFaceID() {
   if (LOCK.busy || LOCK.faceInFlight) return;
+  LOCK.faceAutoShown = true; LOCK.faceWaitVisible = false;
+  if (LOCK.faceTimer) { clearTimeout(LOCK.faceTimer); LOCK.faceTimer = null; }
   var sub = document.getElementById("lockSubText"), btn = document.getElementById("btnFace");
   if (!window.PublicKeyCredential || !navigator.credentials || !hasFace()) {
     if (sub) sub.textContent = hasPin() ? "Face ID недоступен. Введите код-пароль" : "Face ID недоступен. Придумайте код-пароль";
