@@ -24,13 +24,13 @@ var EMPTY = { All: [], Notes: [], Vacations: [], Expenses: [], Buy: [] };
 var appData = JSON.parse(localStorage.getItem("md_data") || "null") || JSON.parse(JSON.stringify(EMPTY));
 ["All", "Notes", "Vacations", "Expenses", "Buy"].forEach(function(k) { if (!Array.isArray(appData[k])) appData[k] = []; });
 
-var GSHEET_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1hXRZGjlVuXNvJiGWJBRxPyXjoZX4fsCU/edit?rtpof=true";
+var GSHEET_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1Q3pxjBuJb4SWcmJDjhC4Fx6vDIt_TP27/edit?usp=sharing&ouid=114663782516281276619&rtpof=true&sd=true";
 var GSHEET_WRITE_URL = "https://script.google.com/macros/s/AKfycbyaumV9UK9tX33qLwVunD-2lL97TP426OoRVCj31CMgzshhrmxGCsOut8dDlsxxAjtrxw/exec";
 var GSHEET_SHEET_NAME = "All";
 var storedCfg = {};
 try { storedCfg = JSON.parse(localStorage.getItem("md_cfg") || "{}") || {}; } catch (e) { storedCfg = {}; }
 var GSHEET_EXPENSES_SHEET = "Expenses";
-var GSHEET_EXPENSES_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/15vWzQ2HtsjbAQ5imgv2Hyaz82PB6IvSo/edit?gid=874651627#gid=874651627";
+var GSHEET_EXPENSES_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1s7WNkTulGzUjL1gar7yMggrf7OgJE1Ao/edit?usp=sharing&ouid=114663782516281276619&rtpof=true&sd=true";
 var GSHEET_BUY_SHEET = "Buy";
 var GSHEET_BUY_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1N6maU51Dt24FokoyJYFBDNtHFCS2_iB7/edit?gid=738684742#gid=738684742";
 var PUSH_WORKER_DEFAULT_URL = "https://my-business-push.2klonius.workers.dev";
@@ -39,14 +39,14 @@ var appSettings = Object.assign({
   tz: 3, defEmp: DEFAULT_EMP, faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
-  syncAll: true, syncExpenses: true, syncBuy: true,
+  syncAll: false, syncExpenses: false, syncBuy: false,
   accent: "orange", uiStyle: "glass", density: "normal",
   pushUrl: PUSH_WORKER_DEFAULT_URL, pushEnabled: false,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
 appSettings.accent = "orange";
 appSettings.uiStyle = "glass";
-["syncAll", "syncExpenses", "syncBuy"].forEach(function(k) { appSettings[k] = appSettings[k] !== false; });
+["syncAll", "syncExpenses", "syncBuy"].forEach(function(k) { appSettings[k] = appSettings[k] === true; });
 if (["normal", "compact"].indexOf(appSettings.density) === -1) appSettings.density = "normal";
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
@@ -60,6 +60,17 @@ if (appSettings.dataMode) { delete appSettings.dataMode; }
   if (!String(appSettings.gsheetUrl || "").trim()) { appSettings.gsheetUrl = GSHEET_DEFAULT_URL; dirty = true; }
   if (!String(appSettings.gsheetExpensesUrl || "").trim()) { appSettings.gsheetExpensesUrl = GSHEET_EXPENSES_DEFAULT_URL; dirty = true; }
   if (!String(appSettings.gsheetBuyUrl || "").trim()) { appSettings.gsheetBuyUrl = GSHEET_BUY_DEFAULT_URL; dirty = true; }
+  var sheetMigrated = "";
+  try { sheetMigrated = localStorage.getItem("md_urls_20261229") || ""; } catch (e) {}
+  if (sheetMigrated !== "1") {
+    var gu = String(appSettings.gsheetUrl || "");
+    var eu = String(appSettings.gsheetExpensesUrl || "");
+    if (!gu.trim() || gu.indexOf("1hXRZGjlVuXNvJiGWJBRxPyXjoZX4fsCU") !== -1) { appSettings.gsheetUrl = GSHEET_DEFAULT_URL; dirty = true; }
+    if (!eu.trim() || eu.indexOf("15vWzQ2HtsjbAQ5imgv2Hyaz82PB6IvSo") !== -1) { appSettings.gsheetExpensesUrl = GSHEET_EXPENSES_DEFAULT_URL; dirty = true; }
+    appSettings.syncAll = false; appSettings.syncExpenses = false; appSettings.syncBuy = false;
+    dirty = true;
+    try { localStorage.setItem("md_urls_20261229", "1"); } catch (e) {}
+  }
   if (!String(appSettings.gsheetWriteUrl || "").trim() || !/^https:\/\/script\.google\.com\//i.test(String(appSettings.gsheetWriteUrl || "").trim())) {
     appSettings.gsheetWriteUrl = GSHEET_WRITE_URL; dirty = true;
   }
@@ -74,7 +85,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261227o";
+var APP_VER = "20261227p";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -2563,6 +2574,8 @@ function registerAppSW() {
     if (navigator.serviceWorker.addEventListener) {
       navigator.serviceWorker.addEventListener("controllerchange", function() {
         if (!hadController || swReloading) return;
+        var ovL = document.getElementById("lockOverlay");
+        if ((typeof hasFace === "function" && hasFace()) || (typeof hasPin === "function" && hasPin()) || (ovL && ovL.classList.contains("show")) || document.documentElement.classList.contains("lock-open")) return;
         swReloading = true;
         try { window.location.reload(); } catch (e) {}
       });
