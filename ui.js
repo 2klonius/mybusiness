@@ -809,7 +809,7 @@ function todayCompleteTask(id) {
   if (all[idx].СтатусДела === "Выполнено" || all[idx].СтатусДела === "Отменено") return;
   execSwipe("done", idx);
 }
-var todayCalState = null;
+var todayCalState = null, todayCalCollapsed = new Set();
 var TCAL_HOUR_H = 36;
 var todayRemTimer = null, todayRemKey = "", todayRemSeconds = 0, todayRemBtn = null;
 function todayRemBellHtml(kind, id) {
@@ -914,7 +914,9 @@ function todayCalBuildDays() {
     var d = parseRuDate(l.Дата); if (!d) return;
     var dayKey = todayKeyOf(d); if (dayKey < tKey) return;
     var day = ensureDay(d);
-    day.lists.push({ it: l, idx: idx, d: d });
+    var recL = { it: l, idx: idx, d: d, kind: "Buy" };
+    if (d.getHours() || d.getMinutes()) day.timed.push(recL);
+    else day.lists.push(recL);
   });
   order.sort();
   function prio(p) { return p === "Высокий" ? 0 : p === "Низкий" ? 2 : 1; }
@@ -923,8 +925,8 @@ function todayCalBuildDays() {
     day.timed.sort(function(a, b) {
       var da = a.d.getHours() * 60 + a.d.getMinutes(), db = b.d.getHours() * 60 + b.d.getMinutes();
       if (da !== db) return da - db;
-      var pr = prio(a.it.Приоритет) - prio(b.it.Приоритет); if (pr) return pr;
-      return String(a.it.ТекстДела || "").localeCompare(String(b.it.ТекстДела || ""), "ru");
+      var pr = prio(a.kind === "Buy" ? "Средний" : a.it.Приоритет) - prio(b.kind === "Buy" ? "Средний" : b.it.Приоритет); if (pr) return pr;
+      return String(a.it.ТекстДела || a.it.Название || "").localeCompare(String(b.it.ТекстДела || b.it.Название || ""), "ru");
     });
     day.untimed.sort(function(a, b) {
       var pr = prio(a.it.Приоритет) - prio(b.it.Приоритет); if (pr) return pr;
@@ -947,8 +949,11 @@ function todayCalDateLabel(day) {
 function todayCalDayHtml(day) {
   var hh = TCAL_HOUR_H, laneH = hh * 24;
   var now = getTZNow(), isToday = day.key === todayKeyOf(now);
-  var html = '<section class="tcal-day" data-day="' + day.key + '">' +
-    '<div class="grp-date tcal-date" role="button" tabindex="0" onpointerdown="todayCalDateDown(event,this)" onpointermove="todayCalDateMove(event)" onpointerup="todayCalDateUp(event,this)" onpointercancel="todayCalDateCancel()" oncontextmenu="return false" title="Нажмите — перейти к дате, удерживайте — выбрать дату"><span class="grp-date-title">' + esc(todayCalDateLabel(day)) + '</span><span class="grp-date-count">' + (day.all.length + (day.lists ? day.lists.length : 0)) + '</span></div>' +
+  var tcalCol = todayCalCollapsed.has(day.key);
+  var tcalTimedLists = day.timed ? day.timed.filter(function(r) { return r && r.kind === "Buy"; }).length : 0;
+  var tcalTotal = day.all.length + (day.lists ? day.lists.length : 0) + tcalTimedLists;
+  var html = '<section class="tcal-day' + (tcalCol ? ' collapsed' : '') + '" data-day="' + day.key + '">' +
+    '<div class="grp-date tcal-date" role="button" tabindex="0" onpointerdown="todayCalDateDown(event,this)" onpointermove="todayCalDateMove(event)" onpointerup="todayCalDateUp(event,this)" onpointercancel="todayCalDateCancel()" oncontextmenu="return false" title="Нажмите — перейти к дате, удерживайте — выбрать дату"><span class="grp-date-title">' + esc(todayCalDateLabel(day)) + '</span><span class="grp-date-count">' + tcalTotal + '</span><button type="button" class="tcal-collapse-btn" onclick="todayCalToggleCollapse(event,\'' + day.key + '\')" onpointerdown="event.stopPropagation()" aria-label="' + (tcalCol ? 'Развернуть день' : 'Свернуть день') + '" aria-expanded="' + (tcalCol ? 'false' : 'true') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div>' +
     '<div class="tcal-day-body">';
   var headBtns = "";
   if (day.lists && day.lists.length) {
@@ -972,6 +977,17 @@ function todayCalDayHtml(day) {
     day.timed.forEach(function(rec, i) {
       var d = rec.d, it = rec.it, mins = d.getHours() * 60 + d.getMinutes();
       var top = Math.round(mins / 60 * hh);
+      if (rec.kind === "Buy") {
+        var bGoods = it.Товары || [], bBought = 0;
+        bGoods.forEach(function(g) { if (g && g.Куплено && !g.Отменено) bBought++; });
+        var bBtn = '<button type="button" class="tcal-task tcal-buy-task">' +
+          '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
+          '<span class="tcal-task-title">' + esc(it.Название || "Новый список") + '</span>' +
+          '<span class="tcal-task-cat">список · ' + bBought + ' из ' + bGoods.length + '</span>' +
+        '</button>';
+        html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(bBtn, "Buy", rec.idx, false, selectedSet.has(rec.idx), "tcal-card tcal-buy-card") + '</div>';
+        return;
+      }
       var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
       var working = it.СтатусДела === "В работе";
       var tBtn = '<button type="button" class="tcal-task ' + pCls + (working ? ' is-working' : '') + '">' +
@@ -1124,6 +1140,21 @@ function todayCalScrollToDay(dateKey) {
   var el = document.querySelector('#contentArea .tcal-day[data-day="' + key + '"]');
   if (!el) { todayCalJumpToDate(key); return; }
   try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { el.scrollIntoView(); }
+}
+function todayCalToggleCollapse(ev, key) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  key = String(key || "");
+  if (!key) return;
+  if (todayCalCollapsed.has(key)) todayCalCollapsed.delete(key); else todayCalCollapsed.add(key);
+  var el = document.querySelector('#contentArea .tcal-day[data-day="' + key + '"]');
+  if (!el) return;
+  var col = todayCalCollapsed.has(key);
+  el.classList.toggle("collapsed", col);
+  var btn = el.querySelector(".tcal-collapse-btn");
+  if (btn) {
+    btn.setAttribute("aria-expanded", col ? "false" : "true");
+    btn.setAttribute("aria-label", col ? "Развернуть день" : "Свернуть день");
+  }
 }
 function todayCalPickDate() {
   todayCalDateCancel();
@@ -1976,10 +2007,10 @@ function copyExpenseDocs(targets) {
   animateListChange(function() { if (currentTab === "Expenses") renderCurrentTab(); });
   showToast("Скопировано (" + copies.length + ")");
 }
-function swipeTargetsFor(idx) {
+function swipeTargetsFor(idx, srcWrap) {
   if (selectedSet.size) return Array.from(selectedSet);
-  var sourceTab = currentTab === "Today" ? (document.querySelector('.sw-wrap[data-tab="All"][data-idx="' + idx + '"]') ? "All" : "Buy") : currentTab;
-  var w = document.querySelector('.sw-wrap[data-tab="' + sourceTab + '"][data-idx="' + idx + '"]');
+  var sourceTab = srcWrap && srcWrap.dataset && srcWrap.dataset.tab ? srcWrap.dataset.tab : (currentTab === "Today" ? (document.querySelector('.sw-wrap[data-tab="All"][data-idx="' + idx + '"]') ? "All" : "Buy") : currentTab);
+  var w = srcWrap || document.querySelector('.sw-wrap[data-tab="' + sourceTab + '"][data-idx="' + idx + '"]');
   var st = w && w.closest ? w.closest(".card-stack.collapsed") : null;
   if (st) {
     var arr = [];
@@ -3102,7 +3133,7 @@ function bindCards(root) {
           if (e && e.cancelable) e.preventDefault();
           sx = 0; sy = 0; dragging = false; groupStack = null;
           if (todaySwipeAction && actToRun === "cancel") actToRun = "cancelToday";
-          execSwipe(actToRun, idx);
+          execSwipe(actToRun, idx, null, wrap);
           return;
         }
         clearHot();
@@ -3291,8 +3322,14 @@ function applySwipeProps(kind, item, isDelete, props) {
 function pendingLeft(rec) {
   return Math.max(0, Math.ceil((3000 - (Date.now() - rec.startedAt)) / 1000));
 }
+function pendingWrapFor(tabAt, i, scope) {
+  var sel = '.sw-wrap[data-tab="' + tabAt + '"][data-idx="' + i + '"]';
+  if (scope === "tcal") sel = ".tcal-day " + sel;
+  else if (scope === "today") sel = ".today-bento " + sel;
+  return document.querySelector(sel);
+}
 function paintPendingRow(rec, i, fresh) {
-  var w = document.querySelector('.sw-wrap[data-tab="' + rec.tabAt + '"][data-idx="' + i + '"]');
+  var w = pendingWrapFor(rec.tabAt, i, rec.scope);
   if (!w) return;
   if (rec.wraps.indexOf(w) === -1) rec.wraps.push(w);
   var c = w.querySelector(".card"); if (!c) return;
@@ -3313,7 +3350,9 @@ function paintPendingRow(rec, i, fresh) {
 function restorePendingRows() {
   if (typeof pendingSwipes === "undefined" || !pendingSwipes.length) return;
   pendingSwipes.forEach(function(rec) {
-    if (rec.done || rec.tabAt !== currentTab) return;
+    if (rec.done) return;
+    var recOnTab = rec.tabAt === currentTab || (currentTab === "Today" && (rec.tabAt === "All" || rec.tabAt === "Buy"));
+    if (!recOnTab) return;
     rec.wraps = [];
     rec.targets.forEach(function(i) { paintPendingRow(rec, i, false); });
   });
@@ -3332,24 +3371,24 @@ function commitPendingSwipe(rec) {
     else if (ch.kind === "Expenses") queueSheetUpsert("Expenses", ch.item);
     else if (ch.kind === "Buy") queueSheetUpsert("Buy", ch.item);
   });
-  var onToday = currentTab === "Today" && rec.tabAt === "All";
+  var onToday = currentTab === "Today" && (rec.tabAt === "All" || rec.tabAt === "Buy");
   if (currentTab !== rec.tabAt && !onToday) return;
   if (document.body.classList.contains("modal-open")) { pendingRenderDeferred = true; return; }
   var sk = "";
   (rec.wraps || []).forEach(function(w) { if (sk) return; var st = w && w.closest ? w.closest(".card-stack") : null; if (st) sk = st.getAttribute("data-stack-key") || ""; });
   if (!sk && rec.targets && rec.targets.length) {
-    var tEl = document.querySelector('.sw-wrap[data-tab="' + rec.tabAt + '"][data-idx="' + rec.targets[0] + '"]');
+    var tEl = pendingWrapFor(rec.tabAt, rec.targets[0], rec.scope);
     var tSt = tEl && tEl.closest ? tEl.closest(".card-stack") : null;
     if (tSt) sk = tSt.getAttribute("data-stack-key") || "";
   }
   if (sk) stackRiseKey = sk;
-  var done = function() { if (currentTab === rec.tabAt || (currentTab === "Today" && rec.tabAt === "All")) renderCurrentTab(); };
+  var done = function() { if (currentTab === rec.tabAt || (currentTab === "Today" && (rec.tabAt === "All" || rec.tabAt === "Buy"))) renderCurrentTab(); };
   if (rec.remove) animateRemoveWraps(rec.wraps, done); else animateListChange(done);
 }
 function restorePendingCards(rec) {
   var any = false;
   rec.targets.forEach(function(i) {
-    var w = document.querySelector('.sw-wrap[data-tab="' + rec.tabAt + '"][data-idx="' + i + '"]');
+    var w = pendingWrapFor(rec.tabAt, i, rec.scope);
     if (!w || !w.isConnected) return;
     var c = w.querySelector(".card"); if (!c) return;
     var sv = rec.saved && rec.saved[i];
@@ -3362,7 +3401,7 @@ function restorePendingCards(rec) {
     setTimeout(function() { c.classList.remove("sw-restored"); }, 260);
     any = true;
   });
-  if (!any && currentTab === rec.tabAt && !document.body.classList.contains("modal-open")) renderCurrentTab();
+  if (!any && (currentTab === rec.tabAt || (currentTab === "Today" && (rec.tabAt === "All" || rec.tabAt === "Buy"))) && !document.body.classList.contains("modal-open")) renderCurrentTab();
 }
 function undoPendingSwipe(id, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
@@ -3377,7 +3416,6 @@ function undoPendingSwipe(id, ev) {
     if (ch.rowDates) ch.rowDates.forEach(function(rd) { rd.r.ДатаФактическаяОплаты = rd.fact; rd.r.ДатаПлановаяОплаты = rd.plan; });
   });
   saveSt();
-  if (currentTab === "Today" && rec.changes.some(function(ch) { return ch.kind === "All" || ch.kind === "Buy"; })) refreshTodayCalInPlace();
   suppressClickUntil = Date.now() + 350;
   restorePendingCards(rec);
 }
@@ -3385,11 +3423,11 @@ function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
   meta = meta || {};
   var rec = {
     id: ++pendingSwipeSeq, tabAt: tabAt, targets: targets.slice(), msg: msg, cls: cls,
-    remove: !!remove, changes: meta.changes || [], done: false, wraps: [], saved: {},
+    remove: !!remove, changes: meta.changes || [], scope: meta.scope || "", done: false, wraps: [], saved: {},
     startedAt: Date.now(), timer: null, tick: null
   };
   targets.forEach(function(i) {
-    var w = document.querySelector('.sw-wrap[data-tab="' + tabAt + '"][data-idx="' + i + '"]');
+    var w = pendingWrapFor(tabAt, i, rec.scope);
     var c = w && w.querySelector(".card");
     if (c) rec.saved[i] = { html: c.innerHTML, cls: String(c.className || "").replace(/\bsw-result(-frozen)?\b/g, "").replace(/\bselected\b/g, "").replace(/\s+/g, " ").trim() };
   });
@@ -3397,7 +3435,8 @@ function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
   targets.forEach(function(i) { paintPendingRow(rec, i, true); });
   if (rec.cls === "ok" && typeof uxCelebrateFrom === "function") {
     try {
-      var cel = document.querySelector('.sw-wrap[data-tab="' + tabAt + '"][data-idx="' + (targets[0] || 0) + '"] .card') || document.getElementById("contentArea");
+      var celW = pendingWrapFor(tabAt, targets[0] || 0, rec.scope);
+      var cel = (celW && celW.querySelector(".card")) || document.getElementById("contentArea");
       uxCelebrateFrom(cel);
     } catch (e) {}
   }
@@ -3415,16 +3454,19 @@ function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
   }, 200);
   rec.timer = setTimeout(function() { commitPendingSwipe(rec); }, 3000);
 }
-function execSwipe(act, idx, ev) {
+function execSwipe(act, idx, ev, srcWrap) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
   closeAllSwipes();
-  var targets = swipeTargetsFor(idx);
-  if (act === "resched") { openReschedModal(targets, "All"); return; }
-  if (act === "reschedToday") { openReschedModal(targets, "All"); return; }
+  srcWrap = srcWrap || (ev && ev.target && ev.target.closest ? ev.target.closest(".sw-wrap") : null);
+  var srcTab = srcWrap && srcWrap.dataset ? srcWrap.dataset.tab : "";
+  var srcScope = srcWrap && srcWrap.closest ? (srcWrap.closest(".tcal-day") ? "tcal" : (srcWrap.closest(".today-bento") ? "today" : "")) : "";
+  var targets = swipeTargetsFor(idx, srcWrap);
+  if (act === "resched") { openReschedModal(targets, "All", srcScope); return; }
+  if (act === "reschedToday") { openReschedModal(targets, "All", srcScope); return; }
   if (act === "copyExp") { copyExpenseDocs(targets); return; }
-  if (act === "reschedExp") { openReschedModal(targets, "Expenses"); return; }
+  if (act === "reschedExp") { openReschedModal(targets, "Expenses", srcScope); return; }
   if (act === "copyBuy") { copyBuyList(idx); return; }
-  if (act === "reschedBuy") { openReschedModal(targets, "Buy"); return; }
+  if (act === "reschedBuy") { openReschedModal(targets, "Buy", srcScope); return; }
   var now = getTZNow();
   if (act === "toTask") {
     var created = [];
@@ -3461,7 +3503,6 @@ function execSwipe(act, idx, ev) {
     if (ch) changes.push(ch);
   });
   if (!changes.length) return;
-  if (currentTab === "Today" && changes.some(function(ch) { return ch.kind === "All" || ch.kind === "Buy"; })) refreshTodayCalInPlace();
   if (selectedSet.size > 0) clearSelection();
   var actNames = {
     postpone: "Отложено", done: "Выполнено", cancel: "Отменено",
@@ -3472,8 +3513,8 @@ function execSwipe(act, idx, ev) {
   var isRemoval = act === "done" || act === "cancel" || act === "delNote" || act === "buyDone" || act === "buyCancel";
   var resCls = (act === "done" || act === "approveVac" || act === "buyDone") ? "ok" : (act === "postpone" ? "warn" : "err");
   var msg = (actNames[act] || "Выполнено") + (targets.length > 1 ? " (" + targets.length + ")" : "");
-  var resTab = (act === "buyDone" || act === "buyCancel") ? "Buy" : (currentTab === "Today" ? "All" : currentTab);
-  showSwipeResultThen(targets, msg, resCls, isRemoval, resTab, { changes: changes });
+  var resTab = srcTab || ((act === "buyDone" || act === "buyCancel") ? "Buy" : (currentTab === "Today" ? "All" : currentTab));
+  showSwipeResultThen(targets, msg, resCls, isRemoval, resTab, { changes: changes, scope: srcScope });
   if (act === "done" && typeof completeDailyTask === "function") {
     targets.forEach(function(i) { var task = appData.All && appData.All[i]; if (task && task.Идентификатор) completeDailyTask(task.Идентификатор); });
   }
@@ -3568,8 +3609,9 @@ document.addEventListener("touchmove", function(e) {
   if (t && t.closest && t.closest(".csel-list")) return;
   if (!(t && t.closest && (t.closest("#mSheet") || t.closest("#shareSheet")))) { if (e.cancelable) e.preventDefault(); }
 }, { passive: false });
-function openReschedModal(targets, tab) {
+function openReschedModal(targets, tab, scope) {
   tab = tab || "All";
+  window.__mdReschedScope = scope || "";
   var now = getTZNow(), today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), btns = "", tStr = esc(JSON.stringify(targets));
   for (var off = 0; off <= 7; off++) {
     if (off === 6) continue;
@@ -3603,10 +3645,10 @@ function applyResched(targets, directVal, tab) {
     }
   });
   if (!changes.length) return;
-  if (currentTab === "Today") refreshTodayCalInPlace();
+  var rScope = window.__mdReschedScope || ""; window.__mdReschedScope = "";
   clearSelection(); closeModal(true);
   showSwipeResultThen(targets, "Перенесено" + (changes.length > 1 ? " (" + changes.length + ")" : ""), "warn", false,
-    (oldTab === "Today" && tab === "All") ? "All" : tab, { changes:changes });
+    (oldTab === "Today" && tab === "All") ? "All" : tab, { changes:changes, scope: rScope });
 }
 function getNodeByPath(root, path) { var cur = root; for (var i = 0; i < path.length; i++) cur = cur.children[path[i]]; return cur; }
 var UP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>';
@@ -3756,7 +3798,7 @@ function renderSettings(area) {
     '<div class="card settings-card"><h3>Синхронизация и данные</h3><div class="settings-note">Обновлено: ' + esc(lastUpdTxt) + ' · версия ' + esc(APP_VER) + '</div>' +
     '<div class="settings-links"><button type="button" class="btn btn-sec btn-sm" onclick="openSyncHistoryModal()">История синхронизации</button>' +
     (conflictCount ? '<button type="button" class="btn btn-del btn-sm" onclick="openConflictResolver()">Конфликты · ' + conflictCount + '</button>' : '') +
-    '<button type="button" class="btn btn-del btn-sm" onclick="clearAll()">Очистить кэш</button></div></div></div>';
+    '<button type="button" class="btn btn-del btn-sm settings-clear-right" onclick="clearAll()">Очистить кэш</button></div></div></div>';
   updateTaskStatusNote();
 }
 function refreshFormSummary() {
