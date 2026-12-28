@@ -3526,3 +3526,17 @@ body.tab-today.tcal-hdr-cover .hdr-blur::after {
   .lock-box { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .lock-fit { gap: 8px; }
 }
+
+/* ================= 20261229a: колокольчики в карточках и списках, крупнее карточки списков в «Моём дне» ================= */
+.pill.rem-pill { display:inline-flex; align-items:center; justify-content:center; padding:4px 7px; min-height:21px; box-sizing:border-box; }
+.pill.rem-pill svg { width:11px; height:11px; display:block; fill:currentColor; }
+.today-rem-bell { border:0; background:transparent; box-shadow:none; color:var(--muted); }
+.today-rem-bell svg { width:15px; height:15px; display:block; fill:currentColor; }
+.today-rem-bell.counting { border-color:transparent; color:var(--acc); background:var(--acc-s); }
+.today-bento .bento-lists .bento-list-rows { gap:8px; }
+.today-bento .bento-lists .bento-list-row { min-height:54px; padding:11px 12px; border-radius:15px; gap:8px; }
+.today-bento .bento-lists .bento-list-main { gap:7px; }
+.today-bento .bento-lists .bento-list-name { font-size:13.5px; line-height:1.25; font-weight:750; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.today-bento .bento-lists .bento-list-cnt { font-size:11.5px; }
+.today-bento .bento-lists .bento-progress { height:6px; }
+.today-bento .bento-lists .today-buy-swipe, .today-bento .bento-lists .today-buy-swipe .card { border-radius:15px; }

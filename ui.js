@@ -349,6 +349,7 @@ function getExpenseDayState(it) {
 }
 var SHARE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><polyline points="7 8 12 3 17 8"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 var BELL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+var BELL_FILLED_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>';
 function shareBtnHtml() {
   return '<button type="button" class="icon-btn q-btn share-btn" onclick="openShareModal()" title="Поделиться" aria-label="Поделиться">' + SHARE_SVG + '</button>';
 }
@@ -357,8 +358,17 @@ function renderQuickBar() {
   updateFilterSortBadges();
   if (!qb) return;
   if (currentTab === "Today") {
-    var todayNotifyCnt = (appData.All || []).filter(function(it) { return isTaskActive(it) && it.Напоминание; }).length +
-      (appData.Buy || []).filter(function(l) { return isBuyListActiveForCal(l) && l.Напоминание; }).length;
+    var todayNow = getTZNow(), todayKey = todayKeyOf(todayNow);
+    function isTodayOrOverdueDate(raw) {
+      var d = parseRuDate(raw);
+      return !!(d && todayKeyOf(d) <= todayKey);
+    }
+    var todayNotifyCnt = (appData.All || []).filter(function(it) {
+      return isTaskActive(it) && it.Напоминание && isTodayOrOverdueDate(it.ДатаВыполнения);
+    }).length +
+      (appData.Buy || []).filter(function(l) {
+        return isBuyListActiveForCal(l) && l.Напоминание && isTodayOrOverdueDate(l.Дата);
+      }).length;
     if (quickFilter.indexOf("notifyToday") !== -1 && todayNotifyCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "notifyToday"; });
     qb.innerHTML = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notifyToday") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notifyToday\')" title="С напоминанием: ' + todayNotifyCnt + '" aria-label="Только с уведомлениями">' + BELL_SVG + (todayNotifyCnt > 0 ? '<span class="q-cnt-badge">' + todayNotifyCnt + '</span>' : '') + '</button>';
     updateHeaderHeight();
@@ -828,11 +838,11 @@ var todayCalState = null, todayCalCollapsed = new Set();
 var TCAL_HOUR_H = 36;
 var todayRemTimer = null, todayRemKey = "", todayRemSeconds = 0, todayRemBtn = null;
 function todayRemBellHtml(kind, id) {
-  return '<button type="button" class="today-rem-bell" data-kind="' + kind + '" data-id="' + esc(id) + '" onclick="event.stopPropagation();todayReminderOff(this)" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выключить уведомление" title="Выключить уведомление">' + BELL_SVG + '</button>';
+  return '<button type="button" class="today-rem-bell" data-kind="' + kind + '" data-id="' + esc(id) + '" onclick="event.stopPropagation();todayReminderOff(this)" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выключить уведомление" title="Выключить уведомление">' + BELL_FILLED_SVG + '</button>';
 }
 function todayRemResetBell() {
   if (todayRemTimer) { clearTimeout(todayRemTimer); todayRemTimer = null; }
-  if (todayRemBtn) { todayRemBtn.classList.remove("counting"); todayRemBtn.innerHTML = BELL_SVG; }
+  if (todayRemBtn) { todayRemBtn.classList.remove("counting"); todayRemBtn.innerHTML = BELL_FILLED_SVG; }
   todayRemKey = ""; todayRemSeconds = 0; todayRemBtn = null;
 }
 function todayReminderOff(btn) {
@@ -853,7 +863,7 @@ function todayReminderOff(btn) {
     todayRemSeconds--;
     if (todayRemSeconds <= 0) {
       todayRemTimer = null;
-      if (todayRemBtn) { todayRemBtn.classList.remove("counting"); todayRemBtn.innerHTML = BELL_SVG; }
+      if (todayRemBtn) { todayRemBtn.classList.remove("counting"); todayRemBtn.innerHTML = BELL_FILLED_SVG; }
       todayRemKey = ""; todayRemBtn = null;
       var a2 = appData[kind] || [], it = null;
       for (var j = 0; j < a2.length; j++) if (a2[j] && String(a2[j].Идентификатор || "") === id) { it = a2[j]; break; }
@@ -888,7 +898,7 @@ function todayCardHtml(r, isOver) {
     var ltxt = ln.length === 1 ? ln[0] : (ln.length + " " + pluralRu(ln.length, ["список", "списка", "списков"]));
     p += '<span class="pill c-blu wrap" title="' + esc(ln.join(", ")) + '">📋 ' + esc(ltxt) + '</span>';
   }
-  if (it.Напоминание) p += '<span class="pill c-blu" title="Есть напоминание" aria-label="Есть напоминание">🔔</span>';
+  if (it.Напоминание) p += '<span class="pill c-blu rem-pill" title="Есть напоминание" aria-label="Есть напоминание">' + BELL_FILLED_SVG + '</span>';
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
   var idStr = String(it.Идентификатор || "");
   var inner = dot +
@@ -1785,7 +1795,7 @@ function cardTask(it) {
     var ltxt = ln.length === 1 ? ln[0] : (ln.length + " " + pluralRu(ln.length, ["список", "списка", "списков"]));
     p += '<span class="pill c-blu wrap" title="' + esc(ln.join(", ")) + '">📋 ' + esc(ltxt) + '</span>';
   }
-  if (it.Напоминание) p += '<span class="pill c-blu" title="Есть напоминание" aria-label="Есть напоминание">🔔</span>';
+  if (it.Напоминание) p += '<span class="pill c-blu rem-pill" title="Есть напоминание" aria-label="Есть напоминание">' + BELL_FILLED_SVG + '</span>';
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
   return wrapSwipe(dot + '<div class="card-top"><div class="card-title">' + linkify(it.ТекстДела || "Без названия") + '</div></div><div class="pills">' + p + '</div>', "All", it._i, done, selectedSet.has(it._i), pCls + (away ? " away-card" : ""));
 }
@@ -4586,7 +4596,7 @@ function cardBuy(it) {
     var ttxt = tn.length === 1 ? tn[0] : (tn.length + " " + pluralRu(tn.length, ["дело", "дела", "дел"]));
     p += '<span class="pill c-grn wrap" title="' + esc(tn.join(", ")) + '">📋 ' + esc(ttxt) + '</span>';
   }
-  if (it.Напоминание) p += '<span class="pill c-blu" title="Есть напоминание" aria-label="Есть напоминание">🔔</span>';
+  if (it.Напоминание) p += '<span class="pill c-blu rem-pill" title="Есть напоминание" aria-label="Есть напоминание">' + BELL_FILLED_SVG + '</span>';
   var done = it.Статус === "Завершен" || it.Статус === "Отменен";
   var cntHtml = '<div class="buy-card-count' + (bought ? "" : " zero") + '" title="Отмечено в списке">' + BUY_CHECK_SVG + '<span>' + bought + ' из ' + total + '</span></div>';
   return wrapSwipe('<div class="buy-card-top"><div class="card-title">' + esc(it.Название || "Новый список") + '</div>' + cntHtml + '</div><div class="pills">' + p + '</div>', "Buy", it._i, done, selectedSet.has(it._i), "");
