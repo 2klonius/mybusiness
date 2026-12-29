@@ -3551,3 +3551,20 @@ body.tab-today.tcal-hdr-cover .hdr-blur::after {
 .pill.rem-pill-btn { border:0; font-family:inherit; cursor:pointer; -webkit-appearance:none; appearance:none; transition:transform .16s ease, color .18s ease, background .18s ease; }
 .pill.rem-pill-btn:active { transform:scale(.88); }
 .pill.rem-pill-btn.counting { color:var(--acc); background:var(--acc-s); animation:bellCountdown 1s linear infinite; }
+
+/* ================= 20261230a: кружки ежедневных входов и серия без пропусков на «Моём дне» ================= */
+.bento-visits { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; flex-wrap:wrap; }
+.bento-vdots { display:inline-flex; align-items:center; gap:3px; flex:0 0 auto; }
+.bento-vdot { width:16px; height:16px; flex:0 0 16px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; border:1.5px solid var(--card-brd); background:transparent; color:transparent; font-size:0; line-height:0; }
+.bento-vdot svg { width:9.5px; height:9.5px; display:block; }
+.bento-vdot.ok { color:#fff; border-color:transparent; background:var(--ok); box-shadow:0 0 7px rgba(48,209,88,.35); }
+.bento-vdot.miss { color:var(--err); border-color:rgba(255,69,58,.38); background:rgba(255,69,58,.14); }
+.bento-vdot.future { border-color:var(--card-brd); border-style:dashed; background:transparent; opacity:.72; }
+.bento-vstreak { display:flex; align-items:baseline; gap:4px; min-width:0; color:var(--muted); font-size:11px; font-weight:700; line-height:1.15; }
+.bento-vstreak b { color:var(--txt); font-size:16px; font-weight:850; letter-spacing:-.2px; line-height:1; font-variant-numeric:tabular-nums; }
+@media (max-width:350px) {
+  .bento-vdots { gap:2px; }
+  .bento-vdot { width:15px; height:15px; flex-basis:15px; }
+  .bento-vstreak { font-size:10px; }
+  .bento-vstreak b { font-size:15px; }
+}

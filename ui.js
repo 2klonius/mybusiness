@@ -1355,9 +1355,24 @@ function renderTodayPage(area) {
   noteRows = noteRows.slice(0, 2);
 
   var listsToday = listRows.filter(function(x) { return x.isToday; }).length;
+  var visitInfo = mdVisitInfo();
+  var visitIcoOk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+  var visitIcoMiss = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><line x1="7" y1="7" x2="17" y2="17"/><line x1="17" y1="7" x2="7" y2="17"/></svg>';
+  var visitDots = visitInfo.days.map(function(v) {
+    var cls = v.isFuture ? 'future' : (v.visited ? 'ok' : 'miss');
+    var ico = v.isFuture ? '' : (v.visited ? visitIcoOk : visitIcoMiss);
+    var dateTxt = v.date ? (v.date.getDate() + ' ' + MONTHS_RU[v.date.getMonth()]) : '';
+    var tip = (v.isFuture ? 'Завтра, ' : (v.isToday ? 'Сегодня, ' : '')) + dateTxt + ' — ' + (v.isFuture ? 'ещё не наступило' : (v.visited ? 'вход выполнен' : 'входа не было'));
+    return '<span class="bento-vdot ' + cls + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + ico + '</span>';
+  }).join('');
+  var visitStreakWord = pluralRu(visitInfo.streak, ['день', 'дня', 'дней']);
   var heroHtml = '<section class="bento-card bento-hero">' +
     '<div class="bento-hero-top"><div class="bento-hero-copy"><div class="bento-hello">' + hello + '</div><div class="bento-date">' + DAYS_RU[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_RU[now.getMonth()] + '</div></div>' +
     '<div class="bento-ring" style="--p:' + pct + '" role="img" aria-label="Выполнено ' + pct + '%"><span><b>' + pct + '%</b></span></div></div>' +
+    '<div class="bento-visits" role="group" aria-label="Входы в приложение за последние 7 дней">' +
+      '<div class="bento-vdots">' + visitDots + '</div>' +
+      '<div class="bento-vstreak" title="Дней без пропусков в приложении" aria-label="' + visitInfo.streak + ' ' + visitStreakWord + ' без пропусков в приложении"><b>' + visitInfo.streak + '</b><span>' + visitStreakWord + ' без пропусков</span></div>' +
+    '</div>' +
     '<div class="bento-hero-stats">' +
       '<button type="button" class="bento-stat ' + (overdue.length ? 'urgent' : '') + '" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>' + overdue.length + '</b><small>просрочено</small></button>' +
       '<button type="button" class="bento-stat" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'today\')"><b>' + dueToday.length + '</b><small>на сегодня</small></button>' +
@@ -2586,7 +2601,7 @@ function renderExpenseRowModal() {
   var sumVal = (rd.СуммаРасхода !== "" && rd.СуммаРасхода !== undefined && rd.СуммаРасхода !== null) ? fmtAmountPlain(rd.СуммаРасхода) : "";
   m.innerHTML = '<div class="m-head"><h2>' + (expCtx.rowIsNew ? "Новая строка" : "Строка расхода") + '</h2><div class="m-head-acts"><button type="button" class="close-round" title="Назад" onclick="returnToExpenseDoc()">' + X_SVG + '</button></div></div>' +
     '<div class="exp-row-scroll">' +
-      '<div class="fg"><label>Вид расхода</label><div id="wrap_er_type">' + buildSelect("er_type", appendNewOpt(getExpenseTypeList(typeVal), "Новый вид расхода"), typeVal, "onExpenseTypeSelect(value)") + '</div><div class="exp-chips" id="erTypeChips"></div></div>' +
+      '<div class="fg"><label>Вид расхода</label><div id="wrap_er_type">' + buildSelect("er_type", appendNewOpt(getExpenseTypeList(typeVal), "Новый вид расхода"), typeVal, "onExpenseTypeSelect(value)", "", "expenseTypes") + '</div><div class="exp-chips" id="erTypeChips"></div></div>' +
       '<div class="fg"><label>Описание</label><div class="desc-picker"><div class="exp-inp-wrap" id="wrap_er_desc"><input type="text" class="fc" id="er_desc" value="' + esc(descVal) + '" placeholder="Например: поездка в аэропорт" autocomplete="off" oninput="onExpDescInput()" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_desc\')" aria-label="Очистить">' + X_SVG + '</button><button type="button" class="desc-drop-btn" onclick="toggleDescDropdown(event)" title="Сохранённые описания" aria-label="Сохранённые описания"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><div class="desc-menu" id="erDescMenu">' + renderExpDescMenuHtml() + '</div></div><div class="exp-chips" id="erDescChips"></div></div>' +
       '<div class="fg"><label>Сумма</label><div class="exp-inp-wrap" id="wrap_er_sum"><input type="text" inputmode="decimal" class="fc" id="er_sum" value="' + esc(sumVal) + '" placeholder="0" autocomplete="off" oninput="onExpAmountInput(this)" /><button type="button" class="exp-clear" onclick="clearExpField(\'er_sum\')" aria-label="Очистить">' + X_SVG + '</button></div><div class="exp-chips" id="erSumChips"></div></div>' +
     '</div>' +
@@ -3841,7 +3856,7 @@ function renderSettings(area) {
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
     '<div class="card settings-card"><h3>Оформление и регион</h3>' +
         '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
-    '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)") + '</div></div></div>' +
+    '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)", "", "employees") + '</div></div></div>' +
     '<div class="card settings-card"><h3>Синхронизация и данные</h3><div class="settings-note">Обновлено: ' + esc(lastUpdTxt) + ' · версия ' + esc(APP_VER) + '</div>' +
     '<div class="settings-links"><button type="button" class="btn btn-sec btn-sm" onclick="openSyncHistoryModal()">История синхронизации</button>' +
     (conflictCount ? '<button type="button" class="btn btn-del btn-sm" onclick="openConflictResolver()">Конфликты · ' + conflictCount + '</button>' : '') +
@@ -3996,7 +4011,7 @@ function openEdit(sh, idx, isNewFlag) {
       '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело..." oninput="autoGrow(this)">' + esc(it.ТекстДела || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span></div>' +
       panelOpenTag +
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
-      '<div class="fg"><label>Категория</label>' + buildSelect("f_c", appendNewOpt(d.categories, "Новая категория"), it.Категория || "Общее", "onTaskCategorySelect(value)") + '</div>' +
+      '<div class="fg"><label>Категория</label>' + buildSelect("f_c", appendNewOpt(d.categories, "Новая категория"), it.Категория || "Общее", "onTaskCategorySelect(value)", "", "categories") + '</div>' +
       '<div class="fg"><label>Исполнитель</label>' + taskEmpFieldHtml("f_e", it.Исполнитель, d) + '</div>' +
       '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" oninput="cardDirty=true;refreshFormSummary()" />' + taskQuickDateRowHtml("f_d") + '</div>' +
       '<div class="fg"><label>Списки</label><div id="taskListsField">' + taskListsFieldHtml() + '</div></div>' +
@@ -4016,7 +4031,7 @@ function openEdit(sh, idx, isNewFlag) {
       cardOpen +
       '<div class="ta-wrap"><textarea class="fc" id="f_c" maxlength="1000" placeholder="Комментарий..." oninput="autoGrow(this)">' + esc(it.Комментарий || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.Комментарий || "").length + ' / 1000</span></div>' +
       panelOpenTag +
-      '<div class="fg"><label>Сотрудник</label>' + buildSelect("f_e", appendNewOpt(d.employees, "Новый исполнитель"), it.Сотрудник, "onTaskEmpSelect(value)") + '</div>' +
+      '<div class="fg"><label>Сотрудник</label>' + buildSelect("f_e", appendNewOpt(d.employees, "Новый исполнитель"), it.Сотрудник, "onTaskEmpSelect(value)", "", "employees") + '</div>' +
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыОтпуска, it.Статус || "Черновик", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Дней</label><input type="number" inputmode="numeric" min="1" class="fc" id="f_n" value="' + (it.КоличествоДней || 1) + '" oninput="onVacDaysInput()" onchange="onVacDaysInput()" /></div></div>' +
       '<div class="row2"><div class="fg"><label>Начало</label><input type="date" class="fc" id="f_d1" value="' + toInD(it.ДатаНачала) + '" onchange="onVacStartChange()" /></div><div class="fg"><label>Окончание</label><input type="date" class="fc" id="f_d2" value="' + toInD(it.ДатаОкончания) + '" onchange="onVacEndChange()" /></div></div>' +
       panelCloseTag + '</div>' +
@@ -4219,7 +4234,7 @@ function taskEmpFieldHtml(id, current, d) {
   var opts = [{ v: "", l: "Без сотрудника" }].concat(appendNewOpt((d && d.employees) || [], "Новый исполнитель"));
   var val = String(current || "").trim();
   return '<div class="emp-select-wrap' + (val ? " has-val" : "") + '" id="wrap_' + id + '">' +
-    buildSelect(id, opts, val, "onTaskEmpSelect(value)") +
+    buildSelect(id, opts, val, "onTaskEmpSelect(value)", "", "employees") +
     '<button type="button" class="emp-clear" title="Без сотрудника" aria-label="Очистить сотрудника" onclick="clearTaskEmp(\'' + id + '\')">' + X_SVG + '</button></div>';
 }
 function syncTaskEmpClear(selectId) {
@@ -4305,7 +4320,7 @@ function confirmClearAll(ok) {
   var ov = document.getElementById("askOv"); if (ov) ov.classList.remove("show");
   if (!ok) return;
   appData = JSON.parse(JSON.stringify(EMPTY));
-  ["md_data", "md_sheet_ts", "md_sync_ts", "md_sync_history", "md_conflicts"].forEach(function(k) { try { localStorage.removeItem(k); } catch (e) {} });
+  ["md_data", "md_sheet_ts", "md_sync_ts", "md_sync_history", "md_conflicts", "md_visits"].forEach(function(k) { try { localStorage.removeItem(k); } catch (e) {} });
   renderCurrentTab(); showToast("Кэш очищен");
 }
 /* ---------- Связи списков с делами ---------- */
@@ -4412,8 +4427,8 @@ function removeTaskListDraft(listId) {
   refreshTaskListsField();
   refreshFormSummary();
 }
-function createTaskListFromModal() {
-  openValuePrompt("Новый список", "Название списка", "", "Например: В дорогу, Документы", function(name) {
+function createTaskListFromModal(prefill) {
+  openValuePrompt("Новый список", "Название списка", String(prefill || "").trim().slice(0, 200), "Например: В дорогу, Документы", function(name) {
     if (name === null) return;
     var title = String(name || "").trim().slice(0, 200) || "Новый список";
     if (!Array.isArray(appData.Buy)) appData.Buy = [];
@@ -4499,8 +4514,8 @@ function removeBuyTaskDraft(taskId) {
   refreshBuyTasksField();
   refreshBuyLinkedLine();
 }
-function createBuyTaskFromListModal() {
-  openValuePrompt("Новое дело", "Текст дела", "", "Например: Взять загранпаспорт и билеты", function(name) {
+function createBuyTaskFromListModal(prefill) {
+  openValuePrompt("Новое дело", "Текст дела", String(prefill || "").trim().slice(0, 1000), "Например: Взять загранпаспорт и билеты", function(name) {
     if (name === null) return;
     var text = String(name || "").trim().slice(0, 1000) || "Новое дело";
     var tz0 = getTZNow(), now = fmtRuDT(tz0), day0 = fmtRuDT(new Date(tz0.getFullYear(), tz0.getMonth(), tz0.getDate(), 0, 0, 0));
@@ -4597,7 +4612,7 @@ function cardBuy(it) {
   }
   if (it.Напоминание) p += reminderPillHtml("Buy", String(it.Идентификатор || ""));
   var done = it.Статус === "Завершен" || it.Статус === "Отменен";
-  var cntHtml = '<div class="buy-card-count' + (bought ? "" : " zero") + '" title="Отмечено в списке">' + BUY_CHECK_SVG + '<span>' + bought + ' из ' + total + '</span></div>';
+  var cntHtml = '<div class="buy-card-count' + (bought ? "" : " zero") + '" title="Выполнено в списке">' + BUY_CHECK_SVG + '<span>' + bought + ' из ' + total + '</span></div>';
   return wrapSwipe('<div class="buy-card-top"><div class="card-title">' + esc(it.Название || "Новый список") + '</div>' + cntHtml + '</div><div class="pills">' + p + '</div>', "Buy", it._i, done, selectedSet.has(it._i), "");
 }
 function renderBuyDayStacks(items) {
@@ -4705,9 +4720,9 @@ function buyRowHtml(x, idx) {
   var cls = "buy-row" + (bought ? " bought" : "") + (canceled ? " canceled" : "") + (selected ? " selected" : "");
   return '<div class="buy-row-wrap" data-brow="' + idx + '" data-buid="' + esc(id) + '">' +
     '<div class="buy-row-acts left"><button type="button" class="buy-row-btn cancel" title="Отменить пункт" aria-label="Отменить пункт" onclick="cancelBuyItem(' + idx + ',event)"><span>' + SW_ICONS.cancel + '</span></button><button type="button" class="buy-row-btn del" title="Удалить пункт" aria-label="Удалить пункт" onclick="deleteBuyItem(' + idx + ',event)"><span>' + SW_ICONS.trash + '</span></button></div>' +
-    '<div class="buy-row-acts right"><button type="button" class="buy-row-btn copy" title="Копировать пункт" aria-label="Копировать пункт" onclick="copyBuyItem(' + idx + ',event)"><span>' + SW_ICONS.copyExp + '</span></button><button type="button" class="buy-row-btn bought" title="Отметить" aria-label="Отметить" onclick="buyBoughtItem(' + idx + ',event)"><span>' + SW_ICONS.done + '</span></button></div>' +
+    '<div class="buy-row-acts right"><button type="button" class="buy-row-btn copy" title="Копировать пункт" aria-label="Копировать пункт" onclick="copyBuyItem(' + idx + ',event)"><span>' + SW_ICONS.copyExp + '</span></button><button type="button" class="buy-row-btn bought" title="Выполнить" aria-label="Выполнить" onclick="buyBoughtItem(' + idx + ',event)"><span>' + SW_ICONS.done + '</span></button></div>' +
     '<div class="' + cls + '" data-bidx="' + idx + '">' +
-      '<button type="button" class="buy-check' + (bought ? " on" : "") + (canceled ? " canceled" : "") + '" onclick="toggleBuyItem(' + idx + ',event)" aria-label="Отметить" title="' + (canceled ? "Вернуть" : bought ? "Снять отметку" : "Отметить") + '">' + checkIco + '</button>' +
+      '<button type="button" class="buy-check' + (bought ? " on" : "") + (canceled ? " canceled" : "") + '" onclick="toggleBuyItem(' + idx + ',event)" aria-label="Выполнить" title="' + (canceled ? "Вернуть" : bought ? "Снять выполнение" : "Выполнить") + '">' + checkIco + '</button>' +
       '<div class="buy-row-main"><div class="buy-row-name">' + esc(x.Товар || "Без названия") + '</div><div class="buy-row-qty">' + esc(buyQtyText(x)) + '</div></div>' +
     '</div></div>';
 }
@@ -4734,7 +4749,7 @@ function renderBuyListModal(animate, focusQuick) {
     var itemsHtml = g.items.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
     rowsHtml += hdrHtml + '<div class="buy-group-rows">' + itemsHtml + '</div>';
   });
-  if (data.bought.length) rowsHtml += '<div class="buy-group-hdr bought-hdr"><span>Отмечено</span><span class="exp-group-count">' + data.bought.length + '</span></div>' + data.bought.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
+  if (data.bought.length) rowsHtml += '<div class="buy-group-hdr bought-hdr"><span>Выполнено</span><span class="exp-group-count">' + data.bought.length + '</span></div>' + data.bought.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
   if (data.canceled.length) rowsHtml += '<div class="buy-group-hdr canceled-hdr"><span>Отменено</span><span class="exp-group-count">' + data.canceled.length + '</span></div>' + data.canceled.map(function(r) { return buyRowHtml(r.x, r.i); }).join("");
   if (!rowsHtml) rowsHtml = '<div class="buy-empty">Список пуст — добавьте пункт кнопкой «+»</div>';
   var d = buyCtx.draft;
@@ -5012,8 +5027,8 @@ function renderBuyItemModal() {
   m.innerHTML = '<div class="m-head"><h2>' + (buyCtx.itemNew ? "Новый пункт" : "Пункт") + '</h2><div class="m-head-acts"><button type="button" class="close-round" title="Назад" onclick="returnToBuyList()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card"><div class="adv-body buy-item-form">' +
       '<div class="fg"><label>Пункт списка</label><div class="sugg-wrap"><textarea class="fc buy-item-name" id="bi_name" maxlength="2000" rows="3" placeholder="Например: паспорт, зарядное устройство..." data-sugg-box="sugg_bi_name" autocomplete="off" oninput="buyItemField(\'Товар\',this.value);autoGrowBuyItem(this);inlineSuggUpdate(this,\'product\')">' + esc(d.Товар || "") + '</textarea><div class="inline-sugg" id="sugg_bi_name"></div></div></div>' +
-      '<div class="row2"><div class="fg"><label>Количество</label><input type="text" inputmode="decimal" class="fc" id="bi_qty" value="' + esc(String(d.Количество || 1)) + '" oninput="buyItemField(\'Количество\',this.value)" /></div><div class="fg"><label>Единица</label>' + buildSelect("bi_unit", unitList, d.Единица || "", "onBuyUnitSelect(value)") + '</div></div>' +
-      '<div class="fg"><label>Группа</label>' + buildSelect("bi_place", buyPlaceOptions(d.Место || ""), d.Место || "", "buyItemPlaceChange(value)") + '</div>' +
+      '<div class="row2"><div class="fg"><label>Количество</label><input type="text" inputmode="decimal" class="fc" id="bi_qty" value="' + esc(String(d.Количество || 1)) + '" oninput="buyItemField(\'Количество\',this.value)" /></div><div class="fg"><label>Единица</label>' + buildSelect("bi_unit", unitList, d.Единица || "", "onBuyUnitSelect(value)", "", "buyUnits") + '</div></div>' +
+      '<div class="fg"><label>Группа</label>' + buildSelect("bi_place", buyPlaceOptions(d.Место || ""), d.Место || "", "buyItemPlaceChange(value)", "", "buyPlaces") + '</div>' +
     '</div></div>' +
     '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveBuyItem()">' + (buyCtx.itemNew ? "Создать" : "Сохранить") + '</button></div>';
   openModalSheet();
@@ -5119,10 +5134,10 @@ function applyBuyPendingType(item, type) {
 }
 function buyPendingLabel(type) {
   if (type === "delete") return { text: "Удалено", cls: "err" };
-  if (type === "bought") return { text: "Отмечено", cls: "ok" };
+  if (type === "bought") return { text: "Выполнено", cls: "ok" };
   if (type === "cancel") return { text: "Отменено", cls: "warn" };
   if (type === "restore") return { text: "Возвращено", cls: "warn" };
-  return { text: "Не отмечено", cls: "warn" };
+  return { text: "Не выполнено", cls: "warn" };
 }
 function clearBuyPendingTimers() {
   Object.keys(buyPending || {}).forEach(function(id) {
@@ -6321,7 +6336,7 @@ function reminderTexts(kind, item) {
     var word = (n % 10 === 1 && n % 100 !== 11) ? "пункт" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "пункта" : "пунктов");
     return {
       title: String(item.Название || "Новый список"),
-      body: n ? ("Осталось отметить: " + n + " " + word + (places.length ? " (" + places.join(", ") + ")" : "")) : "Все пункты отмечены или список пуст"
+      body: n ? ("Осталось выполнить: " + n + " " + word + (places.length ? " (" + places.join(", ") + ")" : "")) : "Все пункты выполнены или список пуст"
     };
   }
   return { title: String(item.Категория || "Дело"), body: String(item.ТекстДела || "Напоминание") };
@@ -7035,15 +7050,27 @@ function initDockSwipe() {
   dock.addEventListener("touchend", end, { passive: true });
   dock.addEventListener("touchcancel", function() { tracking = false; }, { passive: true });
 }
+function trackAppVisit() {
+  try {
+    var info = mdVisitInfo();
+    var dayChanged = !!(window.__mdVisitDay && window.__mdVisitDay !== info.todayKey);
+    window.__mdVisitDay = info.todayKey;
+    if (dayChanged && currentTab === "Today" && !document.body.classList.contains("form-open")) renderCurrentTab();
+  } catch (e) {}
+}
 (function startApp() {
   try { if (window.history && "scrollRestoration" in window.history) window.history.scrollRestoration = "manual"; } catch (e) {}
   try { window.scrollTo(0, 0); } catch (e) {}
   window.addEventListener("load", function() { try { window.scrollTo(0, 0); } catch (e) {} });
-  window.addEventListener("pageshow", function() { try { window.scrollTo(0, 0); } catch (e) {} });
+  window.addEventListener("pageshow", function() { try { window.scrollTo(0, 0); } catch (e) {} trackAppVisit(); });
+  window.addEventListener("focus", function() { trackAppVisit(); });
+  document.addEventListener("visibilitychange", function() { if (!document.hidden) trackAppVisit(); });
+  setInterval(function() { trackAppVisit(); }, 60000);
   applyThemeDynamic(false);
   if (typeof updateReminderBadge === "function") updateReminderBadge();
   var sp = document.getElementById("splash");
   window.__initialSyncPending = true;
+  trackAppVisit();
   renderCurrentTab();
   syncTabUI(currentTab);
   initLockScreen();

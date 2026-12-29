@@ -85,7 +85,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261229b";
+var APP_VER = "20261230a";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -200,6 +200,61 @@ function getTZNow() {
   var tz = appSettings.tz;
   if (tz === undefined || tz === null || tz === "") tz = 3;
   return new Date(utc + Number(tz) * 3600000);
+}
+/* ---------- Ежедневные входы в приложение (последние 7 дней) ---------- */
+var VISITS_KEY = "md_visits";
+function mdTZDateKey(ts) {
+  var d = new Date(ts), utc = d.getTime() + d.getTimezoneOffset() * 60000;
+  var tz = appSettings.tz;
+  if (tz === undefined || tz === null || tz === "") tz = 3;
+  var z = new Date(utc + Number(tz) * 3600000);
+  return z.getFullYear() + "-" + pad2(z.getMonth() + 1) + "-" + pad2(z.getDate());
+}
+function mdReadVisits() {
+  try {
+    var a = JSON.parse(localStorage.getItem(VISITS_KEY) || "[]");
+    return Array.isArray(a) ? a.filter(function(x) { return typeof x === "number" && isFinite(x); }) : [];
+  } catch (e) { return []; }
+}
+function mdWriteVisits(a) {
+  try { localStorage.setItem(VISITS_KEY, JSON.stringify(a || [])); } catch (e) {}
+}
+function mdRecordVisit(ts) {
+  ts = typeof ts === "number" ? ts : Date.now();
+  var key = mdTZDateKey(ts), arr = mdReadVisits(), has = false;
+  for (var i = arr.length - 1; i >= 0; i--) { if (mdTZDateKey(arr[i]) === key) { has = true; break; } }
+  if (has) return false;
+  arr.push(ts);
+  arr.sort(function(a, b) { return a - b; });
+  if (arr.length > 400) arr = arr.slice(arr.length - 400);
+  mdWriteVisits(arr);
+  return true;
+}
+function mdVisitInfo() {
+  mdRecordVisit();
+  var now = getTZNow(), set = {};
+  mdReadVisits().forEach(function(ts) { set[mdTZDateKey(ts)] = 1; });
+  var todayKey = now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate());
+  set[todayKey] = 1;
+  function keyAt(off) {
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off);
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+  var days = [];
+  for (var off = -6; off <= 0; off++) {
+    var dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off), k = keyAt(off);
+    days.push({ key: k, visited: !!set[k], isFuture: false, isToday: off === 0, date: dd });
+  }
+  var tm = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  days.push({ key: keyAt(1), visited: false, isFuture: true, isToday: false, date: tm });
+  var streak = 0, cur = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  while (streak < 400) {
+    var kk = cur.getFullYear() + "-" + pad2(cur.getMonth() + 1) + "-" + pad2(cur.getDate());
+    if (!set[kk]) break;
+    streak++;
+    cur.setDate(cur.getDate() - 1);
+  }
+  return { days: days, streak: streak, todayKey: todayKey };
 }
 function resolveEffectiveTheme() {
   if (themeMode === "light" || themeMode === "dark") return themeMode;
@@ -801,21 +856,46 @@ function cselResetSearch(box) {
   if (inp) { inp.value = ""; try { inp.blur(); } catch (e) {} }
   box.querySelectorAll(".csel-opt").forEach(function(o) {
     o.classList.remove("csel-hidden");
+    o.removeAttribute("data-new-value");
     var lbl = o.getAttribute("data-label");
     var sp = cselOptLabelEl(o);
     if (sp && lbl !== null) sp.innerHTML = esc(lbl);
   });
 }
+function cselNewOptText(base, q) {
+  q = String(q || "").trim();
+  if (!q) return base || "";
+  var shown = q.length > 42 ? q.slice(0, 41) + "…" : q;
+  return '+ Создать «' + shown + '»';
+}
 function cselFilterList(box) {
   if (!box) return;
   var inp = box.querySelector(".csel-search"); if (!inp) return;
   var q = String(inp.value || "").trim(), nq = cselNorm(q);
+  var exact = false;
+  if (nq) {
+    box.querySelectorAll(".csel-opt").forEach(function(o) {
+      if (exact || o.getAttribute("data-v") === "__new__") return;
+      var lbl = o.getAttribute("data-label");
+      if (lbl !== null && cselNorm(lbl) === nq) exact = true;
+    });
+  }
   box.querySelectorAll(".csel-opt").forEach(function(o) {
     var isNew = o.getAttribute("data-v") === "__new__";
     var sp = cselOptLabelEl(o);
     var lbl = o.getAttribute("data-label");
     if (lbl === null && sp) { lbl = sp.textContent; o.setAttribute("data-label", lbl); }
-    if (isNew) { o.classList.remove("csel-hidden"); if (sp) sp.innerHTML = esc(lbl || ""); return; }
+    if (isNew) {
+      o.classList.remove("csel-hidden");
+      if (q && !exact) {
+        o.setAttribute("data-new-value", q.slice(0, 200));
+        if (sp) sp.innerHTML = esc(cselNewOptText(lbl, q));
+      } else {
+        o.removeAttribute("data-new-value");
+        if (sp) sp.innerHTML = esc(lbl || "");
+      }
+      return;
+    }
     var match = !nq || cselNorm(lbl).indexOf(nq) !== -1;
     o.classList.toggle("csel-hidden", !match);
     if (sp) sp.innerHTML = match ? cselHighlightHtml(lbl, q) : esc(lbl || "");
@@ -831,7 +911,17 @@ function cselSearchKey(ev, inp) {
     box.classList.remove("open", "drop-up"); cselResetSearch(box);
   } else if (ev.key === "Enter") {
     ev.preventDefault(); ev.stopPropagation();
-    var opt = box.querySelector('.csel-opt:not(.csel-new):not(.csel-hidden)');
+    var nq = cselNorm(String(inp.value || "").trim());
+    var exactOpt = null;
+    if (nq) {
+      box.querySelectorAll(".csel-opt:not(.csel-new):not(.csel-hidden)").forEach(function(o) {
+        if (exactOpt) return;
+        if (cselNorm(o.getAttribute("data-label") || "") === nq) exactOpt = o;
+      });
+    }
+    var newOpt = box.querySelector('.csel-opt.csel-new:not(.csel-hidden)');
+    var typedNew = newOpt && newOpt.getAttribute("data-new-value") ? newOpt : null;
+    var opt = exactOpt || ((nq && typedNew) ? null : box.querySelector('.csel-opt:not(.csel-new):not(.csel-hidden)')) || typedNew;
     if (opt) {
       if (box.classList.contains("multi")) { try { opt.click(); } catch (e) {} }
       else pickCSel(opt, ev);
@@ -853,7 +943,7 @@ function cselEnsureSearch(box) {
   if (arr) btn.insertBefore(inp, arr); else btn.appendChild(inp);
   return inp;
 }
-function buildSelect(id, items, curVal, onChg, styleStr) {
+function buildSelect(id, items, curVal, onChg, styleStr, dictKind) {
   var raw = (items || []).map(function(x) { return typeof x === "object" ? x : { v: String(x), l: String(x) }; });
   var newLabel = "", hasNew = false, list = [];
   raw.forEach(function(o) {
@@ -872,12 +962,13 @@ function buildSelect(id, items, curVal, onChg, styleStr) {
   var idAttr = id ? ' id="' + id + '"' : '';
   var chAttr = onChg ? ' data-chg="' + esc(onChg) + '"' : '';
   var stAttr = styleStr ? ' style="' + styleStr + '"' : '';
+  var dictAttr = dictKind ? ' data-dict="' + esc(dictKind) + '"' : '';
   var optsHtml = list.map(function(o) {
     var isNew = o.v === "__new__";
     var isS = !isNew && o.v === cur.v;
     return '<div class="csel-opt' + (isNew ? ' csel-new' : '') + (isS ? ' sel' : '') + '" data-v="' + esc(o.v) + '" data-label="' + esc(o.l) + '" onclick="pickCSel(this,event)"><span class="csel-lbl">' + esc(o.l) + '</span><span class="csel-opt-acts">' + (isS ? '<span class="csel-chk">✓</span>' : '') + (isNew ? '<span class="csel-plus">+</span>' : '') + '</span></div>';
   }).join("");
-  return '<div class="csel"' + stAttr + '><input type="hidden"' + idAttr + ' value="' + esc(cur.v) + '"' + chAttr + ' /><div class="csel-btn" role="button" tabindex="0" onclick="toggleCSel(this,event)"><span class="csel-val">' + esc(cur.l) + '</span><input type="text" class="csel-search" autocomplete="off" spellcheck="false" placeholder="Поиск..." aria-label="Поиск" onclick="cselSearchClick(event)" oninput="cselFilterList(this.closest(\'.csel\'))" onkeydown="cselSearchKey(event,this)" /><svg class="csel-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div><div class="csel-list">' + optsHtml + '</div></div>';
+  return '<div class="csel"' + dictAttr + stAttr + '><input type="hidden"' + idAttr + ' value="' + esc(cur.v) + '"' + chAttr + ' /><div class="csel-btn" role="button" tabindex="0" onclick="toggleCSel(this,event)"><span class="csel-val">' + esc(cur.l) + '</span><input type="text" class="csel-search" autocomplete="off" spellcheck="false" placeholder="Поиск..." aria-label="Поиск" onclick="cselSearchClick(event)" oninput="cselFilterList(this.closest(\'.csel\'))" onkeydown="cselSearchKey(event,this)" /><svg class="csel-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div><div class="csel-list">' + optsHtml + '</div></div>';
 }
 function toggleCSel(btn, ev) {
   if (ev) ev.stopPropagation();
@@ -904,15 +995,47 @@ function toggleCSel(btn, ev) {
     cselResetSearch(box);
   }
 }
+function cselSetNewValue(box, val) {
+  var inp = box.querySelector("input[type=hidden]");
+  if (inp) inp.value = val;
+  box.querySelectorAll(".csel-opt").forEach(function(o) { o.classList.remove("sel"); var c = o.querySelector(".csel-chk"); if (c) c.remove(); });
+  var list = box.querySelector(".csel-list"), opt = null;
+  if (list) {
+    list.querySelectorAll(".csel-opt").forEach(function(o) {
+      if (!opt && o.getAttribute("data-v") !== "__new__" && String(o.getAttribute("data-v") || "") === val) opt = o;
+    });
+    if (!opt) {
+      opt = document.createElement("div");
+      opt.className = "csel-opt sel";
+      opt.setAttribute("data-v", val); opt.setAttribute("data-label", val);
+      opt.setAttribute("onclick", "pickCSel(this,event)");
+      var sp = document.createElement("span"); sp.className = "csel-lbl"; sp.textContent = val; opt.appendChild(sp);
+      var acts = document.createElement("span"); acts.className = "csel-opt-acts"; acts.innerHTML = '<span class="csel-chk">✓</span>'; opt.appendChild(acts);
+      var newOpt = list.querySelector(".csel-opt.csel-new");
+      if (newOpt) list.insertBefore(opt, newOpt); else list.appendChild(opt);
+    } else {
+      opt.classList.add("sel");
+      cselAddCheck(opt);
+    }
+  }
+  var lbl = box.querySelector(".csel-val");
+  if (lbl) lbl.textContent = val;
+}
 function pickCSel(opt, ev) {
   if (ev) ev.stopPropagation();
   var box = opt.closest(".csel"), inp = box.querySelector("input[type=hidden]"), val = opt.getAttribute("data-v");
   if (inp) inp.setAttribute("data-prev", inp.value);
   var fn = inp ? inp.getAttribute("data-chg") : "";
+  var typedNew = (val === "__new__") ? String(opt.getAttribute("data-new-value") || "").trim().slice(0, 200) : "";
   box.classList.remove("open", "drop-up");
   cselResetSearch(box);
   if (val === "__new__") {
-    if (fn) (new Function("value", fn))(val);
+    if (typedNew) {
+      var dk = box.getAttribute("data-dict");
+      if (dk && typeof addDictValue === "function") { var added = addDictValue(dk, typedNew); if (added) typedNew = added; }
+      cselSetNewValue(box, typedNew);
+      if (fn) (new Function("value", fn))(typedNew);
+    } else if (fn) (new Function("value", fn))(val);
     return;
   }
   if (inp) inp.value = val;
@@ -993,11 +1116,15 @@ function toggleMultiCSel(opt, ev, fnName) {
 function multiCSelNew(opt, ev, fnName) {
   if (ev) { ev.stopPropagation(); }
   var box = opt && opt.closest ? opt.closest(".csel") : null;
+  var typedNew = opt ? String(opt.getAttribute("data-new-value") || "").trim().slice(0, 200) : "";
   if (box) {
     box.classList.remove("open", "drop-up");
     cselResetSearch(box);
   }
-  if (fnName && typeof window[fnName] === "function") window[fnName]();
+  if (fnName && typeof window[fnName] === "function") {
+    if (typedNew) window[fnName](typedNew);
+    else window[fnName]();
+  }
 }
 function buildMultiSelect(id, items, selectedVals, toggleFnName, newFnName, newLabel, emptyLabel, chipsHostId) {
   var selected = (selectedVals || []).map(function(x) { return String(x == null ? "" : x).trim(); }).filter(function(x) { return !!x; });
@@ -2708,7 +2835,7 @@ function fireTaskReminder(t, kind) {
     goods.forEach(function(x) { var p = String(x.Место || "").trim(); if (p && !seen[p]) { seen[p] = 1; places.push(p); } });
     var n = goods.length;
     var word = (n % 10 === 1 && n % 100 !== 11) ? "пункт" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "пункта" : "пунктов");
-    body = n ? ("Осталось отметить: " + n + " " + word + (places.length ? " (" + places.join(", ") + ")" : "")) : "Все пункты отмечены или список пуст";
+    body = n ? ("Осталось выполнить: " + n + " " + word + (places.length ? " (" + places.join(", ") + ")" : "")) : "Все пункты выполнены или список пуст";
   } else {
     title = String(t.Категория || "Дело");
     body = String(t.ТекстДела || "Напоминание");
@@ -2740,7 +2867,7 @@ function reminderTextsCore(kind, item) {
     goods.forEach(function(x) { var p = String(x.Место || "").trim(); if (p && !seen[p]) { seen[p] = 1; places.push(p); } });
     var n = goods.length;
     var word = (n % 10 === 1 && n % 100 !== 11) ? "пункт" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "пункта" : "пунктов");
-    return { title: String(item.Название || "Новый список"), body: n ? ("Осталось отметить: " + n + " " + word + (places.length ? " (" + places.join(", ") + ")" : "")) : "Все пункты отмечены или список пуст" };
+    return { title: String(item.Название || "Новый список"), body: n ? ("Осталось выполнить: " + n + " " + word + (places.length ? " (" + places.join(", ") + ")" : "")) : "Все пункты выполнены или список пуст" };
   }
   return { title: String(item.Категория || "Дело"), body: String(item.ТекстДела || "Напоминание") };
 }
