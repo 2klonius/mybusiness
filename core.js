@@ -20,6 +20,10 @@
   };
 })();
 
+var TRANSPORT_RATE_DEFAULT_SCHEDULE = {
+  metroBus: [{ from: "2026-01-02", amount: 75 }, { from: "2027-01-02", amount: 84 }],
+  mcd: [{ from: "2026-01-02", amount: 102 }, { from: "2027-01-02", amount: 116 }]
+};
 var EMPTY = { All: [], Notes: [], Vacations: [], Expenses: [], Buy: [] };
 var appData = JSON.parse(localStorage.getItem("md_data") || "null") || JSON.parse(JSON.stringify(EMPTY));
 ["All", "Notes", "Vacations", "Expenses", "Buy"].forEach(function(k) { if (!Array.isArray(appData[k])) appData[k] = []; });
@@ -51,7 +55,17 @@ if (["normal", "compact"].indexOf(appSettings.density) === -1) appSettings.densi
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
 if (!appSettings.transportRates || typeof appSettings.transportRates !== "object") appSettings.transportRates = {};
-["metroBus", "mcd"].forEach(function(k) { if (!Array.isArray(appSettings.transportRates[k])) appSettings.transportRates[k] = []; });
+(function seedTransportRates() {
+  var seeded = false;
+  ["metroBus", "mcd"].forEach(function(k) {
+    if (!Array.isArray(appSettings.transportRates[k])) appSettings.transportRates[k] = [];
+    if (!appSettings.transportRates[k].length) {
+      appSettings.transportRates[k] = (TRANSPORT_RATE_DEFAULT_SCHEDULE[k] || []).map(function(x) { return { from: x.from, amount: x.amount }; });
+      seeded = true;
+    }
+  });
+  if (seeded) { try { localStorage.setItem("md_cfg", JSON.stringify(appSettings)); } catch (e) {} }
+})();
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 (function cleanupOldCfg() {
   var dirty = false;
@@ -87,7 +101,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261230e";
+var APP_VER = "20261230f";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -259,8 +273,15 @@ function mdVisitInfo() {
   return { days: days, streak: streak, todayKey: todayKey };
 }
 /* ---------- Тарифы транспорта: суммы с датой начала действия ---------- */
-var TRANSPORT_RATE_DEFAULTS = { metroBus: 84, mcd: 116 };
-function transportRateDefault(key) { return TRANSPORT_RATE_DEFAULTS[key] || 0; }
+function transportRateDefault(key, dateStr) {
+  var list = TRANSPORT_RATE_DEFAULT_SCHEDULE[key] || [];
+  if (!list.length) return 0;
+  var d = parseRuDate(dateStr) || getTZNow();
+  var dk = d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  var val = list[0].amount;
+  for (var i = 0; i < list.length; i++) if (list[i].from <= dk) val = list[i].amount;
+  return val;
+}
 function getTransportRates(key) {
   var raw = (appSettings.transportRates && Array.isArray(appSettings.transportRates[key])) ? appSettings.transportRates[key] : [];
   var map = {};
@@ -275,7 +296,7 @@ function getTransportRates(key) {
   return Object.keys(map).sort().map(function(from) { return { from: from, amount: map[from] }; });
 }
 function transportRateFor(key, dateStr) {
-  var def = transportRateDefault(key);
+  var def = transportRateDefault(key, dateStr);
   var list = getTransportRates(key);
   if (!list.length) return def;
   var d = parseRuDate(dateStr) || getTZNow();

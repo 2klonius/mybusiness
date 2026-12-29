@@ -3915,7 +3915,7 @@ function renderSettings(area) {
         '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
     '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)", "", "employees") + '</div></div></div>' +
     '<div class="card settings-card"><h3>Транспорт</h3>' +
-    '<div class="settings-note">Суммы для вида расхода «Транспорт» подставляются по дате расхода. Если дата расхода раньше указанной, используется предыдущий тариф (по умолчанию 84 и 116 ₽).</div>' +
+    '<div class="settings-note">Суммы для вида расхода «Транспорт» подставляются по дате расхода. Если дата расхода раньше указанной, используется предыдущий тариф (по умолчанию: с 02.01.2026 — 75 и 102 ₽, с 02.01.2027 — 84 и 116 ₽).</div>' +
     transportRateSettingsHtml() +
     '<div class="push-actions"><button type="button" class="btn btn-pri" onclick="saveTransportRatesFromSettings()">Сохранить тарифы</button></div></div>' +
     '<div class="card settings-card"><h3>Синхронизация и данные</h3><div class="settings-note">Обновлено: ' + esc(lastUpdTxt) + ' · версия ' + esc(APP_VER) + '</div>' +
