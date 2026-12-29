@@ -3761,3 +3761,45 @@ html[data-theme="light"] .tcal-task {
 .tcal-task-time { flex: 0 0 auto; font-size: 10.5px; font-weight: 850; line-height: 1.3; color: var(--tcal-c, var(--acc)); font-variant-numeric: tabular-nums; }
 .tcal-task-cat { flex: 0 1 auto; min-width: 0; font-size: 10px; font-weight: 700; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tcal-task-title { flex: 0 0 auto; width: 100%; min-width: 0; font-size: 12.5px; font-weight: 750; line-height: 1.3; color: var(--txt); word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ================= 20261230i: тёмные поверхности чёрные/нейтральные, плотнее группы сотрудников, тёмные подложки стопок в светлой теме ================= */
+html[data-theme="dark"], html[data-accent="orange"][data-theme="dark"] {
+  --bg: #000000;
+  --bg-rgb: 0, 0, 0;
+  --bg-grad: #000000;
+  --hdr: rgba(0, 0, 0, 0.82);
+  --card: #000000;
+  --card-solid: #000000;
+  --card-line: rgba(255, 255, 255, 0.16);
+  --card-brd: rgba(255, 255, 255, 0.24);
+  --card-back-1: #0B0B0C;
+  --card-back-2: #151517;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  --modal-bg: #0B0B0C;
+  --dd-bg: #1C1C1E;
+  --panel: #141416;
+  --panel-2: #1E1E21;
+  --field-bg: #242427;
+  --field-brd: rgba(255, 255, 255, 0.18);
+  --inp: #1E1E21;
+  --pill-bg: rgba(255, 255, 255, 0.10);
+  --tab-bg: rgba(16, 16, 18, 0.88);
+  --sel-blue: #A8D0EA;
+  --sel-bg: rgba(168, 208, 234, 0.20);
+  --sel-card: #1B1B1E;
+  --modal-veil: rgba(0, 0, 0, 0.70);
+  --modal-veil-rgb: 11, 11, 12;
+  --btn-bg: rgba(26, 26, 28, 0.94);
+  --btn-brd: rgba(255, 255, 255, 0.20);
+  --dock-panel-bg: rgba(12, 12, 13, 0.96);
+  --dock-panel-brd: rgba(255, 255, 255, 0.18);
+  --glass-base: rgba(20, 20, 22, 0.58);
+}
+html[data-theme="dark"] .exp-today { background: #141416; border-color: rgba(255, 255, 255, 0.14); }
+html[data-theme="dark"] .tcal-day-body { background: rgba(255, 255, 255, 0.055); }
+html[data-theme="dark"] .tcal-lists-btn { background: rgba(255, 255, 255, 0.10); color: var(--txt); }
+html[data-theme="dark"] .tcal-lists-btn .tcal-untimed-num { background: var(--acc); }
+.all-lazy-list .grp-emp-wrap { margin-top: 0; }
+.all-lazy-list .grp-emp-wrap + .grp-emp-wrap .grp-emp { height: calc(var(--emp-h) - 4px); }
+html[data-theme="light"] .card-stack.task-stack.collapsed .stack-item:nth-child(2) .card { background: #2C2C2E; border-color: transparent; box-shadow: none; }
+html[data-theme="light"] .card-stack.task-stack.collapsed .stack-item:nth-child(3) .card { background: #1B1B1E; border-color: transparent; box-shadow: none; }
