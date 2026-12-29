@@ -1611,8 +1611,7 @@ function queueSheetChange(kind, action, data) {
   if (action === "delete") op.id = id; else op.item = data;
   q.push(op);
   writeGsQueue(q);
-  if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-  if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+  scheduleQueueUiRefresh();
   scheduleBackgroundFlush();
 }
 function queueSheetUpsert(kind, item) { if (item && item.Идентификатор) queueSheetChange(kind, "upsert", sheetItemFor(kind, item)); }
@@ -1632,8 +1631,7 @@ function queueSheetDelete(kind, itemOrId) {
   if (item) op.item = sheetItemFor(kind, item);
   q.push(op);
   writeGsQueue(q);
-  if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-  if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+  scheduleQueueUiRefresh();
   scheduleBackgroundFlush();
 }
 function queueTaskPush(item) { queueSheetUpsert("All", item); }
@@ -1658,32 +1656,59 @@ async function sendGsPayload(url, payload) {
   if (!j.ok) throw new Error(j.error || "ошибка записи в таблицу");
   return j;
 }
-var gsFlushPromise = null, gsFlushSchedule = null, gsFlushBlockedUntil = 0;
-function scheduleBackgroundFlush() {
+var GS_FLUSH_DELAY_MS = 6000;
+var gsFlushPromise = null, gsFlushSchedule = null, gsFlushBlockedUntil = 0, queueUiRefreshTimer = null;
+function isUiBusyForBackground() {
+  try {
+    if (document.body.classList.contains("form-open") || document.body.classList.contains("modal-open")) return true;
+  } catch (e) {}
+  return false;
+}
+function scheduleQueueUiRefresh() {
+  if (queueUiRefreshTimer) return;
+  queueUiRefreshTimer = setTimeout(function() {
+    queueUiRefreshTimer = null;
+    if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+    if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+  }, 120);
+}
+function scheduleBackgroundFlush(delayMs) {
   if (!navigator.onLine || !String(appSettings.gsheetWriteUrl || "").trim()) return;
   if (!anySyncEnabled()) return;
   if (gsFlushSchedule) clearTimeout(gsFlushSchedule);
+  var delay = Number(delayMs) > 0 ? Number(delayMs) : GS_FLUSH_DELAY_MS;
+  delay = Math.max(delay, gsFlushBlockedUntil - Date.now());
   gsFlushSchedule = setTimeout(function() {
     gsFlushSchedule = null;
     if (!navigator.onLine || !String(appSettings.gsheetWriteUrl || "").trim()) return;
-    flushGsQueue().then(function() {
-      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
-    }, function() {
-      if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
-      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
-    });
-  }, Math.max(3000, gsFlushBlockedUntil - Date.now()));
+    if (isUiBusyForBackground() || (typeof mdIsLocked === "function" && mdIsLocked())) {
+      scheduleBackgroundFlush(3000);
+      return;
+    }
+    var run = function() {
+      if (!navigator.onLine || isUiBusyForBackground()) { scheduleBackgroundFlush(3000); return; }
+      flushGsQueue(true).then(function() {
+        if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+        if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+      }, function() {
+        if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
+        if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+      });
+    };
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3000 });
+    else setTimeout(run, 0);
+  }, delay);
 }
-function flushGsQueue() {
+function flushGsQueue(silent) {
   if (gsFlushPromise) return gsFlushPromise;
   var p = (async function() {
     var initialQ = readGsQueue().filter(function(x) { return syncKindEnabled(x.kind || "All"); });
     if (!initialQ.length) return true;
     if (!navigator.onLine) throw new Error("нет сети");
+    if (silent && isUiBusyForBackground()) return false;
     var url = String(appSettings.gsheetWriteUrl || "").trim();
     if (!url) throw new Error("укажите URL для записи (Apps Script) в настройках");
-    var trackProgress = !syncProgress.active || syncProgress.kind === "upload";
+    var trackProgress = !silent && (!syncProgress.active || syncProgress.kind === "upload");
     var ownProgress = trackProgress && !syncProgress.active;
   if (ownProgress) syncProgressStart("upload", "Выгрузка изменений");
   var totalOps = initialQ.length, doneOps = 0, guard = 0, skippedOps = {};
@@ -2613,7 +2638,7 @@ async function syncSheetDataImpl(manual) {
   if (syncBusy) return false;
   if (mdIsLocked()) return false;
   if (!anySyncEnabled()) { if (manual && typeof showToast === "function") showToast("Синхронизация выключена"); return false; }
-  if (!manual && document.body.classList.contains("modal-open")) return false;
+  if (!manual && isUiBusyForBackground()) return false;
   if (!manual && typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
   if (!navigator.onLine) {
     onlineMode = false;
@@ -2719,8 +2744,10 @@ async function syncSheetDataImpl(manual) {
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (typeof updateReminderBadge === "function") updateReminderBadge();
     if (typeof checkDueReminders === "function") checkDueReminders();
-    if (currentTab === "Today" && typeof refreshTodayBackground === "function") refreshTodayBackground();
-    else if (["Today", "All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
+    if (!isUiBusyForBackground()) {
+      if (currentTab === "Today" && typeof refreshTodayBackground === "function") refreshTodayBackground();
+      else if (["Today", "All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
+    }
     syncProgressSet(100, "Готово");
     pushSyncHistory("download", true, "Данные обновлены · дел " + (appData.All || []).length + ", расходов " + (appData.Expenses || []).length);
     syncOk = true;
@@ -2993,10 +3020,17 @@ function buildPushRequest() {
 }
 function schedulePushSync() {
   if (!appSettings.pushEnabled || !pushBaseUrl()) return;
-  var req = buildPushRequest();
-  if (req.sig === pushGetSyncedSig()) return;
   if (pushSyncTimer) clearTimeout(pushSyncTimer);
-  pushSyncTimer = setTimeout(function() { pushSyncTimer = null; pushSyncNow(); }, 900);
+  pushSyncTimer = setTimeout(function() {
+    pushSyncTimer = null;
+    if (isUiBusyForBackground()) { schedulePushSync(); return; }
+    var run = function() {
+      if (isUiBusyForBackground()) { schedulePushSync(); return; }
+      pushSyncNow();
+    };
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3000 });
+    else setTimeout(run, 0);
+  }, 4000);
 }
 async function pushSyncNow() {
   if (!appSettings.pushEnabled) return false;
