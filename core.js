@@ -40,7 +40,7 @@ var GSHEET_BUY_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/1N6maU51Dt2
 var PUSH_WORKER_DEFAULT_URL = "https://my-business-push.2klonius.workers.dev";
 var DEFAULT_EMP = "Лисовский Максим Сергеевич";
 var appSettings = Object.assign({
-  tz: 3, defEmp: DEFAULT_EMP, faceIdEnabled: false, faceIdCredId: "",
+  defEmp: DEFAULT_EMP, faceIdEnabled: false, faceIdCredId: "",
   pinHash: "", pinSalt: "", pinCredId: "", gsheetUrl: GSHEET_DEFAULT_URL, gsheetWriteUrl: GSHEET_WRITE_URL,
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
   syncAll: false, syncExpenses: false, syncBuy: false,
@@ -216,18 +216,12 @@ function enforceStaleLock() {
   initLockScreen();
 }
 function getTZNow() {
-  var d = new Date(), utc = d.getTime() + d.getTimezoneOffset() * 60000;
-  var tz = appSettings.tz;
-  if (tz === undefined || tz === null || tz === "") tz = 3;
-  return new Date(utc + Number(tz) * 3600000);
+  return new Date();
 }
-/* ---------- Ежедневные входы в приложение (3 дня + сегодня + завтра) ---------- */
+/* ---------- Ежедневные входы в приложение ---------- */
 var VISITS_KEY = "md_visits";
 function mdTZDateKey(ts) {
-  var d = new Date(ts), utc = d.getTime() + d.getTimezoneOffset() * 60000;
-  var tz = appSettings.tz;
-  if (tz === undefined || tz === null || tz === "") tz = 3;
-  var z = new Date(utc + Number(tz) * 3600000);
+  var z = new Date(ts);
   return z.getFullYear() + "-" + pad2(z.getMonth() + 1) + "-" + pad2(z.getDate());
 }
 function mdReadVisits() {
@@ -3087,7 +3081,8 @@ function pushSetSyncedSig(sig) {
   try { if (sig) localStorage.setItem("md_push_sig", sig); else localStorage.removeItem("md_push_sig"); } catch (e) {}
 }
 function buildPushRequest() {
-  var base = pushBaseUrl(), clientId = getPushClientId(), tz = appSettings.tz;
+  var base = pushBaseUrl(), clientId = getPushClientId();
+  var tz = Math.round(-new Date().getTimezoneOffset() / 60 * 100) / 100;
   var reminders = pushNormalizedReminders();
   return { base: base, clientId: clientId, timezone: tz, reminders: reminders, sig: pushSignatureFor(base, clientId, tz, reminders) };
 }

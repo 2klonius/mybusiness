@@ -4099,7 +4099,6 @@ function deleteTransportRateFromSettings(key, from) {
 }
 function renderSettings(area) {
   var upd = localStorage.getItem("md_upd") || "не сохранялось";
-  var tzOpts = []; for (var z = -12; z <= 14; z++) tzOpts.push({ v: String(z), l: "UTC" + (z >= 0 ? "+" + z : z) + (z === 3 ? " (МСК)" : "") });
   var hourOpts = []; for (var hh = 0; hh <= 23; hh++) hourOpts.push({ v: String(hh), l: pad2(hh) + ":00" });
   var d = getDicts();
   var faceBtn = hasFace()
@@ -4124,7 +4123,7 @@ function renderSettings(area) {
     '<div class="fg"><label>Код-пароль из 4 цифр</label><div class="pin-set-row"><input type="password" inputmode="numeric" maxlength="4" class="fc" id="s_pin" placeholder="••••" autocomplete="new-password" /><button type="button" class="btn btn-pri" onclick="savePinFromSettings()">Сохранить</button></div></div></div>' +
     '<div class="card settings-card"><h3>Оформление и регион</h3>' +
         '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
-    '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)", "", "employees") + '</div></div>' +
+    '<div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)", "", "employees") + '</div>' +
     '<div class="row2"><div class="fg"><label>Светлая тема с</label>' + buildSelect("s_theme_light", hourOpts, String(appSettings.themeLightFrom), "setThemeLightFrom(value)") + '</div><div class="fg"><label>Тёмная тема с</label>' + buildSelect("s_theme_dark", hourOpts, String(appSettings.themeDarkFrom), "setThemeDarkFrom(value)") + '</div></div>' +
     '<div class="settings-note">Работает в режиме «Авто»: светлая тема действует от времени начала до времени начала тёмной.</div></div>' +
     '<div class="card settings-card"><h3>Транспорт</h3>' +
