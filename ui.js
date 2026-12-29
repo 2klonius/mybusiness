@@ -1284,13 +1284,13 @@ function openTodayHeroModal() {
   var now = getTZNow(), tKey = todayKeyOf(now);
   var info = mdVisitInfo();
   var shortWd = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
-  var visitRows = info.days.slice().reverse().map(function(v) {
+  var weekDays = info.days.map(function(v) {
     var d = v.date || now;
-    return '<div class="hero-visit-row ' + (v.visited ? 'ok' : 'miss') + '">' +
-      '<span class="hero-visit-dot">' + (v.visited ? '✓' : '×') + '</span>' +
-      '<span class="hero-visit-date">' + pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + '</span>' +
-      '<span class="hero-visit-wd">' + shortWd[d.getDay()] + '</span>' +
-      '<span class="hero-visit-status">' + (v.visited ? 'Вход выполнен' : 'Входа не было') + '</span>' +
+    var dateTxt = pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1);
+    var tip = dateTxt + ' (' + shortWd[d.getDay()] + ') — ' + (v.visited ? 'вход выполнен' : 'входа не было');
+    return '<div class="hero-week-day ' + (v.visited ? 'ok' : 'miss') + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
+      '<span class="hero-week-dot"></span>' +
+      '<span class="hero-week-date">' + dateTxt + '</span>' +
     '</div>';
   }).join('');
   var overdueCount = 0, dueTodayCount = 0, doneTodayCount = 0;
@@ -1317,8 +1317,8 @@ function openTodayHeroModal() {
   m.innerHTML = '<div class="m-head"><h2>Мой день</h2><button type="button" class="close-round" onclick="closeModal(true)" title="Закрыть" aria-label="Закрыть">' + X_SVG + '</button></div>' +
     '<div class="modal-body">' +
       '<div class="hero-info-section">' +
-        '<div class="hero-info-title"><span>Входы за последние 7 дней</span><span class="hero-info-streak">' + info.streak + ' ' + streakWord + ' без пропусков</span></div>' +
-        '<div class="hero-visit-list">' + visitRows + '</div>' +
+        '<div class="hero-info-streak-big"><b>' + info.streak + '</b><span>' + streakWord + ' без пропусков</span></div>' +
+        '<div class="hero-week-row">' + weekDays + '</div>' +
       '</div>' +
       '<div class="bento-hero-stats hero-info-stats">' +
         '<button type="button" class="bento-stat ' + (overdueCount ? 'urgent' : '') + '" onclick="closeModal(true);switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>' + overdueCount + '</b><small>просрочено</small></button>' +
