@@ -1372,11 +1372,11 @@ function renderTodayPage(area) {
   var visitBolt = '<svg class="bento-vbolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
   var heroHtml = '<section class="bento-card bento-hero">' +
     '<div class="bento-hero-top"><div class="bento-hero-copy"><div class="bento-hello">' + hello + '</div>' +
+      '<div class="bento-date">' + DAYS_RU[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_RU[now.getMonth()] + '</div>' +
       '<div class="bento-visits" role="group" aria-label="Входы в приложение за последние 4 дня и завтра">' +
         '<div class="bento-vdots">' + visitDots + '</div>' +
         '<div class="bento-vstreak" title="Дней без пропусков в приложении" aria-label="' + visitInfo.streak + ' ' + visitStreakWord + ' без пропусков в приложении"><b>' + visitInfo.streak + '</b>' + visitBolt + '</div>' +
-      '</div>' +
-      '<div class="bento-date">' + DAYS_RU[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_RU[now.getMonth()] + '</div></div>' +
+      '</div></div>' +
     '<div class="bento-ring" style="--p:' + pct + '" role="img" aria-label="Выполнено ' + pct + '%"><span><b>' + pct + '%</b></span></div></div>' +
     '<div class="bento-hero-stats">' +
       '<button type="button" class="bento-stat ' + (overdue.length ? 'urgent' : '') + '" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>' + overdue.length + '</b><small>просрочено</small></button>' +
