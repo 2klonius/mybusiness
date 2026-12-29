@@ -1008,19 +1008,24 @@ function todayCalDayHtml(day) {
         var bGoods = it.Товары || [], bBought = 0;
         bGoods.forEach(function(g) { if (g && g.Куплено && !g.Отменено) bBought++; });
         var bBtn = '<button type="button" class="tcal-task tcal-buy-task">' +
-          '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
+          '<span class="tcal-task-top">' +
+            '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
+            '<span class="tcal-task-cat">список · ' + bBought + ' из ' + bGoods.length + '</span>' +
+          '</span>' +
           '<span class="tcal-task-title">' + esc(it.Название || "Новый список") + '</span>' +
-          '<span class="tcal-task-cat">список · ' + bBought + ' из ' + bGoods.length + '</span>' +
         '</button>';
         html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(bBtn, "Buy", rec.idx, false, selectedSet.has(rec.idx), "tcal-card tcal-buy-card") + '</div>';
         return;
       }
       var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
       var working = it.СтатусДела === "В работе";
+      var tcat = String(it.Категория || "").trim();
       var tBtn = '<button type="button" class="tcal-task ' + pCls + (working ? ' is-working' : '') + '">' +
-        '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
+        '<span class="tcal-task-top">' +
+          '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
+          (tcat ? '<span class="tcal-task-cat">' + esc(tcat) + '</span>' : '') +
+        '</span>' +
         '<span class="tcal-task-title">' + esc(it.ТекстДела || "Без названия") + '</span>' +
-        (it.Категория ? '<span class="tcal-task-cat">' + esc(it.Категория) + '</span>' : '') +
         (working ? '<span class="prio-dot"></span>' : '') +
       '</button>';
       html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(tBtn, "All", rec.idx, false, selectedSet.has(rec.idx), "tcal-card") + '</div>';

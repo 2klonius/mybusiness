@@ -101,7 +101,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261230g";
+var APP_VER = "20261230h";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -381,7 +381,7 @@ function applyThemeDynamic(showMsg) {
   applyUiPrefs();
   applyDayAccent(eff);
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", eff === "light" ? "#F2F8FB" : "#0B161C");
+  if (meta) meta.setAttribute("content", eff === "light" ? "#ffffff" : "#000000");
   if (showMsg) showToast("Тема: " + (themeMode === "auto" ? "Авто (" + (eff === "light" ? "светлая" : "тёмная") + ")" : (eff === "light" ? "Светлая" : "Тёмная")));
 }
 function setAccentMode(a) {
