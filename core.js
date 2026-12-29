@@ -45,6 +45,7 @@ var appSettings = Object.assign({
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
   syncAll: false, syncExpenses: false, syncBuy: false,
   accent: "orange", uiStyle: "glass", density: "normal",
+  themeLightFrom: 7, themeDarkFrom: 18,
   pushUrl: PUSH_WORKER_DEFAULT_URL, pushEnabled: false,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
@@ -52,6 +53,9 @@ appSettings.accent = "orange";
 appSettings.uiStyle = "glass";
 ["syncAll", "syncExpenses", "syncBuy"].forEach(function(k) { appSettings[k] = appSettings[k] === true; });
 if (["normal", "compact"].indexOf(appSettings.density) === -1) appSettings.density = "normal";
+var __tl = Math.round(Number(appSettings.themeLightFrom)), __td = Math.round(Number(appSettings.themeDarkFrom));
+appSettings.themeLightFrom = (isFinite(__tl) && __tl >= 0 && __tl <= 23) ? __tl : 7;
+appSettings.themeDarkFrom = (isFinite(__td) && __td >= 0 && __td <= 23) ? __td : 18;
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
 if (!appSettings.transportRates || typeof appSettings.transportRates !== "object") appSettings.transportRates = {};
@@ -328,7 +332,11 @@ function deleteTransportRate(key, from) {
 function resolveEffectiveTheme() {
   if (themeMode === "light" || themeMode === "dark") return themeMode;
   var h = getTZNow().getHours();
-  return (h >= 7 && h < 20) ? "light" : "dark";
+  var lf = Number(appSettings.themeLightFrom), df = Number(appSettings.themeDarkFrom);
+  if (!isFinite(lf)) lf = 7;
+  if (!isFinite(df)) df = 18;
+  var isLight = (lf < df) ? (h >= lf && h < df) : (h >= lf || h < df);
+  return isLight ? "light" : "dark";
 }
 function applyUiPrefs() {
   var root = document.documentElement;
@@ -399,6 +407,22 @@ function setThemeMode(m) {
   themeMode = m; localStorage.setItem("md_theme_mode", m);
   applyThemeDynamic(true);
   if (currentTab === "Settings") renderCurrentTab();
+}
+function setThemeLightFrom(v) {
+  var h = Math.round(Number(v));
+  if (!isFinite(h) || h < 0 || h > 23) h = 7;
+  appSettings.themeLightFrom = h;
+  saveCfg();
+  applyThemeDynamic(false);
+  showToast("Светлая тема с " + pad2(h) + ":00");
+}
+function setThemeDarkFrom(v) {
+  var h = Math.round(Number(v));
+  if (!isFinite(h) || h < 0 || h > 23) h = 18;
+  appSettings.themeDarkFrom = h;
+  saveCfg();
+  applyThemeDynamic(false);
+  showToast("Тёмная тема с " + pad2(h) + ":00");
 }
 function pad2(n) { return n < 10 ? "0" + n : String(n); }
 function esc(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }

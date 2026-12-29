@@ -271,18 +271,25 @@
       req.onerror = function () {};
     } catch (e) {}
   }
+  function writeIdbSnapshot() {
+    try {
+      var snap = { ts: Date.now(), data: { All: appData.All || [], Notes: appData.Notes || [], Vacations: appData.Vacations || [], Expenses: appData.Expenses || [], Buy: appData.Buy || [] } };
+      uxIdbOpen(function (db) {
+        try { var tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(snap, "snapshot"); } catch (e) {}
+      });
+    } catch (e) {}
+  }
   function scheduleIdbSnapshot() {
     if (typeof indexedDB === "undefined" || typeof appData === "undefined") return;
     if (uxIdbTimer) clearTimeout(uxIdbTimer);
     uxIdbTimer = setTimeout(function () {
       uxIdbTimer = null;
-      try {
-        var snap = { ts: Date.now(), data: { All: appData.All || [], Notes: appData.Notes || [], Vacations: appData.Vacations || [], Expenses: appData.Expenses || [], Buy: appData.Buy || [] } };
-        uxIdbOpen(function (db) {
-          try { var tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(snap, "snapshot"); } catch (e) {}
-        });
-      } catch (e) {}
-    }, 550);
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(writeIdbSnapshot, { timeout: 2000 });
+      } else {
+        setTimeout(writeIdbSnapshot, 0);
+      }
+    }, 1200);
   }
   window.scheduleIdbSnapshot = scheduleIdbSnapshot;
 
