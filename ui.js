@@ -2548,9 +2548,9 @@ function expNormText(s) { return String(s || "").toLowerCase().replace(/ё/g, "�
 function expCapFirst(s) { s = String(s || "").trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
 function expTransportInfo(text) {
   var t = expNormText(text); if (!t) return null;
-  if (t.indexOf("мцд") !== -1) return { key: "мцд", name: "МЦД", sum: 102 };
-  if (t.indexOf("метро") !== -1) return { key: "метро", name: "Метро", sum: 75 };
-  if (t.indexOf("автобус") !== -1) return { key: "автобус", name: "Автобус", sum: 75 };
+  if (t.indexOf("мцд") !== -1) return { key: "мцд", name: "МЦД", sum: 116 };
+  if (t.indexOf("метро") !== -1) return { key: "метро", name: "Метро", sum: 84 };
+  if (t.indexOf("автобус") !== -1) return { key: "автобус", name: "Автобус", sum: 84 };
   if (/трамва/.test(t)) return { key: "трамвай", name: "Трамвай", sum: 75 };
   return null;
 }
@@ -2903,7 +2903,7 @@ function pickExpSumChips(rows, typeValue, max) {
     if (seen[k]) return;
     seen[k] = 1; out.push(v);
   }
-  if (tv && expIsTransportType(tv)) { add(75); add(102); }
+  if (tv && expIsTransportType(tv)) { add(84); add(116); }
   var typeRows = tv ? rows.filter(function(r) { return expNormText(r.type) === tv; }) : rows;
   pickRecentAmounts(typeRows, max).forEach(add);
   pickMixedAmounts(typeRows, max).forEach(add);
