@@ -101,7 +101,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261230f";
+var APP_VER = "20261230g";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -344,16 +344,16 @@ function applyDayAccent(eff) {
     var h = getTZNow().getHours();
     var band = h < 6 ? "night" : h < 10 ? "morning" : h < 16 ? "day" : h < 20 ? "evening" : "night";
     var dark = {
-      night:   { acc: "#ff8a4c", accS: "rgba(255,138,76,0.20)", glow: "rgba(255,138,76,0.52)", ci: "rgba(255,138,76,0.36)", cs: "rgba(255,138,76,0.14)" },
-      morning: { acc: "#ffa033", accS: "rgba(255,160,51,0.22)", glow: "rgba(255,160,51,0.58)", ci: "rgba(255,166,76,0.38)", cs: "rgba(255,160,51,0.15)" },
-      day:     { acc: "#ff9626", accS: "rgba(255,150,38,0.22)", glow: "rgba(255,150,38,0.55)", ci: "rgba(255,146,54,0.38)", cs: "rgba(255,146,54,0.145)" },
-      evening: { acc: "#ff703d", accS: "rgba(255,112,61,0.22)", glow: "rgba(255,112,61,0.58)", ci: "rgba(255,124,74,0.40)", cs: "rgba(255,112,61,0.15)" }
+      night:   { acc: "#FF9B52", accS: "rgba(255,155,82,0.20)", glow: "rgba(255,155,82,0.48)", ci: "rgba(255,194,126,0.34)", cs: "rgba(168,208,234,0.14)" },
+      morning: { acc: "#FF9A4A", accS: "rgba(255,154,74,0.22)", glow: "rgba(255,154,74,0.52)", ci: "rgba(255,194,126,0.36)", cs: "rgba(168,208,234,0.15)" },
+      day:     { acc: "#F58B3F", accS: "rgba(245,139,63,0.22)", glow: "rgba(245,139,63,0.52)", ci: "rgba(255,194,126,0.36)", cs: "rgba(168,208,234,0.15)" },
+      evening: { acc: "#F2823B", accS: "rgba(242,130,59,0.22)", glow: "rgba(242,130,59,0.52)", ci: "rgba(255,194,126,0.34)", cs: "rgba(168,208,234,0.14)" }
     };
     var light = {
-      night:   { acc: "#cf6a00", accS: "rgba(207,106,0,0.15)", glow: "rgba(207,106,0,0.38)", ci: "rgba(207,106,0,0.30)", cs: "rgba(207,106,0,0.12)" },
-      morning: { acc: "#dd6b00", accS: "rgba(221,107,0,0.15)", glow: "rgba(221,107,0,0.40)", ci: "rgba(221,107,0,0.32)", cs: "rgba(221,107,0,0.125)" },
-      day:     { acc: "#e86f00", accS: "rgba(232,111,0,0.15)", glow: "rgba(232,111,0,0.40)", ci: "rgba(255,137,34,0.34)", cs: "rgba(255,137,34,0.125)" },
-      evening: { acc: "#d95b12", accS: "rgba(217,91,18,0.15)", glow: "rgba(217,91,18,0.40)", ci: "rgba(217,91,18,0.32)", cs: "rgba(217,91,18,0.125)" }
+      night:   { acc: "#D66B26", accS: "rgba(245,139,63,0.15)", glow: "rgba(245,139,63,0.36)", ci: "rgba(255,194,126,0.42)", cs: "rgba(168,208,234,0.20)" },
+      morning: { acc: "#DE742B", accS: "rgba(245,139,63,0.16)", glow: "rgba(245,139,63,0.38)", ci: "rgba(255,194,126,0.44)", cs: "rgba(168,208,234,0.22)" },
+      day:     { acc: "#E67A30", accS: "rgba(245,139,63,0.16)", glow: "rgba(245,139,63,0.38)", ci: "rgba(255,194,126,0.44)", cs: "rgba(168,208,234,0.22)" },
+      evening: { acc: "#D96E2A", accS: "rgba(245,139,63,0.15)", glow: "rgba(245,139,63,0.36)", ci: "rgba(255,194,126,0.42)", cs: "rgba(168,208,234,0.20)" }
     };
     var pal = (eff === "light" ? light : dark)[band] || (eff === "light" ? light.day : dark.day);
     var palettes = {
@@ -381,7 +381,7 @@ function applyThemeDynamic(showMsg) {
   applyUiPrefs();
   applyDayAccent(eff);
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", eff === "light" ? "#ffffff" : "#000000");
+  if (meta) meta.setAttribute("content", eff === "light" ? "#F2F8FB" : "#0B161C");
   if (showMsg) showToast("Тема: " + (themeMode === "auto" ? "Авто (" + (eff === "light" ? "светлая" : "тёмная") + ")" : (eff === "light" ? "Светлая" : "Тёмная")));
 }
 function setAccentMode(a) {
