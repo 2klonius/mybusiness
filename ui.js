@@ -889,6 +889,7 @@ function todayCardHtml(r, isOver) {
   var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
   var away = isOnLeaveOrSoon(it.Исполнитель);
   var p = "";
+  var idStr = String(it.Идентификатор || "");
   if (isOver) p += '<span class="pill c-red">Просрочено</span>';
   p += '<span class="pill c-red">' + fmtDate(it.ДатаВыполнения, true) + '</span>';
   if (it.Категория) p += '<span class="pill c-amb">' + esc(it.Категория) + '</span>';
@@ -898,12 +899,14 @@ function todayCardHtml(r, isOver) {
     var ltxt = ln.length === 1 ? ln[0] : (ln.length + " " + pluralRu(ln.length, ["список", "списка", "списков"]));
     p += '<span class="pill c-blu wrap" title="' + esc(ln.join(", ")) + '">📋 ' + esc(ltxt) + '</span>';
   }
-  if (it.Напоминание) p += reminderPillHtml("All", String(it.Идентификатор || ""));
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
-  var idStr = String(it.Идентификатор || "");
+  var remBtn = it.Напоминание ? reminderPillHtml("All", idStr) : "";
   var inner = dot +
     '<div class="today-task-row">' +
-      '<button type="button" class="today-task-check" data-id="' + esc(idStr) + '" onclick="event.stopPropagation();todayCompleteTask(this.getAttribute(\'data-id\'))" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выполнить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>' +
+      '<div class="today-task-left">' +
+        '<button type="button" class="today-task-check" data-id="' + esc(idStr) + '" onclick="event.stopPropagation();todayCompleteTask(this.getAttribute(\'data-id\'))" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выполнить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>' +
+        remBtn +
+      '</div>' +
       '<div class="today-task-main"><div class="card-top"><div class="card-title">' + linkify(it.ТекстДела || "Без названия") + '</div></div><div class="pills">' + p + '</div></div>' +
     '</div>';
   return wrapSwipe(inner, "All", r.idx, false, selectedSet.has(r.idx), pCls + (away ? " away-card" : ""));
@@ -1366,13 +1369,15 @@ function renderTodayPage(area) {
     return '<span class="bento-vdot ' + cls + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + ico + '</span>';
   }).join('');
   var visitStreakWord = pluralRu(visitInfo.streak, ['день', 'дня', 'дней']);
+  var visitBolt = '<svg class="bento-vbolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
   var heroHtml = '<section class="bento-card bento-hero">' +
-    '<div class="bento-hero-top"><div class="bento-hero-copy"><div class="bento-hello">' + hello + '</div><div class="bento-date">' + DAYS_RU[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_RU[now.getMonth()] + '</div></div>' +
+    '<div class="bento-hero-top"><div class="bento-hero-copy"><div class="bento-hello">' + hello + '</div>' +
+      '<div class="bento-visits" role="group" aria-label="Входы в приложение за последние 4 дня и завтра">' +
+        '<div class="bento-vdots">' + visitDots + '</div>' +
+        '<div class="bento-vstreak" title="Дней без пропусков в приложении" aria-label="' + visitInfo.streak + ' ' + visitStreakWord + ' без пропусков в приложении"><b>' + visitInfo.streak + '</b>' + visitBolt + '</div>' +
+      '</div>' +
+      '<div class="bento-date">' + DAYS_RU[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_RU[now.getMonth()] + '</div></div>' +
     '<div class="bento-ring" style="--p:' + pct + '" role="img" aria-label="Выполнено ' + pct + '%"><span><b>' + pct + '%</b></span></div></div>' +
-    '<div class="bento-visits" role="group" aria-label="Входы в приложение за последние 7 дней">' +
-      '<div class="bento-vdots">' + visitDots + '</div>' +
-      '<div class="bento-vstreak" title="Дней без пропусков в приложении" aria-label="' + visitInfo.streak + ' ' + visitStreakWord + ' без пропусков в приложении"><b>' + visitInfo.streak + '</b><span>' + visitStreakWord + ' без пропусков</span></div>' +
-    '</div>' +
     '<div class="bento-hero-stats">' +
       '<button type="button" class="bento-stat ' + (overdue.length ? 'urgent' : '') + '" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>' + overdue.length + '</b><small>просрочено</small></button>' +
       '<button type="button" class="bento-stat" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'today\')"><b>' + dueToday.length + '</b><small>на сегодня</small></button>' +

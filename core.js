@@ -85,7 +85,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261230a";
+var APP_VER = "20261230b";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -201,7 +201,7 @@ function getTZNow() {
   if (tz === undefined || tz === null || tz === "") tz = 3;
   return new Date(utc + Number(tz) * 3600000);
 }
-/* ---------- Ежедневные входы в приложение (последние 7 дней) ---------- */
+/* ---------- Ежедневные входы в приложение (3 дня + сегодня + завтра) ---------- */
 var VISITS_KEY = "md_visits";
 function mdTZDateKey(ts) {
   var d = new Date(ts), utc = d.getTime() + d.getTimezoneOffset() * 60000;
@@ -241,7 +241,7 @@ function mdVisitInfo() {
     return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   }
   var days = [];
-  for (var off = -6; off <= 0; off++) {
+  for (var off = -3; off <= 0; off++) {
     var dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off), k = keyAt(off);
     days.push({ key: k, visited: !!set[k], isFuture: false, isToday: off === 0, date: dd });
   }

@@ -3553,18 +3553,29 @@ body.tab-today.tcal-hdr-cover .hdr-blur::after {
 .pill.rem-pill-btn.counting { color:var(--acc); background:var(--acc-s); animation:bellCountdown 1s linear infinite; }
 
 /* ================= 20261230a: кружки ежедневных входов и серия без пропусков на «Моём дне» ================= */
-.bento-visits { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; flex-wrap:wrap; }
+.bento-visits { display:flex; align-items:center; justify-content:flex-start; gap:8px; margin-top:6px; flex-wrap:nowrap; }
 .bento-vdots { display:inline-flex; align-items:center; gap:3px; flex:0 0 auto; }
 .bento-vdot { width:16px; height:16px; flex:0 0 16px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; border:1.5px solid var(--card-brd); background:transparent; color:transparent; font-size:0; line-height:0; }
 .bento-vdot svg { width:9.5px; height:9.5px; display:block; }
 .bento-vdot.ok { color:#fff; border-color:transparent; background:var(--ok); box-shadow:0 0 7px rgba(48,209,88,.35); }
 .bento-vdot.miss { color:var(--err); border-color:rgba(255,69,58,.38); background:rgba(255,69,58,.14); }
 .bento-vdot.future { border-color:var(--card-brd); border-style:dashed; background:transparent; opacity:.72; }
-.bento-vstreak { display:flex; align-items:baseline; gap:4px; min-width:0; color:var(--muted); font-size:11px; font-weight:700; line-height:1.15; }
-.bento-vstreak b { color:var(--txt); font-size:16px; font-weight:850; letter-spacing:-.2px; line-height:1; font-variant-numeric:tabular-nums; }
+.bento-vstreak { display:inline-flex; align-items:center; gap:2px; min-width:0; color:var(--txt); font-size:11px; font-weight:700; line-height:1.15; }
+.bento-vstreak b { color:var(--txt); font-size:17px; font-weight:850; letter-spacing:-.2px; line-height:1; font-variant-numeric:tabular-nums; }
+.bento-vbolt { width:16px; height:16px; flex:0 0 16px; display:block; color:var(--acc); filter:drop-shadow(0 0 4px var(--acc-glow, rgba(255,138,26,.35))); }
 @media (max-width:350px) {
   .bento-vdots { gap:2px; }
   .bento-vdot { width:15px; height:15px; flex-basis:15px; }
-  .bento-vstreak { font-size:10px; }
-  .bento-vstreak b { font-size:15px; }
+  .bento-vstreak b { font-size:16px; }
+  .bento-vbolt { width:15px; height:15px; flex-basis:15px; }
 }
+
+/* ================= 20261230b: строка входов под приветствием, молния вместо слов, крупнее процент, колокольчик под галочкой ================= */
+.bento-hero-copy { min-width:0; }
+.bento-hero-copy .bento-visits { margin-top:6px; }
+.bento-ring { width:84px; height:84px; flex:0 0 84px; }
+.bento-ring::before { inset:8px; }
+.bento-ring b { font-size:25px; letter-spacing:-.7px; }
+.today-task-left { flex:0 0 27px; display:flex; flex-direction:column; align-items:center; gap:6px; }
+.today-bento .today-task-left .today-task-check { margin:0; }
+.today-task-left .rem-pill.rem-pill-btn { margin:0; padding:4px 6px; min-width:24px; min-height:20px; border-radius:999px; }
