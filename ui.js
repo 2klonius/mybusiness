@@ -1280,6 +1280,55 @@ setInterval(function() {
   var mins = now.getHours() * 60 + now.getMinutes();
   el.style.top = Math.round(mins / 60 * TCAL_HOUR_H) + 'px';
 }, 30000);
+function openTodayHeroModal() {
+  var now = getTZNow(), tKey = todayKeyOf(now);
+  var info = mdVisitInfo();
+  var shortWd = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+  var visitRows = info.days.slice().reverse().map(function(v) {
+    var d = v.date || now;
+    return '<div class="hero-visit-row ' + (v.visited ? 'ok' : 'miss') + '">' +
+      '<span class="hero-visit-dot">' + (v.visited ? '✓' : '×') + '</span>' +
+      '<span class="hero-visit-date">' + pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + '</span>' +
+      '<span class="hero-visit-wd">' + shortWd[d.getDay()] + '</span>' +
+      '<span class="hero-visit-status">' + (v.visited ? 'Вход выполнен' : 'Входа не было') + '</span>' +
+    '</div>';
+  }).join('');
+  var overdueCount = 0, dueTodayCount = 0, doneTodayCount = 0;
+  (appData.All || []).forEach(function(it) {
+    if (!it || it.Удалена) return;
+    var d = parseRuDate(it.ДатаВыполнения); if (!d) return;
+    var dk = todayKeyOf(d);
+    if (dk === tKey) {
+      if (isTaskActive(it)) dueTodayCount++;
+      else if (it.СтатусДела === "Выполнено") doneTodayCount++;
+    } else if (dk < tKey && isTaskActive(it)) overdueCount++;
+  });
+  var listsToday = 0;
+  (appData.Buy || []).forEach(function(l) {
+    if (!l || l.Удалена || l.Статус === "Завершен" || l.Статус === "Отменен") return;
+    var d = parseRuDate(l.Дата);
+    if (d && todayKeyOf(d) === tKey) listsToday++;
+  });
+  var streakWord = pluralRu(info.streak, ['день', 'дня', 'дней']);
+  var m = document.getElementById("mSheet"); if (!m) return;
+  document.body.classList.remove("form-open");
+  m.classList.remove("form-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "exp-chart-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden");
+  m.classList.add("list-modal", "hero-info-modal");
+  m.innerHTML = '<div class="m-head"><h2>Мой день</h2><button type="button" class="close-round" onclick="closeModal(true)" title="Закрыть" aria-label="Закрыть">' + X_SVG + '</button></div>' +
+    '<div class="modal-body">' +
+      '<div class="hero-info-section">' +
+        '<div class="hero-info-title"><span>Входы за последние 7 дней</span><span class="hero-info-streak">' + info.streak + ' ' + streakWord + ' без пропусков</span></div>' +
+        '<div class="hero-visit-list">' + visitRows + '</div>' +
+      '</div>' +
+      '<div class="bento-hero-stats hero-info-stats">' +
+        '<button type="button" class="bento-stat ' + (overdueCount ? 'urgent' : '') + '" onclick="closeModal(true);switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>' + overdueCount + '</b><small>просрочено</small></button>' +
+        '<button type="button" class="bento-stat" onclick="closeModal(true);switchTab(\'All\');toggleQuickFilterByUser(\'today\')"><b>' + dueTodayCount + '</b><small>на сегодня</small></button>' +
+        '<button type="button" class="bento-stat good" onclick="closeModal(true);switchTab(\'All\')"><b>' + doneTodayCount + '</b><small>выполнено</small></button>' +
+        '<button type="button" class="bento-stat lists" onclick="closeModal(true);switchTab(\'Buy\')"><b>' + listsToday + '</b><small>списки</small></button>' +
+      '</div>' +
+    '</div>';
+  openModalSheet();
+}
 function renderTodayPage(area) {
   var now = getTZNow(), tKey = todayKeyOf(now);
   var notifyOnly = quickFilter.indexOf("notifyToday") !== -1;
@@ -1362,33 +1411,17 @@ function renderTodayPage(area) {
   noteRows.sort(function(a, b) { return (parseRuDate(b.it.Период) || 0) - (parseRuDate(a.it.Период) || 0); });
   noteRows = noteRows.slice(0, 2);
 
-  var listsToday = listRows.filter(function(x) { return x.isToday; }).length;
   var visitInfo = mdVisitInfo();
-  var visitIcoOk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
-  var visitIcoMiss = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><line x1="7" y1="7" x2="17" y2="17"/><line x1="17" y1="7" x2="7" y2="17"/></svg>';
-  var visitDots = visitInfo.days.map(function(v) {
-    var cls = v.isFuture ? 'future' : (v.visited ? 'ok' : 'miss');
-    var ico = v.isFuture ? '' : (v.visited ? visitIcoOk : visitIcoMiss);
-    var dateTxt = v.date ? (v.date.getDate() + ' ' + MONTHS_RU[v.date.getMonth()]) : '';
-    var tip = (v.isFuture ? 'Завтра, ' : (v.isToday ? 'Сегодня, ' : '')) + dateTxt + ' — ' + (v.isFuture ? 'ещё не наступило' : (v.visited ? 'вход выполнен' : 'входа не было'));
-    return '<span class="bento-vdot ' + cls + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + ico + '</span>';
-  }).join('');
   var visitStreakWord = pluralRu(visitInfo.streak, ['день', 'дня', 'дней']);
-  var visitBolt = '<svg class="bento-vbolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
+  var visitBolt = '<svg class="bento-ring-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
   var heroHtml = '<section class="bento-card bento-hero">' +
     '<div class="bento-hero-top"><div class="bento-hero-copy"><div class="bento-hello">' + hello + '</div>' +
-      '<div class="bento-date">' + DAYS_RU[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_RU[now.getMonth()] + '</div>' +
-      '<div class="bento-visits" role="group" aria-label="Входы в приложение за последние 4 дня и завтра">' +
-        '<div class="bento-vdots">' + visitDots + '</div>' +
-        '<div class="bento-vstreak" title="Дней без пропусков в приложении" aria-label="' + visitInfo.streak + ' ' + visitStreakWord + ' без пропусков в приложении"><b>' + visitInfo.streak + '</b>' + visitBolt + '</div>' +
-      '</div></div>' +
-    '<div class="bento-ring" style="--p:' + pct + '" role="img" aria-label="Выполнено ' + pct + '%"><span><b>' + pct + '%</b></span></div></div>' +
-    '<div class="bento-hero-stats">' +
-      '<button type="button" class="bento-stat ' + (overdue.length ? 'urgent' : '') + '" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>' + overdue.length + '</b><small>просрочено</small></button>' +
-      '<button type="button" class="bento-stat" onclick="switchTab(\'All\');toggleQuickFilterByUser(\'today\')"><b>' + dueToday.length + '</b><small>на сегодня</small></button>' +
-      '<button type="button" class="bento-stat good" onclick="switchTab(\'All\')"><b>' + doneToday + '</b><small>выполнено</small></button>' +
-      '<button type="button" class="bento-stat lists" onclick="switchTab(\'Buy\')"><b>' + listsToday + '</b><small>списки</small></button>' +
-    '</div></section>';
+      '<div class="bento-date">' + DAYS_RU[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_RU[now.getMonth()] + '</div></div>' +
+      '<button type="button" class="bento-ring" style="--p:' + pct + '" onclick="openTodayHeroModal()" title="Подробнее за день" aria-label="Выполнено ' + pct + '%. ' + visitInfo.streak + ' ' + visitStreakWord + ' без пропусков">' +
+        '<span class="bento-ring-pct"><b>' + pct + '%</b></span>' +
+        '<span class="bento-ring-streak"><span class="bento-ring-days">' + visitInfo.streak + '</span>' + visitBolt + '</span>' +
+      '</button></div>' +
+    '</section>';
 
   var tasksHtml = '<section class="bento-card bento-tasks"><div class="bento-head"><h3>Дела на сегодня' + (taskRows.length ? ' <span class="bento-badge">' + taskRows.length + '</span>' : '') + '</h3><button type="button" class="bento-link" onclick="switchTab(\'All\')">Все дела →</button></div>';
   if (shownTasks.length) {
@@ -2984,6 +3017,154 @@ function closePendingTodayAction() {
   var rec = pendingSwipes.find(function(x) { return !x.done && x.tabAt === "All"; });
   if (rec) undoPendingSwipe(rec.id);
 }
+var tcalDrag = null, tcalDragRaf = 0, tcalDragSuppressUntil = 0;
+function tcalSnapMins(top, laneH) {
+  laneH = laneH || (TCAL_HOUR_H * 24);
+  if (!(laneH > 0)) return 0;
+  var mins = Math.floor((top / laneH * 1440) / 30) * 30;
+  if (mins < 0) mins = 0;
+  if (mins > 23 * 60 + 30) mins = 23 * 60 + 30;
+  return mins;
+}
+function tcalTimeText(mins) { return pad2(Math.floor(mins / 60)) + ':' + pad2(mins % 60); }
+function tcalDragPlace(clientY) {
+  if (!tcalDrag) return;
+  var laneRect = tcalDrag.lane.getBoundingClientRect();
+  var top = clientY - laneRect.top - tcalDrag.grabOffsetY;
+  var maxTop = Math.max(0, tcalDrag.laneH - 2);
+  if (top < 0) top = 0; else if (top > maxTop) top = maxTop;
+  tcalDrag.curTop = top;
+  tcalDrag.lastClientY = clientY;
+  tcalDrag.taskWrap.style.top = Math.round(top) + 'px';
+  var mins = tcalSnapMins(top, tcalDrag.laneH);
+  var hint = document.getElementById("tcalDragHint");
+  if (hint) {
+    hint.textContent = tcalTimeText(mins);
+    hint.style.top = Math.max(0, Math.round(mins / 1440 * tcalDrag.laneH)) + "px";
+  }
+}
+function tcalDragAutoScrollFrame() {
+  if (!tcalDrag) { tcalDragRaf = 0; return; }
+  var y = tcalDrag.lastClientY, vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  var edge = 64, sp = 0;
+  if (y < edge) sp = -Math.min(16, Math.max(4, (edge - y) / 3));
+  else if (y > vh - edge) sp = Math.min(16, Math.max(4, (y - (vh - edge)) / 3));
+  if (sp) {
+    try { window.scrollBy(0, sp); } catch (e) {}
+    tcalDragPlace(y);
+  }
+  tcalDragRaf = requestAnimationFrame(tcalDragAutoScrollFrame);
+}
+function tcalDragCleanup(drag) {
+  if (tcalDragRaf) { try { cancelAnimationFrame(tcalDragRaf); } catch (e) {} tcalDragRaf = 0; }
+  window.removeEventListener("pointermove", tcalDragMove, true);
+  window.removeEventListener("pointerup", tcalDragEnd, true);
+  window.removeEventListener("pointercancel", tcalDragCancel, true);
+  try {
+    if (drag && drag.card && drag.card.releasePointerCapture && drag.pointerId !== undefined && drag.pointerId !== null) drag.card.releasePointerCapture(drag.pointerId);
+  } catch (e) {}
+  if (drag) {
+    if (drag.taskWrap) drag.taskWrap.classList.remove("tcal-drag-item");
+    if (drag.wrap) drag.wrap.classList.remove("tcal-dragging-wrap");
+    if (drag.dayEl) drag.dayEl.classList.remove("tcal-drag-day");
+  }
+  document.body.classList.remove("tcal-dragging");
+  var hint = document.getElementById("tcalDragHint");
+  if (hint && hint.parentNode) hint.parentNode.removeChild(hint);
+}
+function tcalDragStart(wrap, card, sx, sy, pointerId) {
+  if (tcalDrag) return false;
+  if (currentTab !== "Today" || document.body.classList.contains("modal-open")) return false;
+  var taskWrap = wrap && wrap.closest ? wrap.closest(".tcal-task-wrap") : null;
+  var lane = taskWrap ? taskWrap.closest(".tcal-lane") : null;
+  var dayEl = taskWrap ? taskWrap.closest(".tcal-day") : null;
+  if (!taskWrap || !lane || !dayEl) return false;
+  var laneRect = lane.getBoundingClientRect(), itemRect = taskWrap.getBoundingClientRect();
+  if (!laneRect.height) return false;
+  var top0 = parseFloat(String(taskWrap.style.top || "").replace("px", ""));
+  if (isNaN(top0)) top0 = itemRect.top - laneRect.top;
+  var laneH = lane.offsetHeight || laneRect.height || (TCAL_HOUR_H * 24);
+  if (typeof clearSelection === "function") { try { clearSelection(); } catch (e1) {} }
+  if (typeof closeAllSwipes === "function") { try { closeAllSwipes(); } catch (e2) {} }
+  if (typeof hideInlineSuggs === "function") { try { hideInlineSuggs(); } catch (e3) {} }
+  if (typeof closePageChooser === "function") { try { closePageChooser(); } catch (e4) {} }
+  var ae = document.activeElement;
+  if (ae && ae.blur && ae !== document.body) { try { ae.blur(); } catch (e5) {} }
+  tcalDrag = {
+    wrap: wrap, card: card, taskWrap: taskWrap, lane: lane, dayEl: dayEl,
+    pointerId: pointerId, startY: sy, startTop: top0, curTop: top0,
+    laneH: laneH, itemH: itemRect.height || card.offsetHeight || 48,
+    grabOffsetY: sy - itemRect.top, lastClientY: sy,
+    kind: wrap.dataset.tab === "Buy" ? "Buy" : "All", idx: Number(wrap.dataset.idx)
+  };
+  taskWrap.classList.add("tcal-drag-item");
+  wrap.classList.add("tcal-dragging-wrap");
+  dayEl.classList.add("tcal-drag-day");
+  document.body.classList.add("tcal-dragging");
+  var hint = document.createElement("div");
+  hint.id = "tcalDragHint";
+  hint.className = "tcal-drag-hint";
+  lane.appendChild(hint);
+  try { if (card.setPointerCapture && pointerId !== undefined && pointerId !== null) card.setPointerCapture(pointerId); } catch (e6) {}
+  try { if (navigator.vibrate) navigator.vibrate(16); } catch (e7) {}
+  tcalDragPlace(sy);
+  try { tcalDragRaf = requestAnimationFrame(tcalDragAutoScrollFrame); } catch (e8) {}
+  window.addEventListener("pointermove", tcalDragMove, true);
+  window.addEventListener("pointerup", tcalDragEnd, true);
+  window.addEventListener("pointercancel", tcalDragCancel, true);
+  suppressClickUntil = Date.now() + 450;
+  return true;
+}
+function tcalDragMove(ev) {
+  if (!tcalDrag) return;
+  if (ev.pointerId !== undefined && tcalDrag.pointerId !== undefined && ev.pointerId !== tcalDrag.pointerId) return;
+  if (ev.cancelable) ev.preventDefault();
+  tcalDragPlace(ev.clientY);
+}
+function tcalDragCancel(ev) {
+  if (!tcalDrag) return;
+  var drag = tcalDrag; tcalDrag = null;
+  if (drag.taskWrap && drag.taskWrap.isConnected) drag.taskWrap.style.top = Math.round(drag.startTop) + "px";
+  tcalDragCleanup(drag);
+  tcalDragSuppressUntil = Date.now() + 450;
+  suppressClickUntil = Date.now() + 450;
+}
+function tcalDragEnd(ev) {
+  if (!tcalDrag) return;
+  if (ev && ev.pointerId !== undefined && tcalDrag.pointerId !== undefined && ev.pointerId !== tcalDrag.pointerId) return;
+  if (ev && ev.cancelable) ev.preventDefault();
+  var drag = tcalDrag; tcalDrag = null;
+  tcalDragCleanup(drag);
+  tcalDragSuppressUntil = Date.now() + 500;
+  suppressClickUntil = Date.now() + 500;
+  var mins = tcalSnapMins(drag.curTop, drag.laneH);
+  var hh = Math.floor(mins / 60), mm = mins % 60;
+  var parts = String(drag.dayEl.getAttribute("data-day") || "").split("-");
+  if (parts.length !== 3) return;
+  var dtStr = pad2(+parts[2]) + "." + pad2(+parts[1]) + "." + parts[0] + " " + pad2(hh) + ":" + pad2(mm) + ":00";
+  var kind = drag.kind, idx = drag.idx;
+  var arr = kind === "Buy" ? appData.Buy : appData.All;
+  var item = arr && arr[idx];
+  if (!item) return;
+  var prop = kind === "Buy" ? "Дата" : "ДатаВыполнения";
+  var oldD = parseRuDate(item[prop]);
+  if (oldD && fmtRuDT(oldD) === dtStr) {
+    if (drag.taskWrap && drag.taskWrap.isConnected) drag.taskWrap.style.top = Math.round(drag.curTop) + "px";
+    return;
+  }
+  if (typeof applySwipeProps !== "function") return;
+  var props = {}; props[prop] = dtStr;
+  var ch = applySwipeProps(kind, item, false, props);
+  if (!ch) return;
+  if (drag.taskWrap && drag.taskWrap.isConnected) drag.taskWrap.style.top = Math.round(mins / 1440 * drag.laneH) + "px";
+  var prevTop = drag.startTop;
+  try {
+    showSwipeResultThen([idx], "Перенесено на " + pad2(hh) + ":" + pad2(mm), "warn", false, kind, {
+      changes: [ch], scope: "tcal",
+      onUndo: function() { if (drag.taskWrap && drag.taskWrap.isConnected) drag.taskWrap.style.top = Math.round(prevTop) + "px"; }
+    });
+  } catch (e) {}
+}
 var EDGE_ZONE = 22, EDGE_NAV_DIST = 64, edgeNavPid = null, edgeBackPid = null;
 function bindCards(root) {
   (root || document).querySelectorAll(".sw-wrap").forEach(function(wrap) {
@@ -2991,6 +3172,7 @@ function bindCards(root) {
     wrap._swBound = true;
     var card = wrap.querySelector(".card"), tab = wrap.dataset.tab, idx = Number(wrap.dataset.idx);
     var stackEl = wrap.closest(".card-stack"), isStackTopWrap = wrap.classList.contains("stack-top"), groupStack = null;
+    var schedTaskWrap = wrap.closest ? wrap.closest(".tcal-task-wrap") : null;
     var edgeL = wrap.querySelector('[data-edge="left"]'), edgeR = wrap.querySelector('[data-edge="right"]');
     var leftAct = wrap.querySelector(".sw-left"), rightAct = wrap.querySelector(".sw-right");
     var openShift = (tab === "All" || tab === "Buy") ? 136 : 84;
@@ -3083,6 +3265,7 @@ function bindCards(root) {
       if (changed) updateSelBar();
     }
     card.addEventListener("pointerdown", function(e) {
+      if (document.body.classList.contains("tcal-dragging") || tcalDrag) return;
       if (edgeNavPid !== null && e.pointerId === edgeNavPid) return;
       if (card.classList.contains("sw-result") || e.target.closest(".sw-undo")) return;
       if (e.target.closest(".today-task-check") || e.target.closest(".today-rem-bell") || e.target.closest(".rem-pill-btn")) return;
@@ -3105,7 +3288,16 @@ function bindCards(root) {
       dragging = false; moved = false; lpFired = false; clearHot();
       swipeSide = baseOffset > 0 ? 1 : (baseOffset < 0 ? -1 : 0);
       clearTimeout(lpTimer); clearTimeout(pressTimer);
+      var downPid = e.pointerId;
       if (baseOffset === 0) {
+        if (schedTaskWrap) {
+          lpTimer = setTimeout(function() {
+            if (baseOffset !== 0 || dragging || tcalDrag) return;
+            clearTimeout(pressTimer);
+            card.classList.remove("sel-pressing");
+            if (tcalDragStart(wrap, card, sx, sy, downPid)) lpFired = true;
+          }, 420);
+        } else {
         if (selectedSet.size === 0) {
           pressTimer = setTimeout(function() {
             if (dragging || lpFired || baseOffset !== 0 || selectedSet.size > 0) return;
@@ -3131,9 +3323,11 @@ function bindCards(root) {
           mdStartSelectionAutoScroll(card, function() { return { x: curX, y: curY }; }, function() { paintMarquee(curX, curY); }, function(dy) { if (paintAnchorRect) { paintAnchorRect.top -= dy; paintAnchorRect.bottom -= dy; } });
           if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
         }, 480);
+        }
       }
     });
     card.addEventListener("pointermove", function(e) {
+      if (document.body.classList.contains("tcal-dragging") || tcalDrag) return;
       if (sx === 0 && sy === 0) return;
       curX = e.clientX; curY = e.clientY;
       var __mt = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -3187,6 +3381,10 @@ function bindCards(root) {
       clearTimeout(lpTimer); clearTimeout(pressTimer);
       mdStopSelectionAutoScroll();
       card.classList.remove("sw-dragging", "sel-pressing");
+      if (document.body.classList.contains("tcal-dragging") || tcalDrag || Date.now() < tcalDragSuppressUntil) {
+        sx = 0; sy = 0; dragging = false; moved = false; lpFired = false; clearHot();
+        return;
+      }
       if (window.__stackTouchUntil && Date.now() < window.__stackTouchUntil) {
         sx = 0; sy = 0; dragging = false; moved = false; lpFired = false; clearHot();
         card.style.transition = ""; card.style.transform = ""; return;
@@ -3243,6 +3441,7 @@ function bindCards(root) {
     card.addEventListener("pointerup", endGesture);
     card.addEventListener("pointercancel", function() {
       clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot(); sx = 0; sy = 0; dragging = false; moved = false; lpFired = false;
+      if (document.body.classList.contains("tcal-dragging") || tcalDrag) return;
       mdStopSelectionAutoScroll();
       card.classList.remove("sw-dragging", "sel-pressing", "sw-drag-left", "sw-drag-right");
       if (groupStack) groupStack.classList.remove("stack-swiping");
@@ -3491,6 +3690,7 @@ function undoPendingSwipe(id, ev) {
   });
   saveSt();
   suppressClickUntil = Date.now() + 350;
+  if (typeof rec.onUndo === "function") { try { rec.onUndo(); } catch (e) {} }
   restorePendingCards(rec);
 }
 function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
@@ -3498,6 +3698,7 @@ function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
   var rec = {
     id: ++pendingSwipeSeq, tabAt: tabAt, targets: targets.slice(), msg: msg, cls: cls,
     remove: !!remove, changes: meta.changes || [], scope: meta.scope || "", done: false, wraps: [], saved: {},
+    onUndo: typeof meta.onUndo === "function" ? meta.onUndo : null,
     startedAt: Date.now(), timer: null, tick: null
   };
   targets.forEach(function(i) {
@@ -6625,6 +6826,11 @@ function updatePull(d) {
 function doPullRefresh() {
   if (pullState.busy || connState.hold) return;
   if (currentTab === "Settings") return;
+  if (typeof isSyncPaused === "function" && isSyncPaused()) {
+    if (typeof showToast === "function") showToast("Синхронизация приостановлена — нажмите на облачко, чтобы включить");
+    refreshConnBadge(true);
+    return;
+  }
   if (typeof anySyncEnabled === "function" && !anySyncEnabled()) {
     if (typeof showToast === "function") showToast("Синхронизация выключена");
     refreshConnBadge(true);
@@ -6657,6 +6863,7 @@ function initPullRefresh() {
   function canPull() {
     return currentTab !== "Settings" && !document.body.classList.contains("modal-open") &&
       !document.body.classList.contains("kb-open") && !document.body.classList.contains("pp-open") &&
+      !document.body.classList.contains("tcal-dragging") && !(typeof isSyncPaused === "function" && isSyncPaused()) &&
       !window.__mdSelecting && listScrollTop() <= 0 && !getOpenSwipeWrap();
   }
   document.addEventListener("touchstart", function(e) {
@@ -6871,6 +7078,7 @@ function initEdgeGestures() {
   }, true);
   document.addEventListener("pointermove", function(e) {
     if (!active || e.pointerId !== pid) return;
+    if (document.body.classList.contains("tcal-dragging")) { reset(); return; }
     var dx = e.clientX - sx, dy = e.clientY - sy;
     if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
     if (Math.abs(dy) > Math.abs(dx) * 0.9) {

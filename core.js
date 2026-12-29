@@ -257,12 +257,10 @@ function mdVisitInfo() {
     return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   }
   var days = [];
-  for (var off = -3; off <= 0; off++) {
+  for (var off = -6; off <= 0; off++) {
     var dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off), k = keyAt(off);
     days.push({ key: k, visited: !!set[k], isFuture: false, isToday: off === 0, date: dd });
   }
-  var tm = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  days.push({ key: keyAt(1), visited: false, isFuture: true, isToday: false, date: tm });
   var streak = 0, cur = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   while (streak < 400) {
     var kk = cur.getFullYear() + "-" + pad2(cur.getMonth() + 1) + "-" + pad2(cur.getDate());
@@ -1361,7 +1359,7 @@ function connProgressTitle(label, pct) {
 function connBadgeSet(mode, p) {
   connState.mode = mode;
   var b = document.getElementById("connBadge"); if (!b) return;
-  b.classList.remove("state-pull", "state-loading", "state-ok", "state-err", "state-offline", "ready", "syncing", "offline");
+  b.classList.remove("state-pull", "state-loading", "state-ok", "state-err", "state-offline", "state-paused", "ready", "syncing", "offline");
   b.style.removeProperty("--conn-deg");
   if (mode === "hidden") {
     b.style.display = "none"; connSetIcon(b, CONN_ICO_OFF);
@@ -1370,6 +1368,13 @@ function connBadgeSet(mode, p) {
     return;
   }
   b.style.display = "inline-flex";
+  if (mode === "paused") {
+    b.classList.add("state-paused", "offline"); connSetIcon(b, CONN_ICO_OFF);
+    connRingSet(b, 0);
+    var ptxt = "Синхронизация приостановлена — нажмите на облачко, чтобы включить";
+    b.title = ptxt; b.setAttribute("aria-label", ptxt);
+    return;
+  }
   if (mode === "pull") {
     var ready = !!(p && p.ready);
     b.classList.add("state-pull"); if (ready) b.classList.add("ready");
@@ -1399,12 +1404,43 @@ function connBadgeSet(mode, p) {
     b.title = tt; b.setAttribute("aria-label", tt);
   }
 }
+function isSyncPaused() {
+  try { return localStorage.getItem("md_sync_paused") === "1"; } catch (e) { return false; }
+}
+function setSyncPaused(v) {
+  try { if (v) localStorage.setItem("md_sync_paused", "1"); else localStorage.removeItem("md_sync_paused"); } catch (e) {}
+}
+function syncPauseToggle() {
+  if (isSyncPaused()) {
+    if (!navigator.onLine) {
+      if (typeof showToast === "function") showToast("Нет сети — синхронизация остаётся приостановленной");
+      refreshConnBadge(true);
+      return false;
+    }
+    setSyncPaused(false);
+    try { localStorage.removeItem("md_inc_fail_ts"); } catch (e) {}
+    if (typeof showToast === "function") showToast("Синхронизация включена");
+    if (typeof doPullRefresh === "function") { try { doPullRefresh(); } catch (e2) {} }
+    else if (typeof syncSheetData === "function") { try { syncSheetData(true); } catch (e3) {} }
+    else refreshConnBadge(true);
+    return true;
+  }
+  setSyncPaused(true);
+  if (gsFlushSchedule) { clearTimeout(gsFlushSchedule); gsFlushSchedule = null; }
+  if (typeof pushSyncTimer !== "undefined" && pushSyncTimer) { clearTimeout(pushSyncTimer); pushSyncTimer = null; }
+  if (typeof showToast === "function") showToast("Синхронизация приостановлена — нажмите на облачко, чтобы включить");
+  refreshConnBadge(true);
+  if (typeof updateTaskStatusNote === "function") { try { updateTaskStatusNote(); } catch (e4) {} }
+  return false;
+}
 function refreshConnBadge(force) {
   if (connState.hold && !force) return;
   var qall = (typeof readGsQueue === "function") ? readGsQueue() : [];
   var qn = qall.filter(function(x) { return typeof syncKindEnabled !== "function" || syncKindEnabled(x.kind || "All"); }).length;
   var syncOff = (typeof anySyncEnabled === "function") && !anySyncEnabled();
+  var paused = isSyncPaused();
   if (currentTab === "Settings" || syncOff) connBadgeSet("hidden");
+  else if (paused) connBadgeSet("paused");
   else if (syncBusy) connBadgeSet("loading");
   else if (navigator.onLine && qn > 0) connBadgeSet("loading");
   else if (onlineMode && !qn) connBadgeSet("hidden");
@@ -1673,6 +1709,7 @@ function scheduleQueueUiRefresh() {
   }, 120);
 }
 function scheduleBackgroundFlush(delayMs) {
+  if (isSyncPaused()) return;
   if (!navigator.onLine || !String(appSettings.gsheetWriteUrl || "").trim()) return;
   if (!anySyncEnabled()) return;
   if (gsFlushSchedule) clearTimeout(gsFlushSchedule);
@@ -1704,6 +1741,7 @@ function flushGsQueue(silent) {
   var p = (async function() {
     var initialQ = readGsQueue().filter(function(x) { return syncKindEnabled(x.kind || "All"); });
     if (!initialQ.length) return true;
+    if (isSyncPaused()) return false;
     if (!navigator.onLine) throw new Error("нет сети");
     if (silent && isUiBusyForBackground()) return false;
     var url = String(appSettings.gsheetWriteUrl || "").trim();
@@ -2211,6 +2249,7 @@ function mergeDictsFromTable(table) {
 }
 async function pushDictsSnapshot() {
   try {
+    if (isSyncPaused()) return false;
     if (!navigator.onLine) return false;
     var url = String(appSettings.gsheetWriteUrl || "").trim();
     if (!url) return false;
@@ -2628,6 +2667,11 @@ async function fullSyncAndEnsure(id, expId, expGid, buyId, buyGid, pFrom, pTo) {
   } catch (e) {}
 }
 function syncSheetData(manual) {
+  if (isSyncPaused()) {
+    if (manual && typeof showToast === "function") showToast("Синхронизация приостановлена");
+    if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+    return Promise.resolve(false);
+  }
   if (activeSyncPromise) return activeSyncPromise;
   var p = syncSheetDataImpl(manual);
   activeSyncPromise = p;
@@ -2827,6 +2871,11 @@ function startSyncLoop() {
   });
   function bgSyncTick() {
     if (mdIsLocked()) return;
+    if (isSyncPaused()) {
+      if (typeof refreshConnBadge === "function") refreshConnBadge(true);
+      if (typeof checkDueReminders === "function") checkDueReminders();
+      return;
+    }
     if (typeof anySyncEnabled === "function" && !anySyncEnabled()) {
       if (typeof checkDueReminders === "function") checkDueReminders();
       return;
@@ -3019,6 +3068,7 @@ function buildPushRequest() {
   return { base: base, clientId: clientId, timezone: tz, reminders: reminders, sig: pushSignatureFor(base, clientId, tz, reminders) };
 }
 function schedulePushSync() {
+  if (isSyncPaused()) return;
   if (!appSettings.pushEnabled || !pushBaseUrl()) return;
   if (pushSyncTimer) clearTimeout(pushSyncTimer);
   pushSyncTimer = setTimeout(function() {
@@ -3033,6 +3083,7 @@ function schedulePushSync() {
   }, 4000);
 }
 async function pushSyncNow() {
+  if (isSyncPaused()) return false;
   if (!appSettings.pushEnabled) return false;
   var req = buildPushRequest();
   if (!req.base) return false;

@@ -3803,3 +3803,41 @@ html[data-theme="dark"] .tcal-lists-btn .tcal-untimed-num { background: var(--ac
 .all-lazy-list .grp-emp-wrap + .grp-emp-wrap .grp-emp { height: calc(var(--emp-h) - 4px); }
 html[data-theme="light"] .card-stack.task-stack.collapsed .stack-item:nth-child(2) .card { background: #626267; border-color: transparent; box-shadow: none; }
 html[data-theme="light"] .card-stack.task-stack.collapsed .stack-item:nth-child(3) .card { background: #4B4B50; border-color: transparent; box-shadow: none; }
+
+/* ================= 20261230l: кольцо дня, окно статистики, перенос дел в расписании, пауза синхронизации ================= */
+.bento-ring {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+  padding:0; border:0; color:inherit; font-family:inherit; cursor:pointer;
+  -webkit-appearance:none; appearance:none; transition:transform .16s ease;
+}
+.bento-ring:active { transform:scale(.96); }
+.bento-ring > span { position:relative; z-index:1; display:flex; align-items:center; justify-content:center; gap:0; line-height:1; }
+.bento-ring > .bento-ring-pct { flex-direction:row; }
+.bento-ring-pct b { font-size:23px; line-height:1; letter-spacing:-.6px; }
+.bento-ring > .bento-ring-streak { flex-direction:row; align-items:center; justify-content:center; gap:2px; color:var(--muted); font-size:10.5px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+.bento-ring-streak .bento-ring-days { color:var(--txt); font-size:11px; font-weight:850; }
+.bento-ring-bolt { width:11px; height:11px; flex:0 0 11px; display:block; color:var(--acc); filter:drop-shadow(0 0 3px var(--acc-glow, rgba(245,139,63,.35))); }
+.hero-info-modal .modal-body { gap:12px; }
+.hero-info-section { display:flex; flex-direction:column; gap:6px; }
+.hero-info-title { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:14px; font-weight:800; color:var(--txt); }
+.hero-info-streak { font-size:11px; font-weight:650; color:var(--muted); white-space:nowrap; }
+.hero-visit-list { display:flex; flex-direction:column; gap:6px; }
+.hero-visit-row { display:flex; align-items:center; gap:9px; padding:9px 11px; border-radius:14px; background:var(--pill-bg); font-size:13.5px; color:var(--txt); }
+.hero-visit-dot { width:22px; height:22px; flex:0 0 22px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:850; line-height:1; box-sizing:border-box; }
+.hero-visit-row.ok .hero-visit-dot { background:var(--ok); color:#fff; }
+.hero-visit-row.miss .hero-visit-dot { color:var(--err); background:rgba(255,69,58,.14); border:1.5px solid rgba(255,69,58,.35); }
+.hero-visit-date { font-weight:800; font-variant-numeric:tabular-nums; }
+.hero-visit-wd { font-size:12px; font-weight:650; color:var(--muted); }
+.hero-visit-status { margin-left:auto; font-size:11.5px; font-weight:650; color:var(--muted); text-align:right; }
+.hero-info-stats { margin-top:2px; }
+.conn-btn.state-paused { color:var(--muted) !important; background:var(--pill-bg); }
+body.tcal-dragging { overflow:hidden !important; touch-action:none; -webkit-user-select:none; user-select:none; }
+body.tcal-dragging .hdr, body.tcal-dragging .dock, body.tcal-dragging .bottom-fade,
+body.tcal-dragging .today-bento, body.tcal-dragging .tcal-date, body.tcal-dragging .tcal-untimed-row,
+body.tcal-dragging .tcal-task-wrap:not(.tcal-drag-item), body.tcal-dragging .tcal-now,
+body.tcal-dragging .tcal-end, body.tcal-dragging .tcal-empty-day { pointer-events:none !important; }
+body.tcal-dragging .tcal-drag-day { z-index:40; }
+body.tcal-dragging .tcal-task-wrap.tcal-drag-item { z-index:900 !important; }
+.tcal-task-wrap.tcal-drag-item .card.tcal-card { opacity:1 !important; transform:scale(1.025); box-shadow:0 10px 24px rgba(0,0,0,.3); transition:none !important; }
+.tcal-task-wrap.tcal-drag-item .tcal-task { cursor:grabbing; }
+.tcal-drag-hint { position:absolute; right:6px; z-index:950; pointer-events:none; padding:3px 7px; border-radius:9px; background:var(--card-solid, #fff); border:1px solid var(--card-line); color:var(--txt); font-size:11px; font-weight:850; line-height:1.15; font-variant-numeric:tabular-nums; box-shadow:0 4px 12px rgba(0,0,0,.22); }
