@@ -2546,11 +2546,11 @@ function openExpenseRowModal(idx, isNew) {
 }
 function expNormText(s) { return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(); }
 function expCapFirst(s) { s = String(s || "").trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
-function expTransportInfo(text) {
+function expTransportInfo(text, dateStr) {
   var t = expNormText(text); if (!t) return null;
-  if (t.indexOf("мцд") !== -1) return { key: "мцд", name: "МЦД", sum: 116 };
-  if (t.indexOf("метро") !== -1) return { key: "метро", name: "Метро", sum: 84 };
-  if (t.indexOf("автобус") !== -1) return { key: "автобус", name: "Автобус", sum: 84 };
+  if (t.indexOf("мцд") !== -1) return { key: "мцд", name: "МЦД", rateKey: "mcd", sum: transportRateFor("mcd", dateStr) };
+  if (t.indexOf("метро") !== -1) return { key: "метро", name: "Метро", rateKey: "metroBus", sum: transportRateFor("metroBus", dateStr) };
+  if (t.indexOf("автобус") !== -1) return { key: "автобус", name: "Автобус", rateKey: "metroBus", sum: transportRateFor("metroBus", dateStr) };
   if (/трамва/.test(t)) return { key: "трамвай", name: "Трамвай", sum: 75 };
   return null;
 }
@@ -2592,7 +2592,8 @@ function refreshTransportDefaultAmount() {
   var typeEl = document.getElementById("er_type"), descEl = document.getElementById("er_desc"), sumEl = document.getElementById("er_sum");
   if (!typeEl || !descEl || !sumEl) return;
   if (!expIsTransportType(typeEl.value)) return;
-  var tr = expTransportInfo(descEl.value); if (!tr) return;
+  var docDate = (expDraft && expDraft.Дата) ? expDraft.Дата : fmtRuDT(getTZNow());
+  var tr = expTransportInfo(descEl.value, docDate); if (!tr) return;
   var cur = sumEl.value.trim();
   if (!cur || parseMoney(cur) === 0) { sumEl.value = fmtAmountPlain(tr.sum); syncExpClearOnly("er_sum"); }
 }
@@ -2903,7 +2904,10 @@ function pickExpSumChips(rows, typeValue, max) {
     if (seen[k]) return;
     seen[k] = 1; out.push(v);
   }
-  if (tv && expIsTransportType(tv)) { add(84); add(116); }
+  if (tv && expIsTransportType(tv)) {
+    var tDate = (expDraft && expDraft.Дата) ? expDraft.Дата : fmtRuDT(getTZNow());
+    add(transportRateFor("metroBus", tDate)); add(transportRateFor("mcd", tDate));
+  }
   var typeRows = tv ? rows.filter(function(r) { return expNormText(r.type) === tv; }) : rows;
   pickRecentAmounts(typeRows, max).forEach(add);
   pickMixedAmounts(typeRows, max).forEach(add);
@@ -3835,6 +3839,54 @@ function toggleSyncFlag(kind) {
   if (typeof updateTaskStatusNote === "function") { try { updateTaskStatusNote(); } catch (e) {} }
   showToast(appSettings[key] ? "Обмен включён" : "Обмен выключен");
 }
+function fmtIsoDateRu(s) {
+  var p = String(s || "").split("-");
+  return p.length === 3 ? p[2] + "." + p[1] + "." + p[0] : String(s || "");
+}
+function transportRateSettingsHtml() {
+  function block(key, title, amtId, fromId) {
+    var list = getTransportRates(key);
+    var last = list.length ? list[list.length - 1] : { from: toInD(getTZNow()), amount: transportRateDefault(key) };
+    var hist = "";
+    if (list.length > 1) {
+      hist = '<div class="tr-history">' + list.map(function(x) {
+        return '<span class="tr-hist-item"><b>' + esc(fmtAmountPlain(x.amount)) + ' ₽</b> с ' + esc(fmtIsoDateRu(x.from)) +
+          '<button type="button" class="tr-hist-del" title="Удалить тариф" aria-label="Удалить тариф" onclick="deleteTransportRateFromSettings(\'' + key + '\',\'' + esc(x.from) + '\')">×</button></span>';
+      }).join("") + '</div>';
+    }
+    return '<div class="tr-rate-block"><div class="tr-rate-title">' + title + '</div>' +
+      '<div class="tr-rate-fields">' +
+        '<div class="fg"><label>Сумма, ₽</label><input type="text" inputmode="decimal" class="fc" id="' + amtId + '" value="' + esc(fmtAmountPlain(last.amount)) + '" onkeydown="if(event.key===\'Enter\'){event.preventDefault();saveTransportRatesFromSettings();}" /></div>' +
+        '<div class="fg"><label>Действует с</label><input type="date" class="fc" id="' + fromId + '" value="' + esc(last.from) + '" /></div>' +
+      '</div>' + hist + '</div>';
+  }
+  return block("metroBus", "Метро и автобус", "tr_metro_amt", "tr_metro_from") +
+    block("mcd", "МЦД", "tr_mcd_amt", "tr_mcd_from");
+}
+function saveTransportRatesFromSettings() {
+  var defs = [
+    { key: "metroBus", amt: "tr_metro_amt", from: "tr_metro_from", label: "Метро и автобус" },
+    { key: "mcd", amt: "tr_mcd_amt", from: "tr_mcd_from", label: "МЦД" }
+  ];
+  var items = [], err = "";
+  defs.forEach(function(x) {
+    if (err) return;
+    var a = document.getElementById(x.amt), f = document.getElementById(x.from);
+    var amount = expNum(a ? a.value : ""), from = String(f ? f.value : "").trim();
+    if (!(amount > 0)) { err = "Укажите сумму: " + x.label; return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) { err = "Укажите дату: " + x.label; return; }
+    items.push({ key: x.key, amount: amount, from: from });
+  });
+  if (err) { showToast(err); return; }
+  items.forEach(function(x) { saveTransportRate(x.key, x.amount, x.from); });
+  showToast("Тарифы транспорта сохранены");
+  renderCurrentTab();
+}
+function deleteTransportRateFromSettings(key, from) {
+  deleteTransportRate(key, from);
+  showToast("Тариф удалён");
+  if (currentTab === "Settings") renderCurrentTab();
+}
 function renderSettings(area) {
   var upd = localStorage.getItem("md_upd") || "не сохранялось";
   var tzOpts = []; for (var z = -12; z <= 14; z++) tzOpts.push({ v: String(z), l: "UTC" + (z >= 0 ? "+" + z : z) + (z === 3 ? " (МСК)" : "") });
@@ -3862,6 +3914,10 @@ function renderSettings(area) {
     '<div class="card settings-card"><h3>Оформление и регион</h3>' +
         '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
     '<div class="row2"><div class="fg"><label>Часовой пояс</label>' + buildSelect("s_tz", tzOpts, String(appSettings.tz), "appSettings.tz=Number(value);saveCfg();applyThemeDynamic(false)") + '</div><div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)", "", "employees") + '</div></div></div>' +
+    '<div class="card settings-card"><h3>Транспорт</h3>' +
+    '<div class="settings-note">Суммы для вида расхода «Транспорт» подставляются по дате расхода. Если дата расхода раньше указанной, используется предыдущий тариф (по умолчанию 84 и 116 ₽).</div>' +
+    transportRateSettingsHtml() +
+    '<div class="push-actions"><button type="button" class="btn btn-pri" onclick="saveTransportRatesFromSettings()">Сохранить тарифы</button></div></div>' +
     '<div class="card settings-card"><h3>Синхронизация и данные</h3><div class="settings-note">Обновлено: ' + esc(lastUpdTxt) + ' · версия ' + esc(APP_VER) + '</div>' +
     '<div class="settings-links"><button type="button" class="btn btn-sec btn-sm" onclick="openSyncHistoryModal()">История синхронизации</button>' +
     (conflictCount ? '<button type="button" class="btn btn-del btn-sm" onclick="openConflictResolver()">Конфликты · ' + conflictCount + '</button>' : '') +

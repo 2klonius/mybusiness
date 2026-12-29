@@ -50,6 +50,8 @@ appSettings.uiStyle = "glass";
 if (["normal", "compact"].indexOf(appSettings.density) === -1) appSettings.density = "normal";
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
+if (!appSettings.transportRates || typeof appSettings.transportRates !== "object") appSettings.transportRates = {};
+["metroBus", "mcd"].forEach(function(k) { if (!Array.isArray(appSettings.transportRates[k])) appSettings.transportRates[k] = []; });
 if (appSettings.dataMode) { delete appSettings.dataMode; }
 (function cleanupOldCfg() {
   var dirty = false;
@@ -85,7 +87,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261230d";
+var APP_VER = "20261230e";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 
 var ENUMS = {
@@ -255,6 +257,54 @@ function mdVisitInfo() {
     cur.setDate(cur.getDate() - 1);
   }
   return { days: days, streak: streak, todayKey: todayKey };
+}
+/* ---------- Тарифы транспорта: суммы с датой начала действия ---------- */
+var TRANSPORT_RATE_DEFAULTS = { metroBus: 84, mcd: 116 };
+function transportRateDefault(key) { return TRANSPORT_RATE_DEFAULTS[key] || 0; }
+function getTransportRates(key) {
+  var raw = (appSettings.transportRates && Array.isArray(appSettings.transportRates[key])) ? appSettings.transportRates[key] : [];
+  var map = {};
+  raw.forEach(function(x) {
+    if (!x) return;
+    var from = String(x.from || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return;
+    var amount = round2(expNum(x.amount));
+    if (!(amount > 0)) return;
+    map[from] = amount;
+  });
+  return Object.keys(map).sort().map(function(from) { return { from: from, amount: map[from] }; });
+}
+function transportRateFor(key, dateStr) {
+  var def = transportRateDefault(key);
+  var list = getTransportRates(key);
+  if (!list.length) return def;
+  var d = parseRuDate(dateStr) || getTZNow();
+  var dk = d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  var val = null;
+  for (var i = 0; i < list.length; i++) if (list[i].from <= dk) val = list[i].amount;
+  return val !== null ? val : def;
+}
+function saveTransportRate(key, amount, from) {
+  if (key !== "metroBus" && key !== "mcd") return false;
+  amount = round2(expNum(amount));
+  from = String(from || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !(amount > 0)) return false;
+  if (!appSettings.transportRates || typeof appSettings.transportRates !== "object") appSettings.transportRates = {};
+  var list = getTransportRates(key), found = false;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].from === from) { list[i].amount = amount; found = true; }
+  }
+  if (!found) list.push({ from: from, amount: amount });
+  list.sort(function(a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+  appSettings.transportRates[key] = list;
+  saveCfg();
+  return true;
+}
+function deleteTransportRate(key, from) {
+  if (key !== "metroBus" && key !== "mcd") return;
+  if (!appSettings.transportRates || typeof appSettings.transportRates !== "object") return;
+  appSettings.transportRates[key] = getTransportRates(key).filter(function(x) { return x.from !== String(from || ""); });
+  saveCfg();
 }
 function resolveEffectiveTheme() {
   if (themeMode === "light" || themeMode === "dark") return themeMode;
