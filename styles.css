@@ -4025,3 +4025,9 @@ html .lock-check { display: none !important; }
   .md-veil.md-unlock-veil { transition: opacity 0.18s ease !important; }
   .md-reveal-item { animation: none !important; opacity: 1 !important; transform: none !important; }
 }
+
+/* 20261231d: кнопка серии — крупная молния и бейдж количества справа сверху */
+.q-btn.streak-q { width: 46px; min-width: 46px; height: 46px; padding: 0; gap: 0; }
+.q-btn.streak-q svg, .q-btn.streak-q .streak-bolt { width: 27px; height: 27px; flex: 0 0 27px; color: var(--acc); }
+.q-btn.streak-q .q-cnt-badge { background: var(--acc); color: #fff; }
+html.bw .q-btn.streak-q .q-cnt-badge { background: #000 !important; color: #fff !important; border-color: #fff !important; }

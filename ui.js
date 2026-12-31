@@ -371,9 +371,9 @@ function renderQuickBar() {
       }).length;
     if (quickFilter.indexOf("notifyToday") !== -1 && todayNotifyCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "notifyToday"; });
     var todayVisitInfo = mdVisitInfo();
-    var todayBolt = '<svg class="bento-ring-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
+    var todayBolt = '<svg class="streak-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
     qb.innerHTML = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notifyToday") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notifyToday\')" title="С напоминанием: ' + todayNotifyCnt + '" aria-label="Только с уведомлениями">' + BELL_SVG + (todayNotifyCnt > 0 ? '<span class="q-cnt-badge">' + todayNotifyCnt + '</span>' : '') + '</button>' +
-      '<button type="button" class="icon-btn q-btn streak-q" onclick="openTodayHeroModal()" title="Серия входов" aria-label="Серия входов: ' + todayVisitInfo.streak + '">' + todayBolt + '<span>' + todayVisitInfo.streak + '</span></button>';
+      '<button type="button" class="icon-btn q-btn streak-q" onclick="openTodayHeroModal()" title="Серия входов: ' + todayVisitInfo.streak + '" aria-label="Серия входов: ' + todayVisitInfo.streak + '">' + todayBolt + (todayVisitInfo.streak > 0 ? '<span class="q-cnt-badge">' + todayVisitInfo.streak + '</span>' : '') + '</button>';
     updateHeaderHeight();
     return;
   }
