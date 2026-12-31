@@ -1460,9 +1460,9 @@ function openTodayHeroModal() {
     var first = new Date(y, m, 1);
     var daysInMonth = new Date(y, m + 1, 0).getDate();
     var startCol = (first.getDay() + 6) % 7;
-    var html = '<div class="hero-cal-month"><div class="hero-cal-month-title">' + MONTHS_RU[m] + (y !== now.getFullYear() ? ' ' + y : '') + '</div><div class="hero-cal-grid">';
+    var html = '<div class="hero-cal-month"><div class="hero-cal-month-title">' + (MONTHS_NOM_RU[m] || MONTHS_RU[m]) + (y !== now.getFullYear() ? ' ' + y : '') + '</div><div class="hero-cal-grid">';
     wd.forEach(function(w) { html += '<div class="hero-cal-wd">' + w + '</div>'; });
-    for (var i = 0; i < startCol; i++) html += '<div class="hero-cal-cell empty"></div>';
+    for (var i = 0; i < startCol; i++) html += '<div class="hero-cal-cell hero-cal-blank"></div>';
     for (var d = 1; d <= daysInMonth; d++) {
       var dt = new Date(y, m, d), k = todayKeyOf(dt);
       var cls = "hero-cal-cell", tip = d + ' ' + MONTHS_RU[m];

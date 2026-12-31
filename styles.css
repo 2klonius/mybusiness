@@ -3936,3 +3936,92 @@ html[data-theme="dark"] body::after {
   html[data-theme="dark"]::before, html[data-theme="dark"]::after,
   html[data-theme="dark"] body::before, html[data-theme="dark"] body::after { animation: none !important; }
 }
+
+/* 20261231c: календарь прогресса, контрастный ч/б режим, новый вход после разблокировки */
+.hero-cal-blank { visibility: hidden; }
+.hero-cal-cell { min-width: 0; width: 100%; }
+
+html.bw {
+  --bg: #ffffff; --bg-grad: #ffffff; --hdr: rgba(255, 255, 255, 0.94);
+  --card: #ffffff; --card-solid: #ffffff; --modal-bg: #ffffff; --dd-bg: #ffffff;
+  --panel: #f1f1f1; --panel-2: #f4f4f4; --field-bg: #ffffff; --field-brd: #000000;
+  --card-brd: #000000; --inp: #ffffff;
+  --txt: #000000; --muted: #3d3d3d;
+  --acc: #000000; --acc-s: rgba(0, 0, 0, 0.10); --acc-txt: #ffffff;
+  --ok: #000000; --warn: #000000; --err: #000000; --info: #000000;
+  --pill-bg: #ffffff; --tab-bg: #ffffff;
+  --sel-blue: #000000; --sel-bg: #e6e6e6; --modal-veil: rgba(255, 255, 255, 0.86);
+  --card-line: #000000; --btn-bg: #ffffff; --btn-brd: #000000;
+  --dock-panel-bg: #ffffff; --dock-panel-brd: #000000; --glass-base: #ffffff;
+  --open-brd: #000000; --open-bg: #f4f4f4; --card-back-1: #f1f1f1; --card-back-2: #e3e3e3;
+}
+html.bw .hdr-blur::after { background: linear-gradient(180deg, #ffffff 0%, rgba(255,255,255,0.96) 70%, rgba(255,255,255,0) 100%) !important; }
+html.bw .btn-pri, html.bw .modal .m-foot .btn-pri, html.bw .m-foot .btn-pri {
+  background: #000000 !important; color: #ffffff !important; border: 1.5px solid #000000 !important; box-shadow: none !important;
+}
+html.bw .btn-pri svg, html.bw .btn-pri path, html.bw .btn-pri line { color: #ffffff !important; stroke: #ffffff !important; }
+html.bw .btn-sec, html.bw .btn-del, html.bw .btn {
+  background: #ffffff !important; color: #000000 !important; border: 1.5px solid #000000 !important; box-shadow: none !important;
+}
+html.bw .btn-del { background: #000000 !important; color: #ffffff !important; }
+html.bw .icon-btn, html.bw .close-round, html.bw .adv-toggle {
+  background: #ffffff !important; background-image: none !important; color: #000000 !important;
+  border: 1.5px solid #000000 !important; box-shadow: none !important;
+}
+html.bw .dock-btn, html.bw .dock-search {
+  background: #ffffff !important; background-image: none !important; color: #000000 !important;
+  border: 1.5px solid #000000 !important; box-shadow: none !important;
+}
+html.bw .dock-search input { color: #000000 !important; }
+html.bw .dock-add, html.bw #fabBtn {
+  background: #000000 !important; background-image: none !important; color: #ffffff !important; border-color: #000000 !important; box-shadow: none !important;
+}
+html.bw #fabBtn::before { display: none !important; }
+html.bw .q-btn.active, html.bw .dock-btn.active, html.bw .thm-opt.active, html.bw .tbl-tag.sync-on {
+  background: #000000 !important; color: #ffffff !important; border-color: #000000 !important;
+}
+html.bw .q-cnt-badge { background: #000000 !important; color: #ffffff !important; border-color: #ffffff !important; }
+html.bw .card, html.bw .buy-row, html.bw .exp-row, html.bw .bento-card, html.bw .settings-card, html.bw .card-stack .stack-item .card {
+  border-color: #000000 !important; box-shadow: none !important;
+}
+html.bw .card.selected { background: #e6e6e6 !important; border-color: #000000 !important; }
+html.bw .fc, html.bw input, html.bw textarea, html.bw select, html.bw .csel-btn, html.bw .csel-list {
+  background: #ffffff !important; color: #000000 !important; border-color: #000000 !important;
+}
+html.bw .tab-bg, html.bw .modal, html.bw .sheet, html.bw .page-picker { border-color: #000000 !important; box-shadow: none !important; }
+html.bw .pill, html.bw .c-red, html.bw .c-grn, html.bw .c-amb, html.bw .c-blu, html.bw .c-gry {
+  background: #f0f0f0 !important; color: #000000 !important; border: 1px solid #000000 !important;
+}
+html.bw .sw-grn, html.bw .sw-red, html.bw .sw-amb, html.bw .sw-blu { color: #000000 !important; }
+html.bw .bento-link, html.bw .card-title a, html.bw .note-txt a, html.bw .grp-date-title { color: #000000 !important; }
+html.bw .tcal-axis { background: #efefef !important; }
+html.bw .tcal-task { border: 1px solid #000000 !important; background: #ffffff !important; }
+html.bw .tcal-day .tcal-date, html.bw .tcal-lane, html.bw .tcal-day-body { background: transparent !important; }
+html.bw .lock-ov, html.bw .lock-box { background: #ffffff !important; }
+html.bw .bottom-fade::after { display: none !important; }
+html.bw .progress, html.bw .bento-progress { border: 1px solid #000000; }
+html.bw .bento-progress i, html.bw .progress-bar i { background: #000000 !important; }
+
+html .lock-check { display: none !important; }
+.md-veil.md-unlock-veil {
+  display: block !important; z-index: 400 !important; pointer-events: none;
+  background: #000000 !important; opacity: 0 !important;
+  transition: opacity 0.46s ease !important;
+}
+.md-veil.md-unlock-veil.on { opacity: 1 !important; }
+.md-reveal-item {
+  animation-name: mdRevealUp !important;
+  animation-duration: 0.46s !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-fill-mode: both !important;
+  animation-delay: calc(var(--md-rv-i, 0) * 55ms) !important;
+  animation-iteration-count: 1 !important;
+}
+@keyframes mdRevealUp {
+  from { opacity: 0; transform: translate3d(0, 16px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .md-veil.md-unlock-veil { transition: opacity 0.18s ease !important; }
+  .md-reveal-item { animation: none !important; opacity: 1 !important; transform: none !important; }
+}

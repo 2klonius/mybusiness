@@ -111,7 +111,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261231b";
+var APP_VER = "20261231c";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 var netWeak = false, netProbePromise = null, lastNetProbeAt = 0;
 
@@ -736,31 +736,78 @@ function startListEnter(ma, fromBlack) {
   }
   if (fromBlack) mdVeilSwitch(begin); else begin();
 }
+var mdRevealCleanupTimer = 0;
+function startSequentialReveal(ma) {
+  if (!ma) return;
+  ma.classList.remove("list-enter");
+  ma.classList.add("list-shown");
+  var nodes = [];
+  var hdr = document.getElementById("appHdr"); if (hdr) nodes.push(hdr);
+  var area = document.getElementById("contentArea");
+  if (area) {
+    Array.prototype.forEach.call(area.children, function(ch) {
+      if (ch.classList && ch.classList.contains("today-bento")) {
+        Array.prototype.forEach.call(ch.children, function(x) { nodes.push(x); });
+      } else if (ch.classList && ch.classList.contains("grid") && ch.children.length && ch.children.length <= 40) {
+        Array.prototype.forEach.call(ch.children, function(x) { nodes.push(x); });
+      } else nodes.push(ch);
+    });
+  }
+  var dock = document.getElementById("dock"); if (dock) nodes.push(dock);
+  nodes = nodes.filter(function(n) { return n && n.nodeType === 1; });
+  if (!nodes.length) return;
+  nodes.forEach(function(n) {
+    n.classList.remove("md-reveal-item");
+    n.style.removeProperty("--md-rv-i");
+  });
+  void ma.offsetWidth;
+  nodes.forEach(function(n, i) {
+    n.style.setProperty("--md-rv-i", String(i));
+    n.classList.add("md-reveal-item");
+  });
+  clearTimeout(mdRevealCleanupTimer);
+  mdRevealCleanupTimer = setTimeout(function() {
+    nodes.forEach(function(n) {
+      n.classList.remove("md-reveal-item");
+      n.style.removeProperty("--md-rv-i");
+    });
+  }, 650 + nodes.length * 60);
+}
 function unlockWithAnim(method) {
   LOCK.busy = true;
   lastStaleLockAt = Date.now();
   var box = document.getElementById("lockBox"), chk = document.getElementById("lockCheck"), sub = document.getElementById("lockSubText");
   if (box) box.classList.add("unlocked");
-  if (chk) { chk.classList.remove("show"); void chk.offsetWidth; chk.classList.add("show"); }
-  if (sub) sub.textContent = "Вход выполнен";
+  if (chk) chk.classList.remove("show");
+  if (sub) sub.textContent = "";
   setLockMsg("");
-  if (navigator.vibrate) navigator.vibrate(15);
+  if (navigator.vibrate) navigator.vibrate(10);
+  var veil = document.getElementById("mdVeil");
+  if (veil) {
+    veil.classList.remove("on");
+    veil.classList.add("md-unlock-veil");
+    void veil.offsetWidth;
+    veil.classList.add("on");
+  }
   clearTimeout(LOCK.unlockTimer);
   LOCK.unlockTimer = setTimeout(function() {
     var ov = document.getElementById("lockOverlay"), ma = document.getElementById("mainApp");
-    if (ov) ov.classList.add("hide-out");
+    if (ov) { ov.classList.remove("show"); ov.classList.add("hide-out"); }
+    document.documentElement.classList.remove("lock-open");
+    if (box) box.classList.remove("unlocked");
     setTimeout(function() {
-      if (ov) ov.classList.remove("show", "hide-out");
-      document.documentElement.classList.remove("lock-open");
-      if (ma) startListEnter(ma, true);
-      if (box) box.classList.remove("unlocked");
-      if (chk) chk.classList.remove("show");
+      startSequentialReveal(ma);
+      if (veil) veil.classList.remove("on");
+    }, 60);
+    setTimeout(function() {
+      if (veil) veil.classList.remove("md-unlock-veil");
+      if (ov) ov.classList.remove("hide-out");
       LOCK.busy = false;
       LOCK.faceAutoShown = false; LOCK.faceWaitVisible = false;
       tryOpenPendingReminder();
       mdFlushUnlockWaiters();
-    }, 200);
-  }, 300);
+    }, 760);
+  }, 460);
 }
 function unlockApp() {
   var ov = document.getElementById("lockOverlay"), ma = document.getElementById("mainApp");
