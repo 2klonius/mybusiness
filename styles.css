@@ -3896,3 +3896,43 @@ button.link-pill:active { transform: scale(.97); }
 
 body.tcal-dragging { overflow: visible !important; }
 body.tcal-dragging .tcal-task-wrap.tcal-drag-item { touch-action: none !important; }
+
+/* 20261231b: лёгкие динамические облака в тёмной теме (только transform, мягче blur) */
+html[data-theme="dark"]::before {
+  display: block !important;
+  filter: blur(46px) saturate(1.02) !important;
+  will-change: transform !important;
+  animation: mdCloudLiteA 54s ease-in-out infinite alternate !important;
+}
+html[data-theme="dark"]::after {
+  display: block !important;
+  filter: blur(50px) saturate(1.02) !important;
+  will-change: transform !important;
+  animation: mdCloudLiteB 66s ease-in-out infinite alternate !important;
+}
+html[data-theme="dark"] body::before {
+  display: block !important;
+  filter: blur(46px) !important;
+  will-change: transform !important;
+  animation: mdDriftV 44s ease-in-out infinite alternate !important;
+}
+html[data-theme="dark"] body::after {
+  display: block !important;
+  filter: blur(48px) !important;
+  will-change: transform !important;
+  animation: mdDriftO 52s ease-in-out infinite alternate !important;
+}
+@keyframes mdCloudLiteA {
+  0% { transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg); }
+  50% { transform: translate3d(34vw, 16vh, 0) scale(1.12) rotate(8deg); }
+  100% { transform: translate3d(6vw, 32vh, 0) scale(0.96) rotate(-6deg); }
+}
+@keyframes mdCloudLiteB {
+  0% { transform: translate3d(0vw, 0vh, 0) scale(0.96) rotate(0deg); }
+  50% { transform: translate3d(-26vw, -20vh, 0) scale(1.10) rotate(-8deg); }
+  100% { transform: translate3d(-8vw, 12vh, 0) scale(1.0) rotate(5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="dark"]::before, html[data-theme="dark"]::after,
+  html[data-theme="dark"] body::before, html[data-theme="dark"] body::after { animation: none !important; }
+}
