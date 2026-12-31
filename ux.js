@@ -345,7 +345,7 @@
     try { restoreIdbSnapshotIfNeeded(); } catch (e) {}
     try { scheduleIdbSnapshot(); } catch (e) {}
     try { if (typeof applyDayAccent === "function") applyDayAccent(); } catch (e) {}
-    try { setInterval(function () { if (typeof applyDayAccent === "function") applyDayAccent(); }, 10 * 60 * 1000); } catch (e) {}
+    try { setInterval(function () { if (!document.hidden && typeof applyDayAccent === "function") applyDayAccent(); }, 10 * 60 * 1000); } catch (e) {}
     try { if (typeof animateCounters === "function") animateCounters(); } catch (e) {}
     try { if (typeof readConflicts === "function" && readConflicts().length) setTimeout(onSyncConflicts, 900); } catch (e) {}
   }

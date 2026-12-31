@@ -45,7 +45,8 @@ var appSettings = Object.assign({
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
   syncAll: false, syncExpenses: false, syncBuy: false,
   accent: "orange", uiStyle: "glass", density: "normal",
-  themeLightFrom: 7, themeDarkFrom: 18,
+  themeLightFrom: 7, themeDarkFrom: 18, bwMode: false,
+  schedFrom: 7, schedTo: 23,
   pushUrl: PUSH_WORKER_DEFAULT_URL, pushEnabled: false,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
 }, storedCfg);
@@ -56,6 +57,11 @@ if (["normal", "compact"].indexOf(appSettings.density) === -1) appSettings.densi
 var __tl = Math.round(Number(appSettings.themeLightFrom)), __td = Math.round(Number(appSettings.themeDarkFrom));
 appSettings.themeLightFrom = (isFinite(__tl) && __tl >= 0 && __tl <= 23) ? __tl : 7;
 appSettings.themeDarkFrom = (isFinite(__td) && __td >= 0 && __td <= 23) ? __td : 18;
+appSettings.bwMode = appSettings.bwMode === true;
+var __sf = Math.round(Number(appSettings.schedFrom)), __st = Math.round(Number(appSettings.schedTo));
+appSettings.schedFrom = (isFinite(__sf) && __sf >= 0 && __sf <= 23) ? __sf : 7;
+appSettings.schedTo = (isFinite(__st) && __st >= 1 && __st <= 24) ? __st : 23;
+if (appSettings.schedTo <= appSettings.schedFrom) { appSettings.schedFrom = 7; appSettings.schedTo = 23; }
 if (!appSettings.dicts || typeof appSettings.dicts !== "object") appSettings.dicts = {};
 ["employees", "categories", "expenseTypes", "buyPlaces", "buyUnits"].forEach(function(k) { if (!Array.isArray(appSettings.dicts[k])) appSettings.dicts[k] = []; });
 if (!appSettings.transportRates || typeof appSettings.transportRates !== "object") appSettings.transportRates = {};
@@ -105,8 +111,9 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261230j";
+var APP_VER = "20261231a";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
+var netWeak = false, netProbePromise = null, lastNetProbeAt = 0;
 
 var ENUMS = {
   ПриоритетыДела: ["Высокий", "Средний", "Низкий"],
@@ -378,6 +385,7 @@ function applyDayAccent(eff) {
 function applyThemeDynamic(showMsg) {
   var eff = resolveEffectiveTheme();
   document.documentElement.setAttribute("data-theme", eff);
+  document.documentElement.classList.toggle("bw", !!(appSettings.bwMode && eff === "light"));
   applyUiPrefs();
   applyDayAccent(eff);
   var meta = document.querySelector('meta[name="theme-color"]');
@@ -417,6 +425,26 @@ function setThemeDarkFrom(v) {
   saveCfg();
   applyThemeDynamic(false);
   showToast("Тёмная тема с " + pad2(h) + ":00");
+}
+function setBwMode(on) {
+  appSettings.bwMode = !!on; saveCfg();
+  applyThemeDynamic(false);
+  if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
+  showToast(appSettings.bwMode ? "Чёрно-белый режим включён" : "Чёрно-белый режим выключен");
+}
+function setSchedFrom(v) {
+  var h = Math.round(Number(v)); if (!isFinite(h) || h < 0 || h > 23) h = 7;
+  appSettings.schedFrom = h;
+  if (appSettings.schedTo <= h) appSettings.schedTo = Math.min(24, h + 1);
+  saveCfg(); showToast("Расписание с " + pad2(h) + ":00");
+  if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
+}
+function setSchedTo(v) {
+  var h = Math.round(Number(v)); if (!isFinite(h) || h < 1 || h > 24) h = 23;
+  appSettings.schedTo = h;
+  if (appSettings.schedFrom >= h) appSettings.schedFrom = Math.max(0, h - 1);
+  saveCfg(); showToast("Расписание до " + pad2(h) + ":00");
+  if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
 }
 function pad2(n) { return n < 10 ? "0" + n : String(n); }
 function esc(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
@@ -1418,9 +1446,35 @@ function connBadgeSet(mode, p) {
   } else {
     b.classList.add("state-offline", "offline"); connSetIcon(b, CONN_ICO_OFF);
     connRingSet(b, 0);
-    var tt = (typeof navigator !== "undefined" && !navigator.onLine) ? "Нет сети" : (typeof readGsQueue === "function" && readGsQueue().some(function(x) { return typeof syncKindEnabled !== "function" || syncKindEnabled(x.kind || "All"); }) ? "Есть неотправленные изменения" : "Нет связи с Google Таблицей");
+    var tt = (typeof navigator !== "undefined" && !navigator.onLine) ? "Нет сети" : (netWeak ? "Медленный интернет — офлайн-режим" : (typeof readGsQueue === "function" && readGsQueue().some(function(x) { return typeof syncKindEnabled !== "function" || syncKindEnabled(x.kind || "All"); }) ? "Есть неотправленные изменения" : "Нет связи с Google Таблицей"));
     b.title = tt; b.setAttribute("aria-label", tt);
   }
+}
+function mdConnInfoWeak() {
+  try {
+    var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (!c) return false;
+    if (c.saveData) return true;
+    var t = String(c.effectiveType || "");
+    if (t === "slow-2g" || t === "2g") return true;
+    if (typeof c.downlink === "number" && c.downlink > 0 && c.downlink < 0.35) return true;
+    if (typeof c.rtt === "number" && c.rtt > 1500) return true;
+  } catch (e) {}
+  return false;
+}
+function probeNetwork(ms) {
+  ms = ms || 2200;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) { netWeak = false; return Promise.resolve(false); }
+  if (mdConnInfoWeak()) { netWeak = true; onlineMode = false; return Promise.resolve(false); }
+  if (netProbePromise) return netProbePromise;
+  var ctrl = new AbortController();
+  var id = setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, ms);
+  lastNetProbeAt = Date.now();
+  var p = fetch("https://www.google.com/generate_204", { method: "GET", mode: "no-cors", cache: "no-store", signal: ctrl.signal })
+    .then(function() { clearTimeout(id); netWeak = false; return true; }, function() { clearTimeout(id); netWeak = true; onlineMode = false; return false; })
+    .then(function(ok) { netProbePromise = null; if (!ok) refreshConnBadge(true); return ok; });
+  netProbePromise = p;
+  return p;
 }
 function isSyncPaused() {
   try { return localStorage.getItem("md_sync_paused") === "1"; } catch (e) { return false; }
@@ -1460,7 +1514,7 @@ function refreshConnBadge(force) {
   if (currentTab === "Settings" || syncOff) connBadgeSet("hidden");
   else if (paused) connBadgeSet("paused");
   else if (syncBusy) connBadgeSet("loading");
-  else if (navigator.onLine && qn > 0) connBadgeSet("loading");
+  else if (navigator.onLine && !netWeak && qn > 0) connBadgeSet("loading");
   else if (onlineMode && !qn) connBadgeSet("hidden");
   else connBadgeSet("offline");
   var qbadge = document.getElementById("connQueueCnt");
@@ -2702,10 +2756,12 @@ async function syncSheetDataImpl(manual) {
   if (!anySyncEnabled()) { if (manual && typeof showToast === "function") showToast("Синхронизация выключена"); return false; }
   if (!manual && isUiBusyForBackground()) return false;
   if (!manual && typeof pendingSwipes !== "undefined" && pendingSwipes.length) return false;
-  if (!navigator.onLine) {
+  var netOk = await probeNetwork(2200);
+  if (!netOk || !navigator.onLine) {
     onlineMode = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     refreshConnBadge(true);
+    if (manual && typeof showToast === "function") showToast("Медленный интернет — офлайн-режим");
     return false;
   }
   var syncAllOn = appSettings.syncAll !== false, syncExpOn = appSettings.syncExpenses !== false, syncBuyOn = appSettings.syncBuy !== false;
@@ -2881,9 +2937,17 @@ function registerAppSW() {
 }
 function startSyncLoop() {
   registerAppSW();
-  window.addEventListener("online", function() { syncSheetData(false); });
+  probeNetwork(2200).then(function(ok) {
+    if (!ok) { onlineMode = false; if (typeof updateTaskStatusNote === "function") updateTaskStatusNote(); refreshConnBadge(true); }
+  });
+  window.addEventListener("online", function() {
+    probeNetwork(2200).then(function(ok) {
+      if (ok) syncSheetData(false);
+      else { onlineMode = false; refreshConnBadge(true); }
+    });
+  });
   window.addEventListener("offline", function() {
-    onlineMode = false;
+    onlineMode = false; netWeak = false;
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     refreshConnBadge(true);
   });
@@ -2907,16 +2971,22 @@ function startSyncLoop() {
   }
   document.addEventListener("visibilitychange", function() {
     document.body.classList.toggle("app-hidden", !!document.hidden);
-    if (!document.hidden) { enforceStaleLock(); bgSyncTick(); }
+    if (!document.hidden) { bgSyncTick(); }
   });
   window.addEventListener("focus", bgSyncTick);
   window.addEventListener("pageshow", bgSyncTick);
   document.addEventListener("resume", bgSyncTick);
   document.body.classList.toggle("app-hidden", !!document.hidden);
   if (syncTimer) clearInterval(syncTimer);
-  syncTimer = setInterval(bgSyncTick, 30000);
+  syncTimer = setInterval(function() { if (!document.hidden) bgSyncTick(); }, 45000);
   if (reminderTimer) clearInterval(reminderTimer);
-  reminderTimer = setInterval(function() { if (!mdIsLocked() && typeof checkDueReminders === "function") checkDueReminders(); }, 15000);
+  reminderTimer = setInterval(function() { if (!document.hidden && !mdIsLocked() && typeof checkDueReminders === "function") checkDueReminders(); }, 30000);
+  if (window.__mdThemeTimer) clearInterval(window.__mdThemeTimer);
+  window.__mdThemeTimer = setInterval(function() {
+    if (document.hidden) return;
+    var eff = resolveEffectiveTheme();
+    if (document.documentElement.getAttribute("data-theme") !== eff) applyThemeDynamic(false);
+  }, 30000);
 }
 // ---------- Уведомления и бейдж иконки ----------
 function reminderDateStr(v) {

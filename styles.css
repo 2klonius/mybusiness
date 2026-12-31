@@ -1565,13 +1565,11 @@ html[data-theme="light"] .c-blu { background: rgba(0, 104, 217, 0.10); }
   border: 1px solid var(--glass-brd);
   -webkit-backdrop-filter: blur(16px) saturate(190%);
   backdrop-filter: blur(16px) saturate(190%);
-  backdrop-filter: url(#lgRefractSoft) blur(14px) saturate(190%) brightness(1.03);
   box-shadow: var(--glass-shadow), var(--glass-inner);
 }
 .dock-btn, .dock-search {
   -webkit-backdrop-filter: blur(20px) saturate(195%);
   backdrop-filter: blur(20px) saturate(195%);
-  backdrop-filter: url(#lgRefract) blur(18px) saturate(195%) brightness(1.03);
 }
 .icon-btn:active, .dock-btn:active, .close-round:active { box-shadow: 0 4px 12px rgba(10, 10, 20, 0.18), var(--glass-inner); }
 .dock-search:focus-within { background-color: color-mix(in srgb,var(--tab-bg) 58%,transparent); box-shadow:none !important; outline:none !important; }
@@ -1594,7 +1592,6 @@ html[data-theme="light"] .modal {
   border: 1px solid var(--card-line);
   -webkit-backdrop-filter: blur(24px) saturate(190%);
   backdrop-filter: blur(24px) saturate(190%);
-  backdrop-filter: url(#lgRefract) blur(20px) saturate(190%) brightness(1.03);
   box-shadow: 0 20px 50px rgba(10, 10, 20, 0.24), var(--glass-inner);
 }
 html[data-theme="light"] .page-picker { box-shadow: 0 20px 50px rgba(10, 10, 20, 0.16), var(--glass-inner); }
@@ -3454,51 +3451,11 @@ body.tab-today.tcal-hdr-cover .hdr-blur::after {
   border: 0 !important; box-shadow: none !important; outline: none !important;
 }
 
-/* 2. График расходов */
-.modal.exp-chart-modal { height: 100%; overflow: hidden; }
-.exp-chart-card { min-height: 0; }
-.exp-chart-body { flex: 1 1 auto; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.exp-chart-wrap { width: 100%; border-radius: 16px; background: var(--panel-2); padding: 8px 4px 4px; overflow: hidden; }
-.exp-chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
-.exp-chart-grid { stroke: var(--card-line); stroke-width: 1; }
-.exp-chart-axis { stroke: var(--card-line); stroke-width: 1.2; }
-.exp-chart-bar { fill: var(--acc); opacity: 0.9; }
-.exp-chart-val { fill: var(--txt); font-size: 10px; font-weight: 800; text-anchor: middle; }
-.exp-chart-lbl { fill: var(--muted); font-size: 9.5px; font-weight: 700; text-anchor: middle; }
-.exp-chart-y { fill: var(--muted); font-size: 9.5px; font-weight: 700; text-anchor: end; }
-.exp-chart-total { font-size: 12.5px; font-weight: 650; color: var(--muted); padding: 2px 4px 4px; }
-.exp-chart-total b { color: var(--txt); font-weight: 850; }
+/* 2. График расходов */
 
 
 /* ================= 20261227r: улучшенный график расходов + альбомная ориентация ================= */
-/* График: масштаб, цвета видов, тренд, расшифровка */
-.exp-chart-tools { display: flex; align-items: center; gap: 6px; padding: 0 2px; }
-.exp-chart-tools-lbl { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-right: 2px; }
-.exp-chart-zoom-btn { width: 30px; height: 30px; flex: 0 0 30px; border: 0; border-radius: 50%; background: var(--pill-bg); color: var(--txt); font-size: 19px; font-weight: 750; font-family: inherit; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.exp-chart-zoom-btn:active { transform: scale(0.9); }
-.exp-chart-zoom-btn.reset { width: auto; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 750; color: var(--muted); }
-.exp-chart-zoom-val { min-width: 40px; text-align: center; font-size: 12px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
-.exp-chart-scroll { width: 100%; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; border-radius: 16px; touch-action: pan-x pan-y; }
-.exp-chart-wrap { width: 100%; overflow: visible; }
-.exp-chart-svg { min-width: 100%; }
-.exp-chart-col { cursor: pointer; }
-.exp-chart-hit { fill: transparent; }
-.exp-chart-col.selected .exp-chart-hit { fill: rgba(128, 128, 128, 0.14); }
-.exp-chart-seg { opacity: 0.94; }
-.exp-chart-trend { fill: none; stroke: #ff5c52; stroke-width: 2.4; stroke-dasharray: 7 5; stroke-linecap: round; }
-.exp-chart-unit { fill: var(--muted); font-size: 9.5px; font-weight: 800; }
-.exp-chart-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 0 2px; }
-.exp-chart-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--muted); }
-.exp-chart-color { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 10px; }
-.exp-chart-trend-key { height: 3px; border-radius: 2px; background: #ff5c52; width: 16px; flex-basis: 16px; }
-.exp-chart-breakdown { border-radius: 14px; background: var(--panel-2); padding: 8px 8px 6px; display: flex; flex-direction: column; gap: 6px; }
-.exp-chart-bd-head { font-size: 12px; font-weight: 700; color: var(--muted); }
-.exp-chart-bd-head b { color: var(--txt); font-weight: 850; }
-.exp-chart-hint { font-size: 12px; font-weight: 650; color: var(--muted); text-align: center; padding: 10px 4px; }
-.exp-chart-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
-.exp-chart-breakdown .stats-table th:nth-child(2), .exp-chart-breakdown .stats-table td:nth-child(2) { width: 54px; }
-.exp-chart-breakdown .stats-table th:nth-child(3), .exp-chart-breakdown .stats-table td:nth-child(3) { width: 92px; }
-.exp-chart-breakdown .stats-table td, .exp-chart-breakdown .stats-table th { padding: 5px 4px; }
+/* График: масштаб, цвета видов, тренд, расшифровка */
 
 /* 4. Горизонтальная ориентация: всё растягивается и пролистывается */
 @media (orientation: landscape) {
@@ -3513,7 +3470,6 @@ body.tab-today.tcal-hdr-cover .hdr-blur::after {
   .today-bento { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .today-bento > .bento-hero, .today-bento > .bento-tasks { grid-column: span 12; }
   .today-bento > .bento-expenses, .today-bento > .bento-lists, .today-bento > .bento-vac, .today-bento > .bento-notes { grid-column: span 6; }
-  .stats-body, .exp-chart-body, .buy-scroll, .vac-stats-body { overflow-x: auto; }
   .stats-table, .vac-table { min-width: 420px; }
   .lock-ov { overflow-y: auto; }
   .lock-box { overflow-y: auto !important; }
@@ -3852,3 +3808,91 @@ body.tcal-dragging .tcal-task-wrap.tcal-drag-item { z-index:900 !important; }
 .hero-week-day.ok .hero-week-dot { background:var(--ok); box-shadow:0 0 8px rgba(48,209,88,.28); }
 .hero-week-day.miss .hero-week-dot { background:rgba(255,69,58,.20); border:1.5px solid rgba(255,69,58,.45); }
 .hero-week-date { font-size:10.5px; font-weight:700; line-height:1; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+
+/* ================= 20261231a: производительность, светлая тема, ч/б, расписание ================= */
+/* Батарея: отключаем тяжёлые размытия, бесконечные анимации и will-change */
+*, *::before, *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation-iteration-count: 1 !important;
+  will-change: auto !important;
+}
+html::before, html::after, body::before, body::after { animation: none !important; }
+html[data-theme="light"]::before, html[data-theme="light"]::after,
+html[data-theme="light"] body::before, html[data-theme="light"] body::after { display: none !important; }
+html[data-theme="dark"]::before, html[data-theme="dark"]::after,
+html[data-theme="dark"] body::before, html[data-theme="dark"] body::after { display: block; }
+.prio-dot, .today-rem-bell.counting, .tcal-now::before { animation: none !important; }
+
+/* Чёрно-белый режим для светлой темы */
+html.bw { filter: grayscale(1) !important; }
+html.bw body { background: #ffffff; }
+
+/* Стопки: светлый фон нижних карточек в светлой теме, бледнее фон развёрнутой стопки */
+html[data-theme="light"] .card-stack.task-stack.collapsed .stack-item:nth-child(2) .card { background: #eceef2 !important; border-color: transparent; box-shadow: none; }
+html[data-theme="light"] .card-stack.task-stack.collapsed .stack-item:nth-child(3) .card { background: #e3e5ea !important; border-color: transparent; box-shadow: none; }
+html[data-theme="light"] .card-stack.collapsed .stack-item:nth-child(2) .card,
+html[data-theme="light"] .card-stack.collapsed .stack-item:nth-child(2) .buy-row { background: #eceef2; }
+html[data-theme="light"] .card-stack.collapsed .stack-item:nth-child(3) .card,
+html[data-theme="light"] .card-stack.collapsed .stack-item:nth-child(3) .buy-row { background: #e3e5ea; }
+.card-stack.expanded .stack-item .card:not(.selected),
+.card-stack.expanded .stack-item .buy-row:not(.selected) { background-color: rgba(255, 122, 0, 0.035) !important; }
+html[data-theme="light"] .card-stack.expanded .stack-item .card:not(.selected),
+html[data-theme="light"] .card-stack.expanded .stack-item .buy-row:not(.selected) { background-color: rgba(255, 122, 0, 0.028) !important; }
+
+/* Расписание: колонка времени с фоном, дни и часы компактнее */
+.tcal-day-body { background: transparent !important; padding-left: 0; padding-right: 0; }
+.tcal-axis { position: relative; flex: 0 0 40px; width: 40px; align-self: stretch; background: var(--panel-2); border-radius: 10px; }
+html[data-theme="light"] .tcal-axis { background: rgba(0, 0, 0, 0.035); }
+.tcal-lane { background-color: transparent !important; }
+.tcal-task-wrap .card.tcal-card { background: transparent !important; }
+.tcal-task { background-color: var(--card-solid) !important; box-shadow: 0 1px 3px rgba(0,0,0,.10); }
+.tcal-ghost { position: absolute; left: 0; right: 0; padding: 5px 10px; border-radius: 8px; border: 1.5px dashed var(--acc); background: rgba(245,139,63,.18); color: var(--acc); font-size: 12px; font-weight: 800; pointer-events: none; z-index: 700; opacity: .75; display: flex; align-items: center; gap: 6px; }
+.tcal-ghost .tcal-ghost-time { font-variant-numeric: tabular-nums; }
+body.tcal-ghost-active { touch-action: none; }
+.tcal-lane { touch-action: pan-y; }
+body.tcal-dragging .tcal-lane { touch-action: none !important; }
+
+/* Кнопка «назад» в шапке и скрытый заголовок */
+.hdr-back-btn { display: none; }
+body.day-back-mode .hdr-back-btn { display: inline-flex; }
+body.day-back-mode #pageTitle { display: none; }
+
+/* Календарь входов за 2 месяца */
+.hero-cal-months { display: flex; flex-direction: column; gap: 12px; }
+.hero-cal-month-title { font-size: 13px; font-weight: 800; color: var(--txt); margin-bottom: 4px; }
+.hero-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.hero-cal-wd { text-align: center; font-size: 10px; font-weight: 700; color: var(--muted); }
+.hero-cal-cell { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 11.5px; font-weight: 750; font-variant-numeric: tabular-nums; color: var(--muted); }
+.hero-cal-cell.empty { visibility: hidden; }
+.hero-cal-cell.future { color: var(--muted); opacity: .45; }
+.hero-cal-cell.miss { color: var(--err); background: rgba(255,69,58,.10); }
+.hero-cal-cell.visited { color: #fff; background: var(--ok); }
+.hero-cal-cell.today { box-shadow: 0 0 0 2px var(--acc); }
+
+/* Серия у колокольчика */
+.q-btn.streak-q { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 850; font-variant-numeric: tabular-nums; padding: 0 8px; width: auto; min-width: 44px; }
+.q-btn.streak-q .bento-ring-bolt { width: 12px; height: 12px; flex: 0 0 12px; color: var(--acc); }
+
+/* Лёгкий фон групп в карточках списков */
+.buy-group-hdr { background: var(--pill-bg); border-radius: 10px; padding: 4px 10px; margin-top: 8px; }
+.buy-group-rows { padding: 2px 0; }
+.buy-group-rows:empty { display: none; }
+
+/* Ссылки-пилюли в карточках */
+button.link-pill { border: 0; cursor: pointer; font-family: inherit; }
+button.link-pill:active { transform: scale(.97); }
+
+/* Плавное растягивание кнопок свайпа */
+.sw-actions.edge-hot .sw-btn.sw-faded { display: inline-flex !important; }
+.sw-actions.edge-collapse .sw-btn:not(.sw-hot) { display: none !important; }
+.sw-btn { transition: width 0.12s linear, flex-basis 0.12s linear, opacity 0.12s linear; }
+.sw-btn .sw-circle { transition: width 0.12s linear, border-radius 0.12s linear, opacity 0.12s linear; }
+.tcal-task-wrap .sw-btn, .tcal-task-wrap .sw-btn.sw-hot { transition: width 0.12s linear, flex-basis 0.12s linear, opacity 0.12s linear; }
+.tcal-lane { background-image: none !important; }
+.tcal-day-body { background: transparent !important; }
+.link-chip-txt { cursor: pointer; }
+
+body.tcal-dragging { overflow: visible !important; }
+body.tcal-dragging .tcal-task-wrap.tcal-drag-item { touch-action: none !important; }

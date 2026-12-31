@@ -370,7 +370,10 @@ function renderQuickBar() {
         return isBuyListActiveForCal(l) && l.Напоминание && isTodayOrOverdueDate(l.Дата);
       }).length;
     if (quickFilter.indexOf("notifyToday") !== -1 && todayNotifyCnt === 0) quickFilter = quickFilter.filter(function(x) { return x !== "notifyToday"; });
-    qb.innerHTML = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notifyToday") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notifyToday\')" title="С напоминанием: ' + todayNotifyCnt + '" aria-label="Только с уведомлениями">' + BELL_SVG + (todayNotifyCnt > 0 ? '<span class="q-cnt-badge">' + todayNotifyCnt + '</span>' : '') + '</button>';
+    var todayVisitInfo = mdVisitInfo();
+    var todayBolt = '<svg class="bento-ring-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
+    qb.innerHTML = '<button type="button" class="icon-btn q-btn notify ' + (quickFilter.indexOf("notifyToday") !== -1 ? "active" : "") + '" onclick="toggleQuickFilter(\'notifyToday\')" title="С напоминанием: ' + todayNotifyCnt + '" aria-label="Только с уведомлениями">' + BELL_SVG + (todayNotifyCnt > 0 ? '<span class="q-cnt-badge">' + todayNotifyCnt + '</span>' : '') + '</button>' +
+      '<button type="button" class="icon-btn q-btn streak-q" onclick="openTodayHeroModal()" title="Серия входов" aria-label="Серия входов: ' + todayVisitInfo.streak + '">' + todayBolt + '<span>' + todayVisitInfo.streak + '</span></button>';
     updateHeaderHeight();
     return;
   }
@@ -383,7 +386,7 @@ function renderQuickBar() {
   if (currentTab === "Expenses") {
     if (quickFilter.length) quickFilter = quickFilter.filter(function(x) { return x !== "expFuture" && x !== "expPast"; });
     qb.innerHTML = '<button type="button" class="icon-btn q-btn exp-stats-btn" onclick="openExpenseStats()" title="Сводная статистика" aria-label="Сводная статистика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>' +
-      '<button type="button" class="icon-btn q-btn exp-chart-btn" onclick="openExpenseChart()" title="График расходов" aria-label="График расходов"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5 7.5 8l3 2.5 8-6.5" fill="none" stroke-width="2.2"/><path d="M14.5 4H18v3.5" fill="none" stroke-width="2.2"/><path d="M5 14h2.6v6H5z" fill="currentColor" stroke="none"/><path d="M9.2 12h2.6v8H9.2z" fill="currentColor" stroke="none"/><path d="M13.4 9h2.6v11h-2.6z" fill="currentColor" stroke="none"/><path d="M17.6 11h2.6v9h-2.6z" fill="currentColor" stroke="none"/></svg></button>';
+      '';
     updateHeaderHeight();
     return;
   }
@@ -500,10 +503,15 @@ function restoreSaveScroll(info) {
   setTimeout(apply, 260);
   setTimeout(apply, 430);
 }
+var __mdSaveTransitionToken = 0, __mdSaveTransitionTimer = 0;
 function saveUiTransition() {
   var info = { tab: currentTab, y: saveScrollPos(), kb: document.body.classList.contains("kb-list"), calIdx: todayCalState ? todayCalState.idx : 0 };
   window.__mdSaveKeep = info;
+  window.__mdLastSaveTransitionAt = Date.now();
+  var token = ++__mdSaveTransitionToken;
+  if (__mdSaveTransitionTimer) clearTimeout(__mdSaveTransitionTimer);
   function doRender() {
+    if (token !== __mdSaveTransitionToken) return;
     try {
       animateListChange(function() {
         renderCurrentTab();
@@ -518,8 +526,12 @@ function saveUiTransition() {
   function renderDeferred() {
     if (typeof mdBlackout === "function") mdBlackout(doRender); else doRender();
   }
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(function() { requestAnimationFrame(renderDeferred); });
-  else setTimeout(renderDeferred, 0);
+  __mdSaveTransitionTimer = setTimeout(function() {
+    __mdSaveTransitionTimer = 0;
+    if (token !== __mdSaveTransitionToken) return;
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(renderDeferred);
+    else renderDeferred();
+  }, 0);
 }
 function toggleQuickFilter(code) {
   animateListChange(function() {
@@ -529,6 +541,7 @@ function toggleQuickFilter(code) {
       quickFilter.push(code);
       if (code === "expFuture") expFutureCollapsed = false;
       if (code === "expPast") expPastCollapsed = false;
+if (code === "expGeneral") expGeneralCollapsed = false;
     }
     renderCurrentTab();
   });
@@ -598,7 +611,37 @@ function clearSearch() {
   animateListChange(function() { renderCurrentTab(); });
 }
 var lastPageTab = "Today";
+function mdClearDayBack() {
+  window.__mdDayBack = null;
+  document.body.classList.remove("day-back-mode");
+}
+function todayCalBackToSchedule() {
+  var ctx = window.__mdDayBack;
+  var dateKey = ctx && ctx.dateKey ? ctx.dateKey : "";
+  window.__mdDayBack = null;
+  document.body.classList.remove("day-back-mode");
+  switchTab("Today");
+  setTimeout(function() {
+    if (currentTab !== "Today") return;
+    if (dateKey) todayCalScrollToDay(dateKey);
+  }, 460);
+}
 function syncTabUI(tab) {
+  if (window.__mdDayBack && window.__mdDayBack.tab !== tab && tab !== "Today") mdClearDayBack();
+  var dayBack = !!(window.__mdDayBack && window.__mdDayBack.tab === tab);
+  document.body.classList.toggle("day-back-mode", dayBack);
+  var hdrTop = document.querySelector("#appHdr .hdr-top");
+  if (hdrTop) {
+    var backBtn = document.getElementById("hdrBackBtn");
+    if (!backBtn) {
+      backBtn = document.createElement("button");
+      backBtn.type = "button"; backBtn.id = "hdrBackBtn"; backBtn.className = "icon-btn hdr-back-btn";
+      backBtn.title = "Назад"; backBtn.setAttribute("aria-label", "Назад");
+      backBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="11 18 5 12 11 6"/></svg>';
+      backBtn.addEventListener("click", function(e) { if (e) { e.preventDefault(); e.stopPropagation(); } todayCalBackToSchedule(); });
+      hdrTop.insertBefore(backBtn, hdrTop.firstChild);
+    }
+  }
   var titles = { Today: "Мой день", All: "Дела", Notes: "Блокнот", Vacations: "Отпуска", Expenses: "Расходы", Buy: "Списки", Settings: "Настройки" };
   document.getElementById("pageTitle").textContent = titles[tab] || "Дела";
   var isSet = tab === "Settings";
@@ -658,6 +701,7 @@ function switchTab(tab, idx, opts) {
   else lastPageTab = tab;
   var fromI = MD_NAV_ORDER.indexOf(currentTab), toI = MD_NAV_ORDER.indexOf(tab);
   var dir = (opts && opts.dir) ? opts.dir : ((fromI >= 0 && toI >= 0 && toI < fromI) ? -1 : 1);
+  if (window.__mdDayBack && tab !== window.__mdDayBack.tab && tab !== "Today") mdClearDayBack();
   currentTab = tab; clearSelection();
   quickFilter = [];
   syncTabUI(tab);
@@ -839,7 +883,22 @@ function todayCompleteTask(id) {
   execSwipe("done", idx);
 }
 var todayCalState = null, todayCalCollapsed = new Set();
-var TCAL_HOUR_H = 36;
+var TCAL_HOUR_H = 30;
+function tcalSchedBounds() {
+  var f = Number(appSettings.schedFrom), t = Number(appSettings.schedTo);
+  if (!isFinite(f)) f = 7;
+  if (!isFinite(t)) t = 23;
+  f = Math.max(0, Math.min(23, Math.round(f)));
+  t = Math.max(1, Math.min(24, Math.round(t)));
+  if (t <= f) t = Math.min(24, f + 1);
+  return { from: f, to: t };
+}
+function tcalMinsTop(mins, from, hh, laneH) {
+  var top = Math.round(((mins - from * 60) / 60) * hh);
+  if (top < 0) top = 0;
+  if (top > laneH - 22) top = Math.max(0, laneH - 22);
+  return top;
+}
 var todayRemTimer = null, todayRemKey = "", todayRemSeconds = 0, todayRemBtn = null;
 function reminderPillHtml(kind, id) {
   return '<button type="button" class="pill c-blu rem-pill rem-pill-btn" data-kind="' + kind + '" data-id="' + esc(id) + '" onclick="event.stopPropagation();todayReminderOff(this)" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" aria-label="Выключить уведомление" title="Выключить уведомление">' + BELL_FILLED_SVG + '</button>';
@@ -899,9 +958,10 @@ function todayCardHtml(r, isOver) {
   if (it.Категория) p += '<span class="pill c-amb">' + esc(it.Категория) + '</span>';
   var llists = linkedListsForTask(it.Идентификатор);
   if (llists.length) {
-    var ln = llists.map(listTitle);
-    var ltxt = ln.length === 1 ? ln[0] : (ln.length + " " + pluralRu(ln.length, ["список", "списка", "списков"]));
-    p += '<span class="pill c-blu wrap" title="' + esc(ln.join(", ")) + '">📋 ' + esc(ltxt) + '</span>';
+    llists.forEach(function(l) {
+      var lid = String(l.Идентификатор || "");
+      p += '<button type="button" class="pill c-blu wrap link-pill" onclick="openLinkedBuyListById(\'' + esc(lid) + '\',event)" title="Открыть список">📋 ' + esc(listTitle(l)) + '</button>';
+    });
   }
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
   var remBtn = it.Напоминание ? reminderPillHtml("All", idStr) : "";
@@ -921,6 +981,8 @@ function isBuyListActiveForCal(l) {
 function todayCalBuildDays() {
   var now = getTZNow(), tKey = todayKeyOf(now), map = {}, order = [];
   var notifyOnly = (typeof currentTab !== "undefined" && currentTab === "Today" && typeof quickFilter !== "undefined" && quickFilter.indexOf("notifyToday") !== -1);
+  var minKey = "", maxKey = "";
+  function touchKey(k) { if (!minKey || k < minKey) minKey = k; if (!maxKey || k > maxKey) maxKey = k; }
   function ensureDay(d) {
     var dayKey = todayKeyOf(d);
     if (!map[dayKey]) {
@@ -933,7 +995,7 @@ function todayCalBuildDays() {
     if (!it || !isTaskActive(it)) return;
     if (notifyOnly && !it.Напоминание) return;
     var d = parseRuDate(it.ДатаВыполнения); if (!d) return;
-    var dayKey = todayKeyOf(d); if (dayKey < tKey) return;
+    var dayKey = todayKeyOf(d); touchKey(dayKey);
     var day = ensureDay(d);
     var rec = { it: it, idx: idx, d: d };
     day.all.push(rec);
@@ -943,12 +1005,23 @@ function todayCalBuildDays() {
     if (!isBuyListActiveForCal(l)) return;
     if (notifyOnly && !l.Напоминание) return;
     var d = parseRuDate(l.Дата); if (!d) return;
-    var dayKey = todayKeyOf(d); if (dayKey < tKey) return;
+    var dayKey = todayKeyOf(d); touchKey(dayKey);
     var day = ensureDay(d);
     var recL = { it: l, idx: idx, d: d, kind: "Buy" };
     if (d.getHours() || d.getMinutes()) day.timed.push(recL);
     else day.lists.push(recL);
   });
+  if (!minKey) return { days: [], tKey: tKey };
+  var startKey = minKey < tKey ? minKey : tKey;
+  var endKey = maxKey > tKey ? maxKey : tKey;
+  var sp = startKey.split("-"), ep = endKey.split("-");
+  var cur = new Date(+sp[0], +sp[1] - 1, +sp[2]);
+  var endD = new Date(+ep[0], +ep[1] - 1, +ep[2]);
+  var guard = 0;
+  while (cur.getTime() <= endD.getTime() && guard++ < 400) {
+    ensureDay(cur);
+    cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1);
+  }
   order.sort();
   function prio(p) { return p === "Высокий" ? 0 : p === "Низкий" ? 2 : 1; }
   order.forEach(function(k) {
@@ -978,7 +1051,8 @@ function todayCalDateLabel(day) {
   return (diff === 0 ? "Сегодня, " : diff === 1 ? "Завтра, " : "") + day.day + " " + MONTHS_RU[day.m] + (d.getFullYear() !== now.getFullYear() ? " " + d.getFullYear() : "") + " (" + DAYS_RU[d.getDay()].toLowerCase() + ")";
 }
 function todayCalDayHtml(day) {
-  var hh = TCAL_HOUR_H, laneH = hh * 24;
+  var sb = tcalSchedBounds(), fromH = sb.from, toH = sb.to;
+  var hh = TCAL_HOUR_H, laneH = (toH - fromH) * hh;
   var now = getTZNow(), isToday = day.key === todayKeyOf(now);
   var tcalCol = todayCalCollapsed.has(day.key);
   var tcalTimedLists = day.timed ? day.timed.filter(function(r) { return r && r.kind === "Buy"; }).length : 0;
@@ -994,48 +1068,44 @@ function todayCalDayHtml(day) {
     headBtns += '<button type="button" class="tcal-untimed-btn" onclick="openDayTasksInAll(\'' + day.key + '\')"><span class="tcal-untimed-num">' + day.untimed.length + '</span><span>без времени</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></button>';
   }
   if (headBtns) html += '<div class="tcal-untimed-row">' + headBtns + '</div>';
-  var hasPlans = !!(day.timed.length || day.untimed.length || (day.lists && day.lists.length));
-  if (!hasPlans) {
-    html += '<div class="tcal-empty-day">Планов на этот день нет</div>';
-  } else {
-    html += '<div class="tcal-hours"><div class="tcal-axis">';
-    for (var h = 0; h < 24; h++) html += '<div class="tcal-hour" style="top:' + (h * hh) + 'px">' + pad2(h) + ':00</div>';
-    html += '</div><div class="tcal-lane" style="height:' + laneH + 'px" onclick="todayCalLaneClick(event,' + day.y + ',' + day.m + ',' + day.day + ')">';
-    if (isToday) {
-      var mins = now.getHours() * 60 + now.getMinutes();
-      html += '<div class="tcal-now" style="top:' + Math.round(mins / 60 * hh) + 'px"><span>сейчас</span></div>';
-    }
-    day.timed.forEach(function(rec, i) {
-      var d = rec.d, it = rec.it, mins = d.getHours() * 60 + d.getMinutes();
-      var top = Math.round(mins / 60 * hh);
-      if (rec.kind === "Buy") {
-        var bGoods = it.Товары || [], bBought = 0;
-        bGoods.forEach(function(g) { if (g && g.Куплено && !g.Отменено) bBought++; });
-        var bBtn = '<button type="button" class="tcal-task tcal-buy-task">' +
-          '<span class="tcal-task-top">' +
-            '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
-            '<span class="tcal-task-cat">список · ' + bBought + ' из ' + bGoods.length + '</span>' +
-          '</span>' +
-          '<span class="tcal-task-title">' + esc(it.Название || "Новый список") + '</span>' +
-        '</button>';
-        html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(bBtn, "Buy", rec.idx, false, selectedSet.has(rec.idx), "tcal-card tcal-buy-card") + '</div>';
-        return;
-      }
-      var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
-      var working = it.СтатусДела === "В работе";
-      var tcat = String(it.Категория || "").trim();
-      var tBtn = '<button type="button" class="tcal-task ' + pCls + (working ? ' is-working' : '') + '">' +
+  html += '<div class="tcal-hours"><div class="tcal-axis" style="height:' + laneH + 'px">';
+  for (var h = fromH; h < toH; h++) html += '<div class="tcal-hour" style="top:' + ((h - fromH) * hh) + 'px">' + pad2(h) + ':00</div>';
+  html += '</div><div class="tcal-lane" style="height:' + laneH + 'px;background-image:none" onclick="todayCalLaneClick(event,' + day.y + ',' + day.m + ',' + day.day + ')" onpointerdown="todayGhostDown(event,this)">';
+  if (isToday) {
+    var nowMins = now.getHours() * 60 + now.getMinutes();
+    var nowTop = Math.round(((nowMins - fromH * 60) / 60) * hh);
+    if (nowTop >= 0 && nowTop <= laneH) html += '<div class="tcal-now" style="top:' + nowTop + 'px"><span>сейчас</span></div>';
+  }
+  day.timed.forEach(function(rec, i) {
+    var d = rec.d, it = rec.it, mins = d.getHours() * 60 + d.getMinutes();
+    var top = tcalMinsTop(mins, fromH, hh, laneH);
+    if (rec.kind === "Buy") {
+      var bGoods = it.Товары || [], bBought = 0;
+      bGoods.forEach(function(g) { if (g && g.Куплено && !g.Отменено) bBought++; });
+      var bBtn = '<button type="button" class="tcal-task tcal-buy-task">' +
         '<span class="tcal-task-top">' +
           '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
-          (tcat ? '<span class="tcal-task-cat">' + esc(tcat) + '</span>' : '') +
+          '<span class="tcal-task-cat">список · ' + bBought + ' из ' + bGoods.length + '</span>' +
         '</span>' +
-        '<span class="tcal-task-title">' + esc(it.ТекстДела || "Без названия") + '</span>' +
-        (working ? '<span class="prio-dot"></span>' : '') +
+        '<span class="tcal-task-title">' + esc(it.Название || "Новый список") + '</span>' +
       '</button>';
-      html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(tBtn, "All", rec.idx, false, selectedSet.has(rec.idx), "tcal-card") + '</div>';
-    });
-    html += '</div></div>';
-  }
+      html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(bBtn, "Buy", rec.idx, false, selectedSet.has(rec.idx), "tcal-card tcal-buy-card") + '</div>';
+      return;
+    }
+    var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
+    var working = it.СтатусДела === "В работе";
+    var tcat = String(it.Категория || "").trim();
+    var tBtn = '<button type="button" class="tcal-task ' + pCls + (working ? ' is-working' : '') + '">' +
+      '<span class="tcal-task-top">' +
+        '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
+        (tcat ? '<span class="tcal-task-cat">' + esc(tcat) + '</span>' : '') +
+      '</span>' +
+      '<span class="tcal-task-title">' + esc(it.ТекстДела || "Без названия") + '</span>' +
+      (working ? '<span class="prio-dot"></span>' : '') +
+    '</button>';
+    html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(tBtn, "All", rec.idx, false, selectedSet.has(rec.idx), "tcal-card") + '</div>';
+  });
+  html += '</div></div>';
   html += '</div></section>';
   return html;
 }
@@ -1085,6 +1155,7 @@ function renderTodayCalHtml() {
 }
 function openDayTasksInAll(dayKey) {
   var m = String(dayKey || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return;
+  window.__mdDayBack = { tab: "All", dateKey: dayKey };
   var y = +m[1], mo = +m[2], da = +m[3];
   var start = fmtRuDT(new Date(y, mo - 1, da, 0, 0, 0));
   var end = fmtRuDT(new Date(y, mo - 1, da, 23, 59, 59));
@@ -1099,11 +1170,12 @@ function openDayTasksInAll(dayKey) {
   var si = document.getElementById("searchIn"); if (si) si.value = "";
   var sc = document.getElementById("searchClr"); if (sc) sc.style.display = "none";
   saveCfg();
-  if (currentTab === "All") { renderCurrentTab(); try { window.scrollTo(0, 0); } catch (e) {} }
+  if (currentTab === "All") { syncTabUI("All"); renderCurrentTab(); try { window.scrollTo(0, 0); } catch (e) {} }
   else switchTab("All");
 }
 function openDayListsInBuy(dayKey) {
   var m = String(dayKey || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return;
+  window.__mdDayBack = { tab: "Buy", dateKey: dayKey };
   var y = +m[1], mo = +m[2], da = +m[3];
   var start = fmtRuDT(new Date(y, mo - 1, da, 0, 0, 0));
   var end = fmtRuDT(new Date(y, mo - 1, da, 23, 59, 59));
@@ -1118,7 +1190,7 @@ function openDayListsInBuy(dayKey) {
   var si = document.getElementById("searchIn"); if (si) si.value = "";
   var sc = document.getElementById("searchClr"); if (sc) sc.style.display = "none";
   saveCfg();
-  if (currentTab === "Buy") { renderCurrentTab(); try { window.scrollTo(0, 0); } catch (e) {} }
+  if (currentTab === "Buy") { syncTabUI("Buy"); renderCurrentTab(); try { window.scrollTo(0, 0); } catch (e) {} }
   else switchTab("Buy");
 }
 function refreshTodayCalInPlace() {
@@ -1177,16 +1249,7 @@ function todayCalScrollToDay(dateKey) {
   if (!el) { todayCalJumpToDate(key); return; }
   try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { el.scrollIntoView(); }
 }
-function todayCalLaneClick(ev, y, m, day) {
-  if (!ev) return;
-  var tgt = ev.target;
-  if (tgt && tgt.closest && tgt.closest(".tcal-task-wrap, .tcal-now, .tcal-untimed-row")) return;
-  var lane = (tgt && tgt.closest) ? tgt.closest(".tcal-lane") : null;
-  if (!lane) return;
-  var r = lane.getBoundingClientRect();
-  if (!r.height) return;
-  var yPx = Math.max(0, Math.min(r.height - 1, ev.clientY - r.top));
-  var mins = Math.floor((yPx / r.height) * 24 * 60 / 30) * 30;
+function todayCalCreateAt(y, m, day, mins) {
   if (mins < 0) mins = 0;
   if (mins > 23 * 60 + 30) mins = 23 * 60 + 30;
   var hh = Math.floor(mins / 60), mm = mins % 60;
@@ -1196,6 +1259,104 @@ function todayCalLaneClick(ev, y, m, day) {
   var now = fmtRuDT(getTZNow()), newId = genUUID();
   appData.All.unshift({ Дата: now, ДатаВыполнения: dt, Категория: "Общее", Исполнитель: appSettings.defEmp || DEFAULT_EMP, ТекстДела: "", Приоритет: "Средний", СтатусДела: "Не начато", Напоминание: "", НапоминаниеОтправлено: false, Идентификатор: newId });
   openEdit("All", 0, true);
+}
+function todayCalLaneClick(ev, y, m, day) {
+  if (!ev) return;
+  if (Date.now() < suppressClickUntil) return;
+  var tgt = ev.target;
+  if (tgt && tgt.closest && tgt.closest(".tcal-task-wrap, .tcal-now, .tcal-untimed-row, .tcal-ghost")) return;
+  var lane = (tgt && tgt.closest) ? tgt.closest(".tcal-lane") : null;
+  if (!lane) return;
+  var r = lane.getBoundingClientRect();
+  if (!r.height) return;
+  var sb = tcalSchedBounds();
+  var yPx = Math.max(0, Math.min(r.height - 1, ev.clientY - r.top));
+  var minsAbs = sb.from * 60 + yPx / r.height * (sb.to - sb.from) * 60;
+  var mins = Math.floor(minsAbs / 30) * 30;
+  if (mins < sb.from * 60) mins = sb.from * 60;
+  if (mins > sb.to * 60 - 30) mins = sb.to * 60 - 30;
+  todayCalCreateAt(y, m, day, mins);
+}
+var tcalGhost = null;
+function todayGhostCleanup(rec) {
+  if (rec && rec.timer) clearTimeout(rec.timer);
+  window.removeEventListener("pointermove", todayGhostMove, true);
+  window.removeEventListener("pointerup", todayGhostUp, true);
+  window.removeEventListener("pointercancel", todayGhostCancel, true);
+  if (rec && rec.ghost && rec.ghost.parentNode) rec.ghost.parentNode.removeChild(rec.ghost);
+  document.body.classList.remove("tcal-ghost-active");
+  if (tcalGhost === rec) tcalGhost = null;
+}
+function todayGhostPlace(rec, clientY) {
+  if (!rec || !rec.lane || !rec.ghost) return;
+  var r = rec.lane.getBoundingClientRect(), h = rec.laneH || r.height;
+  if (!r.height) return;
+  var top = Math.max(0, Math.min(r.height - 24, clientY - r.top - 14));
+  rec.ghost.style.top = Math.round(top) + "px";
+  var sb = tcalSchedBounds();
+  var mins = sb.from * 60 + (top / r.height) * (sb.to - sb.from) * 60;
+  mins = Math.floor(mins / 15) * 15;
+  if (mins < sb.from * 60) mins = sb.from * 60;
+  if (mins > sb.to * 60 - 15) mins = sb.to * 60 - 15;
+  rec.mins = mins;
+  rec.top = top;
+  var lbl = rec.ghost.querySelector(".tcal-ghost-time");
+  if (lbl) lbl.textContent = pad2(Math.floor(mins / 60)) + ":" + pad2(mins % 60);
+}
+function todayGhostDown(ev, lane) {
+  if (!ev || !lane) return;
+  if (ev.pointerType === "mouse" && ev.button !== 0) return;
+  if (tcalDrag || document.body.classList.contains("modal-open")) return;
+  var tgt = ev.target;
+  if (tgt && tgt.closest && tgt.closest(".tcal-task-wrap, .tcal-now, .tcal-ghost")) return;
+  var dayEl = lane.closest(".tcal-day"), key = dayEl ? dayEl.getAttribute("data-day") : "";
+  if (!key) return;
+  if (tcalGhost) todayGhostCleanup(tcalGhost);
+  var rec = { lane: lane, dayKey: key, pid: ev.pointerId, startX: ev.clientX, startY: ev.clientY, laneH: lane.offsetHeight || lane.getBoundingClientRect().height, active: false, timer: null, ghost: null, mins: 0, top: 0 };
+  tcalGhost = rec;
+  rec.timer = setTimeout(function() {
+    if (tcalGhost !== rec) return;
+    rec.active = true;
+    suppressClickUntil = Date.now() + 700;
+    document.body.classList.add("tcal-ghost-active");
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
+    var el = document.createElement("div");
+    el.className = "tcal-ghost";
+    el.innerHTML = '<span class="tcal-ghost-time"></span><span>Новое дело</span>';
+    lane.appendChild(el);
+    rec.ghost = el;
+    todayGhostPlace(rec, rec.startY);
+  }, 450);
+  window.addEventListener("pointermove", todayGhostMove, true);
+  window.addEventListener("pointerup", todayGhostUp, true);
+  window.addEventListener("pointercancel", todayGhostCancel, true);
+}
+function todayGhostMove(ev) {
+  if (!tcalGhost || (tcalGhost.pid !== undefined && ev.pointerId !== undefined && ev.pointerId !== tcalGhost.pid)) return;
+  if (!tcalGhost.active) {
+    if (Math.abs(ev.clientX - tcalGhost.startX) > 10 || Math.abs(ev.clientY - tcalGhost.startY) > 10) todayGhostCleanup(tcalGhost);
+    return;
+  }
+  if (ev.cancelable) ev.preventDefault();
+  todayGhostPlace(tcalGhost, ev.clientY);
+}
+function todayGhostCancel(ev) {
+  if (!tcalGhost) return;
+  var rec = tcalGhost;
+  if (rec.active) suppressClickUntil = Date.now() + 400;
+  todayGhostCleanup(rec);
+}
+function todayGhostUp(ev) {
+  if (!tcalGhost) return;
+  var rec = tcalGhost, active = rec.active, mins = rec.mins, key = rec.dayKey;
+  if (rec.pid !== undefined && ev.pointerId !== undefined && rec.pid !== ev.pointerId) return;
+  if (!active) { todayGhostCleanup(rec); return; }
+  if (ev.cancelable) ev.preventDefault();
+  todayGhostCleanup(rec);
+  suppressClickUntil = Date.now() + 500;
+  var parts = String(key || "").split("-");
+  if (parts.length !== 3) return;
+  todayCalCreateAt(+parts[0], +parts[1] - 1, +parts[2], mins);
 }
 function todayCalToggleCollapse(ev, key) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
@@ -1277,68 +1438,61 @@ function refreshTodayBackground() {
   return true;
 }
 setInterval(function() {
+  if (document.hidden) return;
   if (currentTab !== "Today") return;
   var now = getTZNow(), tKey = todayKeyOf(now);
   var el = document.querySelector('.tcal-day[data-day="' + tKey + '"] .tcal-now');
   if (!el) return;
   var mins = now.getHours() * 60 + now.getMinutes();
-  el.style.top = Math.round(mins / 60 * TCAL_HOUR_H) + 'px';
+  var sbNow = tcalSchedBounds();
+  var nTop = Math.round(((mins - sbNow.from * 60) / 60) * TCAL_HOUR_H);
+  var laneEl = el.parentNode;
+  if (nTop >= 0 && (!laneEl || nTop <= (laneEl.offsetHeight || 9999))) el.style.top = nTop + 'px';
 }, 30000);
 function openTodayHeroModal() {
   var now = getTZNow(), tKey = todayKeyOf(now);
   var info = mdVisitInfo();
-  var shortWd = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
-  var weekDays = info.days.map(function(v) {
-    var d = v.date || now;
-    var dateTxt = pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1);
-    var tip = dateTxt + ' (' + shortWd[d.getDay()] + ') — ' + (v.visited ? 'вход выполнен' : 'входа не было');
-    return '<div class="hero-week-day ' + (v.visited ? 'ok' : 'miss') + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
-      '<span class="hero-week-dot"></span>' +
-      '<span class="hero-week-date">' + dateTxt + '</span>' +
-    '</div>';
-  }).join('');
-  var overdueCount = 0, dueTodayCount = 0, doneTodayCount = 0;
-  (appData.All || []).forEach(function(it) {
-    if (!it || it.Удалена) return;
-    var d = parseRuDate(it.ДатаВыполнения); if (!d) return;
-    var dk = todayKeyOf(d);
-    if (dk === tKey) {
-      if (isTaskActive(it)) dueTodayCount++;
-      else if (it.СтатусДела === "Выполнено") doneTodayCount++;
-    } else if (dk < tKey && isTaskActive(it)) overdueCount++;
-  });
-  var listsToday = 0;
-  (appData.Buy || []).forEach(function(l) {
-    if (!l || l.Удалена || l.Статус === "Завершен" || l.Статус === "Отменен") return;
-    var d = parseRuDate(l.Дата);
-    if (d && todayKeyOf(d) === tKey) listsToday++;
-  });
+  var visitSet = {};
+  mdReadVisits().forEach(function(ts) { visitSet[mdTZDateKey(ts)] = 1; });
+  visitSet[tKey] = 1;
+  var wd = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+  function monthHtml(y, m) {
+    var first = new Date(y, m, 1);
+    var daysInMonth = new Date(y, m + 1, 0).getDate();
+    var startCol = (first.getDay() + 6) % 7;
+    var html = '<div class="hero-cal-month"><div class="hero-cal-month-title">' + MONTHS_RU[m] + (y !== now.getFullYear() ? ' ' + y : '') + '</div><div class="hero-cal-grid">';
+    wd.forEach(function(w) { html += '<div class="hero-cal-wd">' + w + '</div>'; });
+    for (var i = 0; i < startCol; i++) html += '<div class="hero-cal-cell empty"></div>';
+    for (var d = 1; d <= daysInMonth; d++) {
+      var dt = new Date(y, m, d), k = todayKeyOf(dt);
+      var cls = "hero-cal-cell", tip = d + ' ' + MONTHS_RU[m];
+      if (k > tKey) { cls += " future"; }
+      else if (visitSet[k]) { cls += " visited"; tip += ' — заходил'; }
+      else { cls += " miss"; tip += ' — не заходил'; }
+      if (k === tKey) cls += " today";
+      html += '<div class="' + cls + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + d + '</div>';
+    }
+    html += '</div></div>';
+    return html;
+  }
   var streakWord = pluralRu(info.streak, ['день', 'дня', 'дней']);
+  var prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   var m = document.getElementById("mSheet"); if (!m) return;
   document.body.classList.remove("form-open");
-  m.classList.remove("form-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "exp-chart-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden");
+  m.classList.remove("form-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden");
   m.classList.add("list-modal", "hero-info-modal");
   m.innerHTML = '<div class="m-head"><h2>Мой день</h2><button type="button" class="close-round" onclick="closeModal(true)" title="Закрыть" aria-label="Закрыть">' + X_SVG + '</button></div>' +
     '<div class="modal-body">' +
-      '<div class="hero-info-section">' +
-        '<div class="hero-info-streak-big"><b>' + info.streak + '</b><span>' + streakWord + ' без пропусков</span></div>' +
-        '<div class="hero-week-row">' + weekDays + '</div>' +
-      '</div>' +
-      '<div class="bento-hero-stats hero-info-stats">' +
-        '<button type="button" class="bento-stat ' + (overdueCount ? 'urgent' : '') + '" onclick="closeModal(true);switchTab(\'All\');toggleQuickFilterByUser(\'overdue\')"><b>' + overdueCount + '</b><small>просрочено</small></button>' +
-        '<button type="button" class="bento-stat" onclick="closeModal(true);switchTab(\'All\');toggleQuickFilterByUser(\'today\')"><b>' + dueTodayCount + '</b><small>на сегодня</small></button>' +
-        '<button type="button" class="bento-stat good" onclick="closeModal(true);switchTab(\'All\')"><b>' + doneTodayCount + '</b><small>выполнено</small></button>' +
-        '<button type="button" class="bento-stat lists" onclick="closeModal(true);switchTab(\'Buy\')"><b>' + listsToday + '</b><small>списки</small></button>' +
-      '</div>' +
+      '<div class="hero-info-streak-big"><b>' + info.streak + '</b><span>' + streakWord + ' без пропусков</span></div>' +
+      '<div class="hero-cal-months">' + monthHtml(prev.getFullYear(), prev.getMonth()) + monthHtml(now.getFullYear(), now.getMonth()) + '</div>' +
     '</div>';
   openModalSheet();
 }
+
 function renderTodayPage(area) {
   var now = getTZNow(), tKey = todayKeyOf(now);
   var notifyOnly = quickFilter.indexOf("notifyToday") !== -1;
   var t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  var h = now.getHours();
-  var hello = h < 5 ? "Доброй ночи" : h < 11 ? "Доброе утро" : h < 17 ? "Хорошего дня" : "Добрый вечер";
 
   var overdue = [], dueToday = [], doneToday = 0, noDate = 0;
   (appData.All || []).forEach(function(it, idx) {
@@ -1415,18 +1569,6 @@ function renderTodayPage(area) {
   noteRows.sort(function(a, b) { return (parseRuDate(b.it.Период) || 0) - (parseRuDate(a.it.Период) || 0); });
   noteRows = noteRows.slice(0, 2);
 
-  var visitInfo = mdVisitInfo();
-  var visitStreakWord = pluralRu(visitInfo.streak, ['день', 'дня', 'дней']);
-  var visitBolt = '<svg class="bento-ring-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
-  var heroHtml = '<section class="bento-card bento-hero">' +
-    '<div class="bento-hero-top"><div class="bento-hero-copy"><div class="bento-hello">' + hello + '</div>' +
-      '<div class="bento-date">' + DAYS_RU[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_RU[now.getMonth()] + '</div></div>' +
-      '<button type="button" class="bento-ring" style="--p:' + pct + '" onclick="openTodayHeroModal()" title="Подробнее за день" aria-label="Выполнено ' + pct + '%. ' + visitInfo.streak + ' ' + visitStreakWord + ' без пропусков">' +
-        '<span class="bento-ring-pct"><b>' + pct + '%</b></span>' +
-        '<span class="bento-ring-streak"><span class="bento-ring-days">' + visitInfo.streak + '</span>' + visitBolt + '</span>' +
-      '</button></div>' +
-    '</section>';
-
   var tasksHtml = '<section class="bento-card bento-tasks"><div class="bento-head"><h3>Дела на сегодня' + (taskRows.length ? ' <span class="bento-badge">' + taskRows.length + '</span>' : '') + '</h3><button type="button" class="bento-link" onclick="switchTab(\'All\')">Все дела →</button></div>';
   if (shownTasks.length) {
     tasksHtml += '<div class="bento-task-list">' + shownTasks.map(function(r) {
@@ -1485,7 +1627,7 @@ function renderTodayPage(area) {
   notesHtml += '</section>';
 
   var calHtml = renderTodayCalHtml();
-  area.innerHTML = '<div class="today-bento">' + heroHtml + tasksHtml + expHtml + listsHtml + vacHtml + notesHtml + '</div>' + calHtml;
+  area.innerHTML = '<div class="today-bento">' + tasksHtml + expHtml + listsHtml + vacHtml + notesHtml + '</div>' + calHtml;
   bindCards(area);
   requestAnimationFrame(function() { if (typeof maybeLoadMoreTodayCal === "function") maybeLoadMoreTodayCal(); });
 }
@@ -1852,9 +1994,10 @@ function cardTask(it) {
   if (it.Категория) p += '<span class="pill c-amb">' + esc(it.Категория) + '</span>';
   var llists = linkedListsForTask(it.Идентификатор);
   if (llists.length) {
-    var ln = llists.map(listTitle);
-    var ltxt = ln.length === 1 ? ln[0] : (ln.length + " " + pluralRu(ln.length, ["список", "списка", "списков"]));
-    p += '<span class="pill c-blu wrap" title="' + esc(ln.join(", ")) + '">📋 ' + esc(ltxt) + '</span>';
+    llists.forEach(function(l) {
+      var lid = String(l.Идентификатор || "");
+      p += '<button type="button" class="pill c-blu wrap link-pill" onclick="openLinkedBuyListById(\'' + esc(lid) + '\',event)" title="Открыть список">📋 ' + esc(listTitle(l)) + '</button>';
+    });
   }
   if (it.Напоминание) p += reminderPillHtml("All", String(it.Идентификатор || ""));
   var dot = it.СтатусДела === "В работе" ? '<span class="prio-dot"></span>' : "";
@@ -1882,7 +2025,7 @@ function cardVac(it) {
 }
 /* ---------- Расходы ---------- */
 var PLUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
-var expFutureCollapsed = true, expPastCollapsed = false;
+var expFutureCollapsed = true, expPastCollapsed = false, expGeneralCollapsed = true;
 var expCtx = { mode: null, rowIdx: -1, rowIsNew: false, rowDraft: null, isCopy: false };
 var expDraft = null, expDraftIdx = -1, expDraftIsNew = false, expRowSel = new Set();
 var expRowPending = {};
@@ -2051,6 +2194,10 @@ function toggleExpFuture() {
 function toggleExpPast() {
   expPastCollapsed = !expPastCollapsed;
   toggleExpSection(".exp-past", expPastCollapsed);
+}
+function toggleExpGeneral() {
+  expGeneralCollapsed = !expGeneralCollapsed;
+  toggleExpSection(".exp-general", expGeneralCollapsed);
 }
 function deepCloneExp(o) { return JSON.parse(JSON.stringify(o || {})); }
 function recalcExpenseDraftTotal(doc) { if (!doc) return 0; doc.Сумма = sumExpenseRows(doc.Расходы || []); return doc.Сумма; }
@@ -3049,12 +3196,23 @@ function tcalDragPlace(clientY) {
 }
 function tcalDragAutoScrollFrame() {
   if (!tcalDrag) { tcalDragRaf = 0; return; }
-  var y = tcalDrag.lastClientY, vh = window.innerHeight || document.documentElement.clientHeight || 0;
-  var edge = 64, sp = 0;
-  if (y < edge) sp = -Math.min(16, Math.max(4, (edge - y) / 3));
-  else if (y > vh - edge) sp = Math.min(16, Math.max(4, (y - (vh - edge)) / 3));
-  if (sp) {
-    try { window.scrollBy(0, sp); } catch (e) {}
+  var y = tcalDrag.lastClientY, host = mdFindScrollHost(tcalDrag.lane);
+  var topLimit, bottomLimit;
+  if (host && host.isConnected) {
+    var r = host.getBoundingClientRect(); topLimit = r.top + 36; bottomLimit = r.bottom - 36;
+  } else {
+    host = null;
+    var hdr = document.getElementById("appHdr");
+    var topBase = hdr ? Math.max(0, hdr.getBoundingClientRect().bottom) : 50;
+    var dock = document.getElementById("dock");
+    var dockTop = (dock && getComputedStyle(dock).display !== "none" && !document.body.classList.contains("tab-settings")) ? dock.getBoundingClientRect().top : window.innerHeight;
+    topLimit = topBase + 56; bottomLimit = Math.min(window.innerHeight, dockTop) - 56;
+  }
+  var delta = 0;
+  if (y < topLimit) delta = -Math.min(30, 2 + (topLimit - y) * 0.32);
+  else if (y > bottomLimit) delta = Math.min(30, 2 + (y - bottomLimit) * 0.32);
+  if (delta) {
+    if (host) host.scrollTop += delta; else { try { window.scrollBy(0, delta); } catch (e) {} }
     tcalDragPlace(y);
   }
   tcalDragRaf = requestAnimationFrame(tcalDragAutoScrollFrame);
@@ -3068,7 +3226,7 @@ function tcalDragCleanup(drag) {
     if (drag && drag.card && drag.card.releasePointerCapture && drag.pointerId !== undefined && drag.pointerId !== null) drag.card.releasePointerCapture(drag.pointerId);
   } catch (e) {}
   if (drag) {
-    if (drag.taskWrap) drag.taskWrap.classList.remove("tcal-drag-item");
+    if (drag.taskWrap) { drag.taskWrap.classList.remove("tcal-drag-item"); drag.taskWrap.style.touchAction = ""; }
     if (drag.wrap) drag.wrap.classList.remove("tcal-dragging-wrap");
     if (drag.dayEl) drag.dayEl.classList.remove("tcal-drag-day");
   }
@@ -3102,6 +3260,7 @@ function tcalDragStart(wrap, card, sx, sy, pointerId) {
     kind: wrap.dataset.tab === "Buy" ? "Buy" : "All", idx: Number(wrap.dataset.idx)
   };
   taskWrap.classList.add("tcal-drag-item");
+  taskWrap.style.touchAction = "none";
   wrap.classList.add("tcal-dragging-wrap");
   dayEl.classList.add("tcal-drag-day");
   document.body.classList.add("tcal-dragging");
@@ -3183,6 +3342,27 @@ function bindCards(root) {
     var sx = 0, sy = 0, lastY = 0, dx = 0, baseOffset = 0, startOffset = 0, swipeSide = 0, dragging = false, moved = false, lpTimer = null, pressTimer = null, lpFired = false, hotAction = "", paintState = false;
     var lastMoveT = 0, lastMoveX = 0, vx = 0;
     var paintAnchorRect = null, paintOrig = null, curX = 0, curY = 0;
+    var selDragEls = [], selDragStarted = false;
+    function collectSelDrag() {
+      selDragEls = [];
+      if (selectedSet.size > 1) {
+        document.querySelectorAll('.sw-wrap[data-tab="' + tab + '"]').forEach(function(w) {
+          if (w === wrap || w.classList.contains("removing")) return;
+          var wi = Number(w.dataset.idx);
+          if (selectedSet.has(wi)) { var c = w.querySelector(".card"); if (c) selDragEls.push(c); }
+        });
+      }
+      selDragEls.forEach(function(c) { c.style.transition = "none"; });
+    }
+    function applySelDrag(d) { selDragEls.forEach(function(c) { c.style.transform = "translateX(" + d + "px)"; }); }
+    function resetSelDrag() {
+      selDragEls.forEach(function(c) {
+        c.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
+        c.style.transform = "";
+        setTimeout(function() { if (c.style.transform === "") c.style.transition = ""; }, 360);
+      });
+      selDragEls = []; selDragStarted = false;
+    }
     function setStackDx(d) { if (isStackTopWrap && stackEl && stackEl.classList.contains("collapsed")) stackEl.style.setProperty("--stack-dx", d + "px"); }
     function stackSelectTargets() {
       if (!stackEl) return [{ idx: idx, card: card }];
@@ -3212,10 +3392,14 @@ function bindCards(root) {
     }
     function clearHot() {
       hotAction = "";
-      if (edgeL) { edgeL.classList.remove("sw-hot"); edgeL.style.removeProperty("--hot-w"); }
-      if (edgeR) { edgeR.classList.remove("sw-hot"); edgeR.style.removeProperty("--hot-w"); }
-      if (leftAct) { leftAct.classList.remove("edge-hot"); leftAct.style.removeProperty("--hot-w"); }
-      if (rightAct) { rightAct.classList.remove("edge-hot"); rightAct.style.removeProperty("--hot-w"); }
+      [leftAct, rightAct].forEach(function(cont) {
+        if (!cont) return;
+        cont.classList.remove("edge-hot");
+        cont.style.removeProperty("--hot-w");
+        cont.querySelectorAll(".sw-btn").forEach(function(b) { b.classList.remove("sw-hot", "sw-faded"); b.style.removeProperty("--hot-w"); b.style.opacity = ""; });
+      });
+      if (edgeL) edgeL.style.removeProperty("--hot-w");
+      if (edgeR) edgeR.style.removeProperty("--hot-w");
     }
     function setHot(side, action, amount) {
       var btn = side < 0 ? edgeL : edgeR;
@@ -3225,11 +3409,32 @@ function bindCards(root) {
         clearHot(); hotAction = action;
         btn.classList.add("sw-hot"); actCont.classList.add("edge-hot");
       }
-      var w = Math.max(54, Math.min(amount, wrap.offsetWidth - 16));
-      btn.style.setProperty("--hot-w", w + "px");
+      if (!btn._baseW) btn._baseW = parseFloat(getComputedStyle(btn).width) || 60;
+      var baseW = btn._baseW;
+      var allBtns = Array.prototype.slice.call(actCont.querySelectorAll(".sw-btn"));
+      var others = allBtns.filter(function(b) { return b !== btn; });
+      var totalAvail = Math.max(0, amount);
+      var extra = totalAvail - allBtns.length * baseW;
+      var maxW = Math.max(baseW, wrap.offsetWidth - 16);
+      var w, collapseOthers = false;
+      if (extra <= 0) {
+        w = baseW;
+        others.forEach(function(b) { b.classList.remove("sw-faded"); b.style.opacity = ""; });
+      } else if (extra < baseW) {
+        w = Math.min(baseW * 2, baseW + extra);
+        var op = Math.max(0.28, 1 - (extra / baseW) * 0.72);
+        others.forEach(function(b) { b.classList.add("sw-faded"); b.style.opacity = String(op); });
+      } else {
+        collapseOthers = true;
+        w = Math.min(maxW, Math.max(baseW * 2, totalAvail));
+        others.forEach(function(b) { b.classList.remove("sw-faded"); b.style.opacity = ""; });
+      }
+      actCont.classList.toggle("edge-collapse", collapseOthers);
+      btn.style.setProperty("--hot-w", Math.round(w) + "px");
+      if (btn.classList.contains("tcal-card")) {}
     }
     wrap._resetOffset = function() {
-      clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot();
+      clearTimeout(lpTimer); clearTimeout(pressTimer); clearHot(); resetSelDrag();
       mdStopSelectionAutoScroll();
       card.classList.remove("sw-dragging", "sel-pressing", "sw-drag-left", "sw-drag-right");
       if (stackEl && isStackTopWrap) stackEl.classList.remove("stack-swiping");
@@ -3273,7 +3478,7 @@ function bindCards(root) {
       if (edgeNavPid !== null && e.pointerId === edgeNavPid) return;
       if (card.classList.contains("sw-result") || e.target.closest(".sw-undo")) return;
       if (e.target.closest(".today-task-check") || e.target.closest(".today-rem-bell") || e.target.closest(".rem-pill-btn")) return;
-      if (e.target.tagName === "A" || e.target.closest(".sw-btn")) return;
+      if (e.target.tagName === "A" || e.target.closest(".sw-btn") || e.target.closest(".link-pill")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (stackEl && isStackTopWrap && stackEl.classList.contains("expanded")) {
         var rExp = card.getBoundingClientRect();
@@ -3286,6 +3491,7 @@ function bindCards(root) {
         }
       }
       sx = e.clientX; sy = e.clientY; lastY = e.clientY; curX = e.clientX; curY = e.clientY; dx = baseOffset; startOffset = baseOffset;
+      resetSelDrag();
       lastMoveT = (window.performance && performance.now) ? performance.now() : Date.now(); lastMoveX = e.clientX; vx = 0;
       mdStopSelectionAutoScroll();
       groupStack = (stackEl && isStackTopWrap && stackEl.classList.contains("collapsed")) ? stackEl : null;
@@ -3358,6 +3564,7 @@ function bindCards(root) {
         if (groupStack) groupStack.classList.add("stack-swiping");
         card.classList.add("sw-dragging");
         if (swipeSide === 0) swipeSide = mx > 0 ? 1 : -1;
+        selDragStarted = true; collectSelDrag();
       }
       if (dragging) {
         if (e.cancelable) e.preventDefault();
@@ -3367,6 +3574,7 @@ function bindCards(root) {
         var maxDrag = Math.max(openShift, wrap.offsetWidth - 12);
         dx = Math.max(-maxDrag, Math.min(maxDrag, rawNext));
         card.style.transform = "translateX(" + dx + "px)";
+        if (selDragStarted) applySelDrag(dx);
         setStackDx(dx);
         wrap.classList.toggle("sw-open-r", dx > 8); wrap.classList.toggle("sw-open-l", dx < -8);
         card.classList.toggle("sw-drag-left", dx < -6); card.classList.toggle("sw-drag-right", dx > 6);
@@ -3405,7 +3613,7 @@ function bindCards(root) {
         if (hotAction) {
           var actToRun = hotAction;
           var todaySwipeAction = wrap.classList.contains("today-swipe");
-          clearHot(); setCardOffset(0);
+          clearHot(); setCardOffset(0); resetSelDrag();
           if (e && e.cancelable) e.preventDefault();
           sx = 0; sy = 0; dragging = false; groupStack = null;
           if (todaySwipeAction && actToRun === "cancel") actToRun = "cancelToday";
@@ -3420,6 +3628,7 @@ function bindCards(root) {
         } else if (dx <= -42 || (isFlingLeft && dx <= -14)) { setCardOffset(-openShift); }
         else if (dx >= 42 || (isFlingRight && dx >= 14)) { setCardOffset(openShift); }
         else { setCardOffset(0); }
+        resetSelDrag();
       } else if (!lpFired && sx !== 0) {
         if (baseOffset !== 0) {
           card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
@@ -3450,7 +3659,7 @@ function bindCards(root) {
       card.classList.remove("sw-dragging", "sel-pressing", "sw-drag-left", "sw-drag-right");
       if (groupStack) groupStack.classList.remove("stack-swiping");
       card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
-      setCardOffset(0); groupStack = null;
+      setCardOffset(0); resetSelDrag(); groupStack = null;
     });
     wrap.addEventListener("click", function(e) {
       if (e.target !== wrap) return;
@@ -3605,8 +3814,19 @@ function pendingWrapFor(tabAt, i, scope) {
   else if (scope === "today") sel = ".today-bento " + sel;
   return document.querySelector(sel);
 }
-function paintPendingRow(rec, i, fresh) {
-  var w = pendingWrapFor(rec.tabAt, i, rec.scope);
+function pendingWrapForRec(rec, pos, i) {
+  var uid = rec && rec.uids && rec.uids[pos];
+  if (uid) {
+    var sel = '.sw-wrap[data-tab="' + rec.tabAt + '"][data-uid="' + String(uid).replace(/"/g, '\\"') + '"]';
+    if (rec.scope === "tcal") sel = ".tcal-day " + sel;
+    else if (rec.scope === "today") sel = ".today-bento " + sel;
+    var w = document.querySelector(sel);
+    if (w) return w;
+  }
+  return pendingWrapFor(rec.tabAt, i, rec.scope);
+}
+function paintPendingRow(rec, i, fresh, pos) {
+  var w = (pos !== undefined && rec.uids) ? pendingWrapForRec(rec, pos, i) : pendingWrapFor(rec.tabAt, i, rec.scope);
   if (!w) return;
   if (rec.wraps.indexOf(w) === -1) rec.wraps.push(w);
   var c = w.querySelector(".card"); if (!c) return;
@@ -3631,7 +3851,7 @@ function restorePendingRows() {
     var recOnTab = rec.tabAt === currentTab || (currentTab === "Today" && (rec.tabAt === "All" || rec.tabAt === "Buy"));
     if (!recOnTab) return;
     rec.wraps = [];
-    rec.targets.forEach(function(i) { paintPendingRow(rec, i, false); });
+    rec.targets.forEach(function(i, pos) { paintPendingRow(rec, i, false, pos); });
   });
 }
 function commitPendingSwipe(rec) {
@@ -3659,13 +3879,26 @@ function commitPendingSwipe(rec) {
     if (tSt) sk = tSt.getAttribute("data-stack-key") || "";
   }
   if (sk) stackRiseKey = sk;
-  var done = function() { if (currentTab === rec.tabAt || (currentTab === "Today" && (rec.tabAt === "All" || rec.tabAt === "Buy"))) renderCurrentTab(); };
-  if (rec.remove) animateRemoveWraps(rec.wraps, done); else animateListChange(done);
+  if (rec.remove) {
+    var wrapsToRemove = [];
+    (rec.targets || []).forEach(function(i, pos) {
+      var w = rec.uids ? pendingWrapForRec(rec, pos, i) : pendingWrapFor(rec.tabAt, i, rec.scope);
+      if (w && w.isConnected && wrapsToRemove.indexOf(w) === -1) wrapsToRemove.push(w);
+    });
+    (rec.wraps || []).forEach(function(w) { if (w && w.isConnected && wrapsToRemove.indexOf(w) === -1) wrapsToRemove.push(w); });
+    if (wrapsToRemove.length) {
+      animateRemoveWraps(wrapsToRemove, function() {
+        wrapsToRemove.forEach(function(w) { if (w && w.isConnected) w.remove(); });
+      });
+    }
+  } else {
+    restorePendingCards(rec, true);
+  }
 }
-function restorePendingCards(rec) {
+function restorePendingCards(rec, keepInPlace) {
   var any = false;
-  rec.targets.forEach(function(i) {
-    var w = pendingWrapFor(rec.tabAt, i, rec.scope);
+  rec.targets.forEach(function(i, pos) {
+    var w = rec.uids ? pendingWrapForRec(rec, pos, i) : pendingWrapFor(rec.tabAt, i, rec.scope);
     if (!w || !w.isConnected) return;
     var c = w.querySelector(".card"); if (!c) return;
     var sv = rec.saved && rec.saved[i];
@@ -3674,11 +3907,26 @@ function restorePendingCards(rec) {
     c.className = sv.cls;
     c.innerHTML = sv.html;
     c.style.transform = ""; c.style.transition = "";
+    if (keepInPlace && rec.changes && rec.changes.length) {
+      rec.changes.forEach(function(ch) {
+        if (!ch || !ch.item) return;
+        if (rec.tabAt === "All" && ch.item.ДатаВыполнения) {
+          var p1 = c.querySelector(".pills .c-red");
+          if (p1) p1.textContent = fmtDate(ch.item.ДатаВыполнения, true);
+        } else if (rec.tabAt === "Buy" && ch.item.Дата !== undefined) {
+          var p2 = c.querySelector(".pills .pill");
+          if (p2) p2.textContent = ch.item.Дата ? fmtDate(ch.item.Дата) : "Без даты";
+        } else if (rec.tabAt === "Expenses" && ch.item.Дата) {
+          var p3 = c.querySelector(".exp-date-pill span");
+          if (p3) p3.textContent = fmtDateWithWeekday(ch.item.Дата);
+        }
+      });
+    }
     c.classList.add("sw-restored");
     setTimeout(function() { c.classList.remove("sw-restored"); }, 260);
     any = true;
   });
-  if (!any && (currentTab === rec.tabAt || (currentTab === "Today" && (rec.tabAt === "All" || rec.tabAt === "Buy"))) && !document.body.classList.contains("modal-open")) renderCurrentTab();
+  if (!any && !keepInPlace && (currentTab === rec.tabAt || (currentTab === "Today" && (rec.tabAt === "All" || rec.tabAt === "Buy"))) && !document.body.classList.contains("modal-open")) renderCurrentTab();
 }
 function undoPendingSwipe(id, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
@@ -3705,13 +3953,17 @@ function showSwipeResultThen(targets, msg, cls, remove, tabAt, meta) {
     onUndo: typeof meta.onUndo === "function" ? meta.onUndo : null,
     startedAt: Date.now(), timer: null, tick: null
   };
-  targets.forEach(function(i) {
-    var w = pendingWrapFor(tabAt, i, rec.scope);
+  rec.uids = targets.map(function(i) {
+    var it = appData[tabAt] && appData[tabAt][i];
+    return it ? String(it.Идентификатор || "") : "";
+  });
+  targets.forEach(function(i, pos) {
+    var w = pendingWrapForRec(rec, pos, i);
     var c = w && w.querySelector(".card");
     if (c) rec.saved[i] = { html: c.innerHTML, cls: String(c.className || "").replace(/\bsw-result(-frozen)?\b/g, "").replace(/\bselected\b/g, "").replace(/\s+/g, " ").trim() };
   });
   pendingSwipes.push(rec);
-  targets.forEach(function(i) { paintPendingRow(rec, i, true); });
+  targets.forEach(function(i, pos) { paintPendingRow(rec, i, true, pos); });
   if (rec.cls === "ok" && typeof uxCelebrateFrom === "function") {
     try {
       var celW = pendingWrapFor(tabAt, targets[0] || 0, rec.scope);
@@ -3781,6 +4033,26 @@ function execSwipe(act, idx, ev, srcWrap) {
     }
     if (ch) changes.push(ch);
   });
+  if (act === "done" || act === "cancel" || act === "postpone" || act === "buyDone" || act === "buyCancel") {
+    changes.slice().forEach(function(ch) {
+      if (!ch || !ch.item) return;
+      if (ch.kind === "All") {
+        var ls = linkedListsForTask(ch.item.Идентификатор);
+        ls.forEach(function(l) {
+          var lp = {};
+          if (act === "done" || act === "cancel") lp["Статус"] = act === "done" ? "Завершен" : "Отменен";
+          else if (act === "postpone") lp["Дата"] = ch.item.ДатаВыполнения;
+          if (Object.keys(lp).length) { var lch = applySwipeProps("Buy", l, false, lp); if (lch) changes.push(lch); }
+        });
+      } else if (ch.kind === "Buy" && (act === "buyDone" || act === "buyCancel")) {
+        var ts = linkedTasksForList(ch.item);
+        ts.forEach(function(t) {
+          var tch = applySwipeProps("All", t, false, { "СтатусДела": act === "buyDone" ? "Выполнено" : "Отменено" });
+          if (tch) changes.push(tch);
+        });
+      }
+    });
+  }
   if (!changes.length) return;
   if (selectedSet.size > 0) clearSelection();
   var actNames = {
@@ -3873,9 +4145,12 @@ function closeModal(force) {
         resetKeyboardLayoutForModal();
         if (modalCtx.sh === "Expenses") { clearExpRowPending(false); expCtx.mode = null; expDraft = null; expRowSel.clear(); }
         if (modalCtx.sh === "Buy") { clearBuyPendingTimers(); buyCtx.mode = null; buyCtx.draft = null; buyCtx.itemDraft = null; buyRowSel.clear(); }
-        if (pendingRenderDeferred) { pendingRenderDeferred = false; renderCurrentTab(); }
+        if (pendingRenderDeferred) {
+          pendingRenderDeferred = false;
+          if (Date.now() > (window.__mdLastSaveTransitionAt || 0) + 700) saveUiTransition();
+        }
       }
-    }, 260);
+    }, 140);
   }
 }
 document.addEventListener("touchmove", function(e) {
@@ -3892,21 +4167,30 @@ function openReschedModal(targets, tab, scope) {
   tab = tab || "All";
   window.__mdReschedScope = scope || "";
   var now = getTZNow(), today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), btns = "", tStr = esc(JSON.stringify(targets));
+  var firstItem = appData[tab] && appData[tab][targets && targets[0]];
+  var firstDate = firstItem ? parseRuDate(tab === "All" ? firstItem.ДатаВыполнения : firstItem.Дата) : null;
+  var defTime = firstDate && (firstDate.getHours() || firstDate.getMinutes()) ? (pad2(firstDate.getHours()) + ":" + pad2(firstDate.getMinutes())) : "09:00";
+  var defDate = firstDate ? toInD(firstDate) : toInD(today0);
   for (var off = 0; off <= 7; off++) {
     if (off === 6) continue;
     var dt = new Date(today0.getTime() + off * 86400000);
     var lbl = off === 0 ? "Сегодня" : off === 1 ? "Завтра" : off === 7 ? "Через неделю" : DAYS_RU[dt.getDay()];
     btns += '<button type="button" class="btn btn-sec" style="justify-content:flex-start" onclick="applyResched(' + tStr + ',\'' + toInD(dt) + '\',\'' + tab + '\')">' + lbl + " (" + pad2(dt.getDate()) + "." + pad2(dt.getMonth() + 1) + ')</button>';
   }
-  var m = document.getElementById("mSheet"); m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal");
+  var m = document.getElementById("mSheet"); m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "exp-chart-modal", "buy-modal", "buy-item-modal");
   document.body.classList.remove("form-open");
-  m.innerHTML = '<div class="m-head"><h2>' + (tab === "Expenses" ? "Перенести расход" : tab === "Buy" ? "Перенести список" : "Перенести дело") + '</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div><div style="display:flex;flex-direction:column;gap:7px">' + btns + '</div><div class="fg"><label>Или выберите дату</label><input type="date" class="fc" id="rs_date" value="' + toInD(today0) + '" /></div><div class="m-foot"><button class="btn btn-pri" onclick="applyResched(' + tStr + ',null,\'' + tab + '\')">Сохранить</button></div>';
+  m.innerHTML = '<div class="m-head"><h2>' + (tab === "Expenses" ? "Перенести расход" : tab === "Buy" ? "Перенести список" : "Перенести дело") + '</h2><button type="button" class="close-round" onclick="closeModal(true)">' + X_SVG + '</button></div>' +
+    '<div style="display:flex;flex-direction:column;gap:7px">' + btns + '</div>' +
+    '<div class="row2"><div class="fg"><label>Дата</label><input type="date" class="fc" id="rs_date" value="' + defDate + '" /></div><div class="fg"><label>Время</label><input type="time" class="fc" id="rs_time" value="' + defTime + '" /></div></div>' +
+    '<div class="m-foot"><button class="btn btn-pri" onclick="applyResched(' + tStr + ',null,\'' + tab + '\')">Сохранить</button></div>';
   openModalSheet();
 }
 function applyResched(targets, directVal, tab) {
   tab = tab || "All";
-  var val = directVal || document.getElementById("rs_date").value; if (!val) return;
-  var p = val.split("-"), newStr = p[2] + "." + p[1] + "." + p[0] + " 0:00:00";
+  var val = directVal || (document.getElementById("rs_date") || {}).value; if (!val) return;
+  var tm = (document.getElementById("rs_time") || {}).value || "00:00";
+  var tparts = String(tm).split(":"); var th = Math.max(0, Math.min(23, parseInt(tparts[0], 10) || 0)), tmin = Math.max(0, Math.min(59, parseInt(tparts[1], 10) || 0));
+  var p = val.split("-"), newStr = p[2] + "." + p[1] + "." + p[0] + " " + pad2(th) + ":" + pad2(tmin) + ":00";
   var changes = [], oldTab = currentTab;
   (targets || []).forEach(function(i) {
     var item = appData[tab] && appData[tab][i];
@@ -3923,6 +4207,20 @@ function applyResched(targets, directVal, tab) {
       changes.push(applySwipeProps("All", item, false, { ДатаВыполнения:newStr }));
     }
   });
+  if (tab === "All" || tab === "Buy") {
+    changes.slice().forEach(function(ch) {
+      if (!ch || !ch.item) return;
+      if (tab === "All") {
+        linkedListsForTask(ch.item.Идентификатор).forEach(function(l) {
+          var lch = applySwipeProps("Buy", l, false, { "Дата": ch.item.ДатаВыполнения }); if (lch) changes.push(lch);
+        });
+      } else {
+        linkedTasksForList(ch.item).forEach(function(t) {
+          var tch = applySwipeProps("All", t, false, { "ДатаВыполнения": ch.item.Дата }); if (tch) changes.push(tch);
+        });
+      }
+    });
+  }
   if (!changes.length) return;
   var rScope = window.__mdReschedScope || ""; window.__mdReschedScope = "";
   clearSelection(); closeModal(true);
@@ -4100,6 +4398,7 @@ function deleteTransportRateFromSettings(key, from) {
 function renderSettings(area) {
   var upd = localStorage.getItem("md_upd") || "не сохранялось";
   var hourOpts = []; for (var hh = 0; hh <= 23; hh++) hourOpts.push({ v: String(hh), l: pad2(hh) + ":00" });
+  var toHourOpts = []; for (var hh2 = 1; hh2 <= 24; hh2++) toHourOpts.push({ v: String(hh2), l: pad2(hh2) + ":00" });
   var d = getDicts();
   var faceBtn = hasFace()
     ? '<button type="button" class="btn btn-del" onclick="disableFaceID()">Отключить Face ID</button>'
@@ -4125,7 +4424,10 @@ function renderSettings(area) {
         '<div class="thm-sw"><button type="button" class="thm-opt ' + (themeMode === "auto" ? "active" : "") + '" onclick="setThemeMode(\'auto\')">Авто</button><button type="button" class="thm-opt ' + (themeMode === "light" ? "active" : "") + '" onclick="setThemeMode(\'light\')">☀️ Светлая</button><button type="button" class="thm-opt ' + (themeMode === "dark" ? "active" : "") + '" onclick="setThemeMode(\'dark\')">🌙 Тёмная</button></div>' +
     '<div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)", "", "employees") + '</div>' +
     '<div class="row2"><div class="fg"><label>Светлая тема с</label>' + buildSelect("s_theme_light", hourOpts, String(appSettings.themeLightFrom), "setThemeLightFrom(value)") + '</div><div class="fg"><label>Тёмная тема с</label>' + buildSelect("s_theme_dark", hourOpts, String(appSettings.themeDarkFrom), "setThemeDarkFrom(value)") + '</div></div>' +
-    '<div class="settings-note">Работает в режиме «Авто»: светлая тема действует от времени начала до времени начала тёмной.</div></div>' +
+    '<div class="settings-note">Работает в режиме «Авто»: светлая тема действует от времени начала до времени начала тёмной.</div>' +
+    '<div class="fg"><label class="chk-row"><input type="checkbox" id="s_bw" ' + (appSettings.bwMode ? 'checked' : '') + ' onchange="setBwMode(this.checked)" /> Чёрно-белый режим (светлая тема)</label></div>' +
+    '<div class="row2"><div class="fg"><label>Расписание с</label>' + buildSelect("s_sched_from", hourOpts, String(appSettings.schedFrom), "setSchedFrom(value)") + '</div><div class="fg"><label>Расписание до</label>' + buildSelect("s_sched_to", toHourOpts, String(appSettings.schedTo), "setSchedTo(value)") + '</div></div>' +
+    '<div class="settings-note">Показываемый период расписания. По умолчанию 7:00–23:00.</div></div>' +
     '<div class="card settings-card"><h3>Транспорт</h3>' +
     '<div class="settings-note">Суммы для вида расхода «Транспорт» подставляются по дате расхода. Если дата расхода раньше указанной, используется предыдущий тариф (по умолчанию: с 02.01.2026 — 75 и 102 ₽, с 02.01.2027 — 84 и 116 ₽).</div>' +
     transportRateSettingsHtml() +
@@ -4405,6 +4707,7 @@ function saveTask(i) {
   Object.assign(it, { ДатаВыполнения: execVal, Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim().slice(0, 1000), Приоритет: document.getElementById("f_p").value, СтатусДела: newTaskStatus, Идентификатор: taskId });
   applyTaskListLinks(taskId, taskListDraft || []);
   taskListDraft = [];
+  try { syncLinkedFromTask(it); } catch (e0) {}
   var deletedNotes = [];
   if (modalCtx.fromNotes) {
     modalCtx.fromNotes.forEach(function(ni) {
@@ -4565,7 +4868,7 @@ function resolveAsk(choice) {
   } else if (choice === "discard") {
     if (modalCtx.sh === "Expenses") { discardExpenseDoc(); return; }
     if (modalCtx.sh === "Buy") { discardBuyList(); return; }
-    discardModalChanges(); closeModal(true); renderCurrentTab();
+    discardModalChanges(); closeModal(true); saveUiTransition();
   }
 }
 function attemptCloseModal() {
@@ -4579,7 +4882,7 @@ function attemptCloseModal() {
   if (modalCtx.sh === "Buy") { attemptCloseBuy(); return; }
   if (cardDirty && modalCtx.sh) { askSaveChanges(); return; }
   if (modalCtx.isNew && modalCtx.sh) {
-    discardModalChanges(); closeModal(true); renderCurrentTab(); return;
+    discardModalChanges(); closeModal(true); saveUiTransition(); return;
   }
   cardDirty = false; closeModal(true);
 }
@@ -4627,6 +4930,62 @@ function findTaskById(id) {
   for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === id) return arr[i];
   return null;
 }
+function openLinkedBuyListById(id, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  id = String(id || "");
+  var arr = appData.Buy || [];
+  for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === id) { closeAllSwipes(); openBuyList(i, false); return; }
+  showToast("Список не найден");
+}
+function openLinkedTaskById(id, ev) {
+  if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
+  id = String(id || "");
+  var arr = appData.All || [];
+  for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === id) { closeAllSwipes(); openEdit("All", i); return; }
+  showToast("Дело не найдено");
+}
+function taskStatusToBuyStatus(st) { return st === "Выполнено" ? "Завершен" : st === "Отменено" ? "Отменен" : "В работе"; }
+function buyStatusToTaskStatus(st, curTaskStatus) {
+  if (st === "Завершен") return "Выполнено";
+  if (st === "Отменен") return "Отменено";
+  return (curTaskStatus === "Выполнено" || curTaskStatus === "Отменено") ? "Не начато" : curTaskStatus;
+}
+function syncLinkedFromTask(task) {
+  if (!task || !task.Идентификатор) return;
+  var tid = String(task.Идентификатор);
+  var lists = linkedListsForTask(tid), changed = 0;
+  lists.forEach(function(l) {
+    var ch = false;
+    if (task.ДатаВыполнения && l.Дата !== task.ДатаВыполнения) { l.Дата = task.ДатаВыполнения; ch = true; }
+    var bs = taskStatusToBuyStatus(task.СтатусДела);
+    if (l.Статус !== bs) { l.Статус = bs; ch = true; }
+    if (ch) { changed++; queueSheetUpsert("Buy", l); }
+  });
+  if (changed) saveSt();
+  return changed;
+}
+function syncLinkedFromList(listOrId) {
+  var list = null;
+  if (listOrId && typeof listOrId === "object") {
+    list = listOrId.Идентификатор ? findBuyListById(String(listOrId.Идентификатор)) || listOrId : listOrId;
+  } else {
+    list = findBuyListById(String(listOrId || ""));
+  }
+  if (!list) return 0;
+  var ids = normalizeLinkIds(list.Дела);
+  if (!ids.length) return 0;
+  var changed = 0;
+  (appData.All || []).forEach(function(t) {
+    if (!t || ids.indexOf(String(t.Идентификатор || "")) < 0) return;
+    var ch = false;
+    if (list.Дата && t.ДатаВыполнения !== list.Дата) { t.ДатаВыполнения = list.Дата; ch = true; }
+    var ts = buyStatusToTaskStatus(list.Статус, t.СтатусДела);
+    if (t.СтатусДела !== ts) { t.СтатусДела = ts; ch = true; }
+    if (ch) { changed++; queueSheetUpsert("All", t); }
+  });
+  if (changed) saveSt();
+  return changed;
+}
 function linkedListsForTask(taskId) {
   taskId = String(taskId || "");
   if (!taskId) return [];
@@ -4655,19 +5014,20 @@ function buyTaskOptions() {
     return { v: String(t.Идентификатор), l: taskTitle(t) };
   }).sort(function(a, b) { return a.l.localeCompare(b.l, "ru"); });
 }
-function linkChipsHtml(ids, labelFn, removeFn) {
+function linkChipsHtml(ids, labelFn, removeFn, openFn) {
   return normalizeLinkIds(ids).map(function(id) {
     var label = String(labelFn(id) || id || "").trim() || "Без названия";
     var shortLabel = label.length > 70 ? label.slice(0, 68) + "…" : label;
-    var btn = removeFn ? '<button type="button" class="link-chip-x" onclick="' + removeFn + '(\'' + esc(id) + '\')" aria-label="Убрать" title="Убрать">×</button>' : "";
-    return '<span class="link-chip" title="' + esc(label) + '"><span>' + esc(shortLabel) + '</span>' + btn + '</span>';
+    var btn = removeFn ? '<button type="button" class="link-chip-x" onclick="event.stopPropagation();' + removeFn + '(\'' + esc(id) + '\')" aria-label="Убрать" title="Убрать">×</button>' : "";
+    var txt = openFn ? '<span class="link-chip-txt" role="button" style="cursor:pointer" onclick="' + openFn + '(\'' + esc(id) + '\',event)">' + esc(shortLabel) + '</span>' : '<span>' + esc(shortLabel) + '</span>';
+    return '<span class="link-chip" title="' + esc(label) + '">' + txt + btn + '</span>';
   }).join("");
 }
 function taskListChipsHtml(ids) {
-  return linkChipsHtml(ids, function(id) { var l = findBuyListById(id); return l ? listTitle(l) : "Список не найден"; }, "removeTaskListDraft");
+  return linkChipsHtml(ids, function(id) { var l = findBuyListById(id); return l ? listTitle(l) : "Список не найден"; }, "removeTaskListDraft", "openLinkedBuyListById");
 }
 function buyTasksChipsHtml(ids) {
-  return linkChipsHtml(ids, function(id) { var t = findTaskById(id); return t ? taskTitle(t) : "Дело не найдено"; }, "removeBuyTaskDraft");
+  return linkChipsHtml(ids, function(id) { var t = findTaskById(id); return t ? taskTitle(t) : "Дело не найдено"; }, "removeBuyTaskDraft", "openLinkedTaskById");
 }
 function taskListsFieldHtml() {
   return buildMultiSelect("f_lists_csel", taskListOptions(), taskListDraft, "toggleTaskListDraft", "createTaskListFromModal", "+ Новый список", "Списки не выбраны", "taskListsChips") +
@@ -4879,9 +5239,10 @@ function cardBuy(it) {
   p += '<span class="pill ' + buyStatusClass(it.Статус) + '">' + esc(it.Статус && it.Статус !== "Черновик" ? it.Статус : "В работе") + '</span>';
   var ltasks = linkedTasksForList(it.Идентификатор);
   if (ltasks.length) {
-    var tn = ltasks.map(taskTitle);
-    var ttxt = tn.length === 1 ? tn[0] : (tn.length + " " + pluralRu(tn.length, ["дело", "дела", "дел"]));
-    p += '<span class="pill c-grn wrap" title="' + esc(tn.join(", ")) + '">📋 ' + esc(ttxt) + '</span>';
+    ltasks.forEach(function(t) {
+      var tid = String(t.Идентификатор || "");
+      p += '<button type="button" class="pill c-grn wrap link-pill" onclick="openLinkedTaskById(\'' + esc(tid) + '\',event)" title="Открыть дело">📋 ' + esc(taskTitle(t)) + '</button>';
+    });
   }
   if (it.Напоминание) p += reminderPillHtml("Buy", String(it.Идентификатор || ""));
   var done = it.Статус === "Завершен" || it.Статус === "Отменен";
@@ -4909,10 +5270,10 @@ function buySectionHtml(cls, title, items, collapsed, toggleFn) {
 }
 function renderBuyLists(list) {
   var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  var today = [], future = [], past = [];
+  var today = [], future = [], past = [], general = [];
   list.forEach(function(it) {
     var d = it.Дата ? parseRuDate(it.Дата) : null;
-    if (!d) { future.push(it); return; }
+    if (!d) { general.push(it); return; }
     var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     if (d0 === t0) today.push(it); else if (d0 > t0) future.push(it); else past.push(it);
   });
@@ -4922,6 +5283,7 @@ function renderBuyLists(list) {
   html += '</section>';
   if (future.length) html += buySectionHtml("exp-future", "Будущие списки", future, expFutureCollapsed, "toggleExpFuture");
   if (past.length) html += buySectionHtml("exp-past", "Прошлые списки", past, expPastCollapsed, "toggleExpPast");
+  if (general.length) html += buySectionHtml("exp-general", "Общие списки", general, expGeneralCollapsed, "toggleExpGeneral");
   return html;
 }
 function createBuyList(todayOnly) {
@@ -5563,6 +5925,7 @@ function saveBuyList() {
   commitAllBuyPending(false);
   syncBuyDraftFields();
   autoSaveBuyListDraft();
+  try { if (buyCtx.draft) syncLinkedFromList(buyCtx.draft); } catch (e0) {}
   clearBuyPendingTimers();
   buyCtx.draft = null; buyCtx.mode = null; buyCtx.isNew = false;
   buyRowSel.clear();
@@ -5579,7 +5942,7 @@ function discardBuyList() {
   cardDirty = false;
   saveSt();
   closeModal(true);
-  renderCurrentTab();
+  saveUiTransition();
 }
 function attemptCloseBuy() {
   if (buyCtx.mode === "item") { returnToBuyList(); return; }
@@ -5888,18 +6251,15 @@ function expStatsSave() { try { localStorage.setItem("md_exp_stats", JSON.string
 function expStatsSet(k, v) {
   expStatsCfg[k] = v; expStatsSave();
   updateExpStatsTable();
-  if (document.getElementById("expChartHost")) updateExpenseChart();
 }
 function expStatsSetChartMode(v) {
   expStatsCfg.chartMode = (["day", "month", "year"].indexOf(v) !== -1) ? v : "month";
   expStatsSave();
-  updateExpenseChart();
 }
 function expStatsSetSort(v) { expStatsCfg.sort = v; expStatsSave(); updateExpStatsTable(); }
 function expStatsReset() {
   expStatsCfg = expStatsDefaultCfg(); expStatsSave();
-  var m = document.getElementById("mSheet");
-  if (m && m.classList.contains("exp-chart-modal")) renderExpenseChartModal(); else renderExpenseStatsModal();
+  renderExpenseStatsModal();
 }
 function expStatsNorm(s) { return String(s || "").trim().toLowerCase().replace(/ё/g, "е"); }
 function expStatsSortName(a, b) { return String(a || "").localeCompare(String(b || ""), "ru"); }
@@ -6061,7 +6421,6 @@ function expStatsToggleMulti(kind, val, ev) {
     if (lbl) lbl.textContent = expStatsMultiLabel(kind);
   }
   updateExpStatsTable();
-  if (document.getElementById("expChartHost")) updateExpenseChart();
 }
 var STATS_FILTER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>';
 function toggleStatsFilters(ev) {
@@ -6099,245 +6458,6 @@ function renderExpenseStatsModal() {
   openModalSheet();
 }
 function openExpenseStats() { renderExpenseStatsModal(); }
-var EXP_CHART_PALETTE = ["#4da3ff", "#ff8a1a", "#30d158", "#af7aff", "#ff5f8f", "#2dd4bf", "#facc15", "#94a3b8", "#e0715e", "#9ac27a", "#f97316", "#38bdf8"];
-var expChartZoom = 1, expChartSelected = "", expChartPinch = null;
-function expChartNiceMax(v) {
-  if (!(v > 0)) return 100;
-  var exp = Math.floor(Math.log(v) / Math.LN10), pow = Math.pow(10, exp), f = v / pow;
-  var nf = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
-  return nf * pow;
-}
-function expChartBucketKey(key, ts, mode, label) {
-  if (key === "nodate" || !ts) return { key: "nodate", label: "Без даты" };
-  if (mode === "year") return { key: key.slice(0, 4), label: key.slice(0, 4) };
-  if (mode === "month") return { key: key.slice(0, 7), label: key.slice(5, 7) + "." + key.slice(0, 4) };
-  return { key: key, label: label };
-}
-function expChartData() {
-  var data = expStatsData(), mode = expStatsCfg.chartMode || "month";
-  if (["day", "month", "year"].indexOf(mode) === -1) mode = "month";
-  var colors = {}, ci = 0;
-  (data.types || []).forEach(function(t) { if (!colors[t]) { colors[t] = EXP_CHART_PALETTE[ci % EXP_CHART_PALETTE.length]; ci++; } });
-  var map = {}, order = [];
-  data.groups.forEach(function(g) {
-    if (!colors[g.type]) { colors[g.type] = EXP_CHART_PALETTE[ci % EXP_CHART_PALETTE.length]; ci++; }
-    g.dtList.forEach(function(dt) {
-      var bk = expChartBucketKey(String(dt.key || ""), dt.ts, mode, dt.label);
-      if (!map[bk.key]) { map[bk.key] = { key: bk.key, label: bk.label, sum: 0, count: 0, parts: {} }; order.push(bk.key); }
-      var b = map[bk.key];
-      b.sum = round2(b.sum + (Number(dt.sum) || 0));
-      b.count += Number(dt.count) || 0;
-      b.parts[g.type] = round2((b.parts[g.type] || 0) + (Number(dt.sum) || 0));
-    });
-  });
-  var buckets = order.map(function(k) { return map[k]; });
-  buckets.sort(function(a, b) {
-    if (a.key === "nodate" && b.key !== "nodate") return 1;
-    if (b.key === "nodate" && a.key !== "nodate") return -1;
-    return a.key.localeCompare(b.key);
-  });
-  var total = 0, count = 0, usedMap = {}, usedTypes = [];
-  buckets.forEach(function(b) {
-    total = round2(total + b.sum); count += b.count;
-    Object.keys(b.parts).forEach(function(t) { if (b.parts[t] > 0 && !usedMap[t]) { usedMap[t] = 1; usedTypes.push(t); } });
-  });
-  return { buckets: buckets, total: total, count: count, colors: colors, types: data.types || [], usedTypes: usedTypes, mode: mode };
-}
-function expChartTrendSvg(chart, yMax, T, plotH, L, slot) {
-  var buckets = chart.buckets || [], pts = [];
-  buckets.forEach(function(b, i) { if (b.key !== "nodate") pts.push({ x: i, y: b.sum }); });
-  if (pts.length < 2) return "";
-  var n = pts.length, sx = 0, sy = 0, sxy = 0, sxx = 0;
-  pts.forEach(function(p) { sx += p.x; sy += p.y; sxy += p.x * p.y; sxx += p.x * p.x; });
-  var den = n * sxx - sx * sx; if (!den) return "";
-  var slope = (n * sxy - sx * sy) / den, inter = (sy - slope * sx) / n;
-  function py(v) { v = Math.max(0, Math.min(yMax, v)); return T + plotH - (v / yMax) * plotH; }
-  var x1 = L + slot * (pts[0].x + 0.5), x2 = L + slot * (pts[n - 1].x + 0.5);
-  var y1 = py(inter + slope * pts[0].x), y2 = py(inter + slope * pts[n - 1].x);
-  return '<line class="exp-chart-trend" x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
-}
-function expChartSvgHtml(chart) {
-  var buckets = chart.buckets || [];
-  if (!buckets.length) return '<div class="stats-empty">Нет данных</div>';
-  var W = 640, H = 340, L = 70, R = 18, T = 30, B = 60;
-  var plotW = W - L - R, plotH = H - T - B;
-  var maxV = 0;
-  buckets.forEach(function(b) { if (b.sum > maxV) maxV = b.sum; });
-  var yMax = expChartNiceMax(maxV);
-  var svg = '<svg class="exp-chart-svg" style="width:' + Math.round(expChartZoom * 100) + '%" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="График расходов по датам">';
-  for (var gi = 0; gi <= 4; gi++) {
-    var gv = yMax * gi / 4, gy = T + plotH - (gv / yMax) * plotH;
-    svg += '<line class="exp-chart-grid" x1="' + L + '" y1="' + gy.toFixed(1) + '" x2="' + (W - R) + '" y2="' + gy.toFixed(1) + '"/>' +
-      '<text class="exp-chart-y" x="' + (L - 8) + '" y="' + (gy + 3).toFixed(1) + '">' + esc(round2(gv) ? fmtAmountPlain(Math.round(gv)) : "0") + '</text>';
-  }
-  svg += '<text class="exp-chart-unit" x="8" y="' + (T - 10) + '">₽</text>';
-  svg += '<line class="exp-chart-axis" x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + (T + plotH) + '"/>' +
-    '<line class="exp-chart-axis" x1="' + L + '" y1="' + (T + plotH) + '" x2="' + (W - R) + '" y2="' + (T + plotH) + '"/>';
-  var n = buckets.length, slot = plotW / n;
-  var barW = Math.max(3, Math.min(46, slot * 0.62));
-  var labelStep = n > 12 ? Math.ceil(n / 8) : 1;
-  var usedTypes = chart.usedTypes || [];
-  buckets.forEach(function(b, i) {
-    var sx = L + slot * i, x = sx + (slot - barW) / 2;
-    var bh = yMax ? (b.sum / yMax) * plotH : 0;
-    var topY = T + plotH - bh;
-    svg += '<g class="exp-chart-col' + (expChartSelected === b.key ? ' selected' : '') + '" onclick="expChartSelectBucket(\'' + esc(b.key) + '\')">';
-    svg += '<rect class="exp-chart-hit" x="' + sx.toFixed(1) + '" y="' + T + '" width="' + slot.toFixed(1) + '" height="' + plotH + '"><title>' + esc(b.label + ": " + fmtMoney(b.sum)) + '</title></rect>';
-    var acc = 0;
-    usedTypes.forEach(function(t) {
-      var val = Number(b.parts[t]) || 0; if (val <= 0) return;
-      var h = (val / yMax) * plotH;
-      var y = T + plotH - acc - h;
-      var col = chart.colors[t] || "var(--acc)";
-      svg += '<rect class="exp-chart-seg" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(0.5, h).toFixed(1) + '" fill="' + esc(col) + '" rx="1.5"><title>' + esc(t + ": " + fmtMoney(val)) + '</title></rect>';
-      acc += h;
-    });
-    if (n <= 12 && b.sum > 0) svg += '<text class="exp-chart-val" x="' + (x + barW / 2).toFixed(1) + '" y="' + (topY - 5).toFixed(1) + '">' + esc(fmtAmountPlain(b.sum)) + '</text>';
-    if (i % labelStep === 0) svg += '<text class="exp-chart-lbl" x="' + (x + barW / 2).toFixed(1) + '" y="' + (T + plotH + 15) + '">' + esc(b.label) + '</text>';
-    svg += '</g>';
-  });
-  svg += expChartTrendSvg(chart, yMax, T, plotH, L, slot);
-  svg += '</svg>';
-  return svg;
-}
-function expChartBreakdownHtml(chart) {
-  if (!expChartSelected) return '<div class="exp-chart-hint">Нажмите на колонку, чтобы открыть расшифровку по видам расходов</div>';
-  var bucket = null;
-  (chart.buckets || []).forEach(function(b) { if (b.key === expChartSelected) bucket = b; });
-  if (!bucket) return '<div class="exp-chart-hint">Нажмите на колонку, чтобы открыть расшифровку по видам расходов</div>';
-  var data = expStatsData(), mode = chart.mode;
-  function match(key) {
-    key = String(key || "");
-    if (expChartSelected === "nodate") return key === "nodate";
-    if (key === "nodate") return false;
-    if (mode === "year") return key.slice(0, 4) === expChartSelected;
-    if (mode === "month") return key.slice(0, 7) === expChartSelected;
-    return key === expChartSelected;
-  }
-  var rows = [], total = 0, count = 0;
-  data.groups.forEach(function(g) {
-    var gs = 0, gc = 0;
-    g.dtList.forEach(function(dt) { if (match(dt.key)) { gs = round2(gs + dt.sum); gc += dt.count || 0; } });
-    if (!gs && !gc) return;
-    var entry = { type: g.type, sum: gs, count: gc, descs: [], dates: [] };
-    if (expStatsCfg.byDesc) {
-      g.dList.forEach(function(d) {
-        var ds = 0, dc = 0, dates = [];
-        d.dtList.forEach(function(dt) { if (match(dt.key)) { ds = round2(ds + dt.sum); dc += dt.count || 0; if (expStatsCfg.byDate) dates.push({ label: dt.label, sum: dt.sum, count: dt.count }); } });
-        if (ds || dc) entry.descs.push({ desc: d.desc, sum: ds, count: dc, dates: dates });
-      });
-    } else if (expStatsCfg.byDate) {
-      g.dtList.forEach(function(dt) { if (match(dt.key)) entry.dates.push({ label: dt.label, sum: dt.sum, count: dt.count }); });
-    }
-    rows.push(entry); total = round2(total + gs); count += gc;
-  });
-  rows.sort(function(a, b) { return (b.sum - a.sum) || String(a.type).localeCompare(String(b.type), "ru"); });
-  function rowHtml(label, cnt, sum, cls, color) {
-    return '<tr class="' + cls + '"><td>' + (color ? '<span class="exp-chart-dot" style="background:' + esc(color) + '"></span>' : '') + esc(label) + '</td><td>' + cnt + '</td><td class="stats-sum">' + esc(fmtMoney(sum)) + '</td></tr>';
-  }
-  var html = '<div class="exp-chart-bd-head">Расшифровка: <b>' + esc(bucket.label) + '</b> · итого <b>' + esc(fmtMoney(total)) + '</b> · операций: ' + count + '</div>' +
-    '<table class="stats-table"><thead><tr><th>Вид расхода / расшифровка</th><th>Кол-во</th><th>Сумма</th></tr></thead><tbody>';
-  rows.forEach(function(e) {
-    html += rowHtml(e.type, e.count, e.sum, "stats-main", chart.colors[e.type] || "");
-    if (expStatsCfg.byDesc) {
-      e.descs.forEach(function(d) {
-        html += rowHtml("↳ " + d.desc, d.count, d.sum, "stats-sub", "");
-        if (expStatsCfg.byDate) d.dates.forEach(function(dt) { html += rowHtml("• " + dt.label, dt.count, dt.sum, "stats-sub2", ""); });
-      });
-    } else if (expStatsCfg.byDate) {
-      e.dates.forEach(function(dt) { html += rowHtml("↳ " + dt.label, dt.count, dt.sum, "stats-sub", ""); });
-    }
-  });
-  if (!rows.length) html += '<tr><td colspan="3" class="stats-empty">Нет данных</td></tr>';
-  html += '</tbody></table>';
-  return html;
-}
-function updateExpenseChart() {
-  var host = document.getElementById("expChartHost"); if (!host) return;
-  var chart = expChartData();
-  var found = false;
-  (chart.buckets || []).forEach(function(b) { if (b.key === expChartSelected) found = true; });
-  if (!found) expChartSelected = "";
-  var scrollEl = document.getElementById("expChartScroll");
-  var keepLeft = scrollEl ? scrollEl.scrollLeft : 0;
-  host.innerHTML = expChartSvgHtml(chart);
-  var zl = document.getElementById("expChartZoomVal"); if (zl) zl.textContent = Math.round(expChartZoom * 100) + "%";
-  var legend = document.getElementById("expChartLegend");
-  if (legend) {
-    var h = "";
-    (chart.usedTypes || []).forEach(function(t) {
-      h += '<span class="exp-chart-legend-item"><i class="exp-chart-color" style="background:' + esc(chart.colors[t] || "var(--acc)") + '"></i>' + esc(t) + '</span>';
-    });
-    var trendN = (chart.buckets || []).filter(function(b) { return b.key !== "nodate"; }).length;
-    if (trendN >= 2) h += '<span class="exp-chart-legend-item"><i class="exp-chart-color exp-chart-trend-key"></i>Тренд</span>';
-    legend.innerHTML = h;
-  }
-  var totalEl = document.getElementById("expChartTotal");
-  if (totalEl) totalEl.innerHTML = 'Итого: <b>' + esc(fmtMoney(chart.total)) + '</b> · операций: ' + chart.count;
-  var bd = document.getElementById("expChartBreakdown");
-  if (bd) bd.innerHTML = expChartBreakdownHtml(chart);
-  if (scrollEl) scrollEl.scrollLeft = keepLeft;
-}
-function expChartZoomBy(delta) {
-  expChartZoom = Math.max(1, Math.min(4, Math.round((expChartZoom + delta) * 100) / 100));
-  updateExpenseChart();
-}
-function expChartZoomReset() { expChartZoom = 1; updateExpenseChart(); }
-function expChartSelectBucket(key) {
-  expChartSelected = String(key || "");
-  updateExpenseChart();
-  var bd = document.getElementById("expChartBreakdown");
-  if (bd && bd.scrollIntoView) { try { bd.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
-}
-function expChartTouchDist(e) {
-  if (!e.touches || e.touches.length < 2) return 0;
-  var dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
-  return Math.sqrt(dx * dx + dy * dy);
-}
-function expChartTouchStart(e) {
-  if (e.touches && e.touches.length === 2) {
-    var d = expChartTouchDist(e);
-    if (d > 0) expChartPinch = { d: d, zoom: expChartZoom };
-  }
-}
-function expChartTouchMove(e) {
-  if (!expChartPinch || !e.touches || e.touches.length !== 2) return;
-  var d = expChartTouchDist(e); if (!d) return;
-  if (e.cancelable) { try { e.preventDefault(); } catch (err) {} }
-  var z = expChartPinch.zoom * (d / expChartPinch.d);
-  z = Math.max(1, Math.min(4, Math.round(z * 20) / 20));
-  if (Math.abs(z - expChartZoom) >= 0.04) { expChartZoom = z; updateExpenseChart(); }
-}
-function expChartTouchEnd() { expChartPinch = null; }
-function renderExpenseChartModal() {
-  var m = document.getElementById("mSheet"); if (!m) return;
-  var data = expStatsData();
-  var modeOpts = [{ v: "day", l: "По дням" }, { v: "month", l: "По месяцам" }, { v: "year", l: "По годам" }];
-  if (["day", "month", "year"].indexOf(expStatsCfg.chartMode) === -1) expStatsCfg.chartMode = "month";
-  document.body.classList.add("form-open");
-  m.classList.remove("list-modal", "exp-doc-modal", "exp-row-modal", "buy-modal", "buy-item-modal", "exp-stats-modal", "stats-filters-hidden");
-  m.classList.add("form-modal", "exp-chart-modal", "stats-filters-hidden");
-  m.innerHTML = '<div class="m-head"><h2>График расходов</h2><div class="m-head-acts"><button type="button" class="close-round stats-filters-btn" id="statsFiltersBtn" onclick="toggleStatsFilters(event)" title="Показать отбор" aria-label="Показать отбор" aria-expanded="false">' + STATS_FILTER_SVG + '</button><button type="button" class="close-round" onclick="closeModal(true)" title="Закрыть" aria-label="Закрыть">' + X_SVG + '</button></div></div>' +
-    '<div class="form-card exp-chart-card">' +
-      '<div class="stats-filters">' +
-        '<div class="row2"><div class="fg"><label>С даты</label><input type="date" class="fc" value="' + esc(expStatsCfg.from || "") + '" onchange="expStatsSet(\'from\',this.value)" /></div><div class="fg"><label>По дату</label><input type="date" class="fc" value="' + esc(expStatsCfg.to || "") + '" onchange="expStatsSet(\'to\',this.value)" /></div></div>' +
-        '<div class="row2"><div class="fg"><label>Вид расхода</label>' + expStatsMultiSelect("types", data.types) + '</div><div class="fg"><label>Режим</label>' + buildSelect("exp_chart_mode", modeOpts, expStatsCfg.chartMode, "expStatsSetChartMode(value)") + '</div></div>' +
-        '<div class="fg"><label>Описание</label>' + expStatsMultiSelect("descs", data.descs) + '</div>' +
-        '<div class="stats-checks"><label class="chk-row"><input type="checkbox" ' + (expStatsCfg.byDesc ? "checked" : "") + ' onchange="expStatsSet(\'byDesc\',this.checked)" /> По описанию</label><label class="chk-row"><input type="checkbox" ' + (expStatsCfg.byDate ? "checked" : "") + ' onchange="expStatsSet(\'byDate\',this.checked)" /> По дням</label></div>' +
-      '</div>' +
-      '<div class="exp-chart-body">' +
-        '<div class="exp-chart-tools"><span class="exp-chart-tools-lbl">Масштаб</span><button type="button" class="exp-chart-zoom-btn" onclick="expChartZoomBy(-0.25)" title="Уменьшить" aria-label="Уменьшить">−</button><span class="exp-chart-zoom-val" id="expChartZoomVal">' + Math.round(expChartZoom * 100) + '%</span><button type="button" class="exp-chart-zoom-btn" onclick="expChartZoomBy(0.25)" title="Увеличить" aria-label="Увеличить">+</button><button type="button" class="exp-chart-zoom-btn reset" onclick="expChartZoomReset()">Сброс</button></div>' +
-        '<div class="exp-chart-scroll" id="expChartScroll" ontouchstart="expChartTouchStart(event)" ontouchmove="expChartTouchMove(event)" ontouchend="expChartTouchEnd()" ontouchcancel="expChartTouchEnd()"><div class="exp-chart-wrap" id="expChartHost"></div></div>' +
-        '<div class="exp-chart-legend" id="expChartLegend"></div>' +
-        '<div class="exp-chart-total" id="expChartTotal"></div>' +
-        '<div class="exp-chart-breakdown" id="expChartBreakdown"></div>' +
-      '</div>' +
-    '</div>' +
-    '<div class="m-foot"><button type="button" class="btn btn-sec" onclick="expStatsReset()">Сбросить отбор</button></div>';
-  updateExpenseChart();
-  openModalSheet();
-}
-function openExpenseChart() { renderExpenseChartModal(); }
 
 /* ---------- График отпусков ---------- */
 var VAC_PALETTE = ["#4da3ff", "#ff8a1a", "#30d158", "#af7aff", "#ff5f8f", "#2dd4bf", "#facc15", "#94a3b8"];
@@ -7066,8 +7186,12 @@ function initEdgeGestures() {
     edgeNavPid = null; edgeBackPid = null;
     var w = window.innerWidth || document.documentElement.clientWidth || 0, x = e.clientX;
     if (modalShown()) {
+      var advOpen = !!document.querySelector("#advPanel.open");
       if (x <= EDGE_ZONE) {
-        mode = "back"; active = true; pid = e.pointerId; sx = x; sy = e.clientY; fired = false; lastDx = 0;
+        mode = advOpen ? "advBack" : "back"; active = true; pid = e.pointerId; sx = x; sy = e.clientY; fired = false; lastDx = 0;
+        edgeBackPid = pid;
+      } else if (x >= w - EDGE_ZONE && !advOpen && document.getElementById("advPanel")) {
+        mode = "toAdv"; active = true; pid = e.pointerId; sx = x; sy = e.clientY; fired = false; lastDx = 0;
         edgeBackPid = pid;
       }
       return;
@@ -7107,6 +7231,34 @@ function initEdgeGestures() {
       if (ov) ov.style.removeProperty("--modal-blur");
       return;
     }
+    if (mode === "toAdv") {
+      if (dx > 12) { resetBackDrag(); reset(); return; }
+      if (dx >= 0) return;
+      if (e.cancelable) { try { e.preventDefault(); } catch (err) {} }
+      lastDx = dx;
+      var mAdv = document.getElementById("mSheet");
+      if (mAdv) {
+        mAdv.style.transition = "none";
+        mAdv.style.transformOrigin = "100% 50%";
+        mAdv.classList.add("modal-dragging");
+        mAdv.style.transform = "translateX(" + dx + "px) scale(" + sheetDragScale(dx).toFixed(4) + ")";
+      }
+      return;
+    }
+    if (mode === "advBack") {
+      if (dx < -12) { resetBackDrag(); reset(); return; }
+      if (dx <= 0) return;
+      if (e.cancelable) { try { e.preventDefault(); } catch (err) {} }
+      lastDx = dx;
+      var mAdb = document.getElementById("mSheet");
+      if (mAdb) {
+        mAdb.style.transition = "none";
+        mAdb.style.transformOrigin = "0% 50%";
+        mAdb.classList.add("modal-dragging");
+        mAdb.style.transform = "translateX(" + dx + "px) scale(" + sheetDragScale(dx).toFixed(4) + ")";
+      }
+      return;
+    }
     if (mode === "prev") { if (dx < -12) { reset(); return; } }
     else if (mode === "next") { if (dx > 12) { reset(); return; } }
     var __w = window.innerWidth || document.documentElement.clientWidth || 0;
@@ -7114,6 +7266,10 @@ function initEdgeGestures() {
     if (Math.abs(dx) >= 12) { if (e.cancelable) { try { e.preventDefault(); } catch (err) {} } }
     var passed = (mode === "next") ? (dx <= -EDGE_NAV_DIST) : (dx >= EDGE_NAV_DIST);
     if (!fired && passed && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (window.__mdDayBack && currentTab === window.__mdDayBack.tab) {
+        fired = true; clearEdgePreview(false); reset(); suppressClickUntil = Date.now() + 450; closeAllSwipes();
+        todayCalBackToSchedule(); return;
+      }
       var i = NAV_ORDER.indexOf(currentTab);
       var ni = i + (mode === "next" ? 1 : -1);
       if (i === -1 || ni < 0 || ni >= NAV_ORDER.length) { reset(); return; }
@@ -7128,7 +7284,19 @@ function initEdgeGestures() {
   }, { capture: true, passive: false });
   document.addEventListener("pointerup", function(e) {
     if (active && (pid === null || e.pointerId === pid)) {
-      if (mode === "back") { finishBackDrag(); return; }
+      if (mode === "toAdv") {
+      var dAdv = lastDx; reset();
+      if (dAdv <= -EDGE_NAV_DIST) { suppressClickUntil = Date.now() + 400; toggleAdvPanel(true); }
+      else resetBackDrag();
+      return;
+    }
+    if (mode === "advBack") {
+      var dAdvB = lastDx; reset();
+      if (dAdvB >= EDGE_NAV_DIST) { suppressClickUntil = Date.now() + 400; toggleAdvPanel(false); }
+      else resetBackDrag();
+      return;
+    }
+    if (mode === "back") { finishBackDrag(); return; }
       reset();
     }
     else if (edgeNavPid !== null && e.pointerId === edgeNavPid) { edgeNavPid = null; }
@@ -7136,7 +7304,7 @@ function initEdgeGestures() {
   }, true);
   document.addEventListener("pointercancel", function(e) {
     if (active && (pid === null || e.pointerId === pid)) {
-      if (mode === "back") { resetBackDrag(); reset(); return; }
+      if (mode === "back" || mode === "toAdv" || mode === "advBack") { resetBackDrag(); reset(); return; }
       reset();
     }
     else if (edgeNavPid !== null && e.pointerId === edgeNavPid) edgeNavPid = null;
@@ -7345,7 +7513,7 @@ function trackAppVisit() {
   window.addEventListener("pageshow", function() { try { window.scrollTo(0, 0); } catch (e) {} trackAppVisit(); });
   window.addEventListener("focus", function() { trackAppVisit(); });
   document.addEventListener("visibilitychange", function() { if (!document.hidden) trackAppVisit(); });
-  setInterval(function() { trackAppVisit(); }, 60000);
+  setInterval(function() { if (!document.hidden) trackAppVisit(); }, 60000);
   applyThemeDynamic(false);
   if (typeof updateReminderBadge === "function") updateReminderBadge();
   var sp = document.getElementById("splash");
