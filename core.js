@@ -45,7 +45,7 @@ var appSettings = Object.assign({
   gsheetExpensesUrl: GSHEET_EXPENSES_DEFAULT_URL, gsheetBuyUrl: GSHEET_BUY_DEFAULT_URL,
   syncAll: false, syncExpenses: false, syncBuy: false,
   accent: "orange", uiStyle: "glass", density: "normal",
-  themeLightFrom: 7, themeDarkFrom: 18, bwMode: false,
+  themeLightFrom: 7, themeDarkFrom: 18,
   schedFrom: 7, schedTo: 23,
   pushUrl: PUSH_WORKER_DEFAULT_URL, pushEnabled: false,
   dicts: { employees: [], categories: [], expenseTypes: [], buyPlaces: [], buyUnits: [] }
@@ -57,7 +57,7 @@ if (["normal", "compact"].indexOf(appSettings.density) === -1) appSettings.densi
 var __tl = Math.round(Number(appSettings.themeLightFrom)), __td = Math.round(Number(appSettings.themeDarkFrom));
 appSettings.themeLightFrom = (isFinite(__tl) && __tl >= 0 && __tl <= 23) ? __tl : 7;
 appSettings.themeDarkFrom = (isFinite(__td) && __td >= 0 && __td <= 23) ? __td : 18;
-appSettings.bwMode = appSettings.bwMode === true;
+try { delete appSettings.bwMode; } catch (eBw) {}
 var __sf = Math.round(Number(appSettings.schedFrom)), __st = Math.round(Number(appSettings.schedTo));
 appSettings.schedFrom = (isFinite(__sf) && __sf >= 0 && __sf <= 23) ? __sf : 7;
 appSettings.schedTo = (isFinite(__st) && __st >= 1 && __st <= 24) ? __st : 23;
@@ -111,7 +111,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261231d";
+var APP_VER = "20261231e";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 var netWeak = false, netProbePromise = null, lastNetProbeAt = 0;
 
@@ -385,7 +385,7 @@ function applyDayAccent(eff) {
 function applyThemeDynamic(showMsg) {
   var eff = resolveEffectiveTheme();
   document.documentElement.setAttribute("data-theme", eff);
-  document.documentElement.classList.toggle("bw", !!(appSettings.bwMode && eff === "light"));
+  document.documentElement.classList.remove("bw");
   applyUiPrefs();
   applyDayAccent(eff);
   var meta = document.querySelector('meta[name="theme-color"]');
@@ -425,12 +425,6 @@ function setThemeDarkFrom(v) {
   saveCfg();
   applyThemeDynamic(false);
   showToast("Тёмная тема с " + pad2(h) + ":00");
-}
-function setBwMode(on) {
-  appSettings.bwMode = !!on; saveCfg();
-  applyThemeDynamic(false);
-  if (currentTab === "Settings" && typeof renderCurrentTab === "function") renderCurrentTab();
-  showToast(appSettings.bwMode ? "Чёрно-белый режим включён" : "Чёрно-белый режим выключен");
 }
 function setSchedFrom(v) {
   var h = Math.round(Number(v)); if (!isFinite(h) || h < 0 || h > 23) h = 7;
@@ -1384,8 +1378,10 @@ function connSetIcon(b, ico) {
     b.innerHTML = CONN_RING_SVG + '<span class="conn-ico"></span><span class="q-cnt-badge" id="connQueueCnt"></span>';
     host = b.querySelector(".conn-ico");
   }
-  if (host) host.innerHTML = ico;
-  else b.innerHTML = ico;
+  if (!host) { b.innerHTML = ico; return; }
+  if (host.getAttribute("data-ico") === ico) return;
+  host.setAttribute("data-ico", ico);
+  host.innerHTML = ico;
 }
 function syncProgressLabelFor(kind) { return kind === "upload" ? "Выгрузка изменений" : "Загрузка из Google Таблицы"; }
 function syncProgressRender() {
@@ -1452,7 +1448,13 @@ function connProgressTitle(label, pct) {
 function connBadgeSet(mode, p) {
   connState.mode = mode;
   var b = document.getElementById("connBadge"); if (!b) return;
-  b.classList.remove("state-pull", "state-loading", "state-ok", "state-err", "state-offline", "state-paused", "ready", "syncing", "offline");
+  var keepMap = { pull: ["state-pull"], loading: ["state-loading"], ok: ["state-ok"], err: ["state-err"], paused: ["state-paused", "offline"], offline: ["state-offline", "offline"] };
+  var keep = keepMap[mode] || [];
+  var allCls = ["state-pull", "state-loading", "state-ok", "state-err", "state-offline", "state-paused", "ready", "syncing", "offline"];
+  for (var ci = 0; ci < allCls.length; ci++) {
+    if (keep.indexOf(allCls[ci]) === -1) b.classList.remove(allCls[ci]);
+  }
+  if (mode !== "pull" || !(p && p.ready)) b.classList.remove("ready");
   b.style.removeProperty("--conn-deg");
   if (mode === "hidden") {
     b.style.display = "none"; connSetIcon(b, CONN_ICO_OFF);
@@ -1558,10 +1560,16 @@ function refreshConnBadge(force) {
   var qn = qall.filter(function(x) { return typeof syncKindEnabled !== "function" || syncKindEnabled(x.kind || "All"); }).length;
   var syncOff = (typeof anySyncEnabled === "function") && !anySyncEnabled();
   var paused = isSyncPaused();
+  var flushing = (typeof gsFlushPromise !== "undefined" && gsFlushPromise) || (typeof gsFlushBusy !== "undefined" && gsFlushBusy);
   if (currentTab === "Settings" || syncOff) connBadgeSet("hidden");
   else if (paused) connBadgeSet("paused");
-  else if (syncBusy) connBadgeSet("loading");
-  else if (navigator.onLine && !netWeak && qn > 0) connBadgeSet("loading");
+  else if (syncBusy || flushing) connBadgeSet("loading");
+  else if (navigator.onLine && !netWeak && qn > 0) {
+    connBadgeSet("offline");
+    if (typeof gsFlushSchedule === "undefined" || !gsFlushSchedule) {
+      if (typeof scheduleBackgroundFlush === "function") { try { scheduleBackgroundFlush(1200); } catch (eSf) {} }
+    }
+  }
   else if (onlineMode && !qn) connBadgeSet("hidden");
   else connBadgeSet("offline");
   var qbadge = document.getElementById("connQueueCnt");
@@ -1812,7 +1820,7 @@ async function sendGsPayload(url, payload) {
   return j;
 }
 var GS_FLUSH_DELAY_MS = 6000;
-var gsFlushPromise = null, gsFlushSchedule = null, gsFlushBlockedUntil = 0, queueUiRefreshTimer = null;
+var gsFlushPromise = null, gsFlushSchedule = null, gsFlushBlockedUntil = 0, queueUiRefreshTimer = null, gsFlushBusy = false;
 function isUiBusyForBackground() {
   try {
     if (document.body.classList.contains("form-open") || document.body.classList.contains("modal-open")) return true;
@@ -1857,6 +1865,7 @@ function scheduleBackgroundFlush(delayMs) {
 }
 function flushGsQueue(silent) {
   if (gsFlushPromise) return gsFlushPromise;
+  gsFlushBusy = true;
   var p = (async function() {
     var initialQ = readGsQueue().filter(function(x) { return syncKindEnabled(x.kind || "All"); });
     if (!initialQ.length) return true;
@@ -1948,10 +1957,10 @@ function flushGsQueue(silent) {
   })();
   gsFlushPromise = p;
   p.then(function() {
-    if (gsFlushPromise === p) gsFlushPromise = null;
+    if (gsFlushPromise === p) { gsFlushPromise = null; gsFlushBusy = false; }
     if (readGsQueue().length && Date.now() >= gsFlushBlockedUntil) scheduleBackgroundFlush();
   }, function() {
-    if (gsFlushPromise === p) gsFlushPromise = null;
+    if (gsFlushPromise === p) { gsFlushPromise = null; gsFlushBusy = false; }
     if (readGsQueue().length && Date.now() >= gsFlushBlockedUntil) scheduleBackgroundFlush();
   });
   return p;
@@ -2935,6 +2944,9 @@ async function syncSheetDataImpl(manual) {
       } catch (e) {}
     }
     refreshConnBadge(true);
+    try {
+      if (readGsQueue().length && navigator.onLine && !isSyncPaused() && !gsFlushPromise && !gsFlushBusy) scheduleBackgroundFlush(800);
+    } catch (eQ) {}
   }
 }
 var syncTimer = null, reminderTimer = null, swRegPromise = null;

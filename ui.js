@@ -754,7 +754,7 @@ function allDateGroupHtml(gk) {
       return cardStackHtml(key, cat, ordered.length, itemsHtml, "task-stack");
     }).join("");
     var cards = '<div class="grp-body ' + (eCol ? "collapsed" : "") + '"><div class="grp-body-in"><div class="grid">' + stacksHtml + '</div></div></div>';
-    return '<div class="grp-emp-wrap"><div class="grp-emp ' + (eCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div>' + cards + '</div>';
+    return '<div class="grp-emp-wrap" data-emp="' + esc(emp) + '"><div class="grp-emp ' + (eCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div>' + cards + '</div>';
   }).join("");
   return '<div class="grp-date-wrap" data-gk="' + esc(gk) + '"><div class="grp-date ' + (gk === "overdue" ? "overdue " : "") + (dCol ? "collapsed" : "") + '" onclick="toggleGroupCollapse(\'d:' + gk + '\',this)"><span class="grp-date-title">' + esc(g.label) + '</span><span class="grp-date-count">' + groupCount + '</span></div><div class="grp-body ' + (dCol ? "collapsed" : "") + '"><div class="grp-body-in">' + empHtml + '</div></div></div>';
 }
@@ -2025,7 +2025,7 @@ function cardVac(it) {
 }
 /* ---------- Расходы ---------- */
 var PLUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
-var expFutureCollapsed = true, expPastCollapsed = false, expGeneralCollapsed = true;
+var expFutureCollapsed = false, expPastCollapsed = false, expGeneralCollapsed = true;
 var expCtx = { mode: null, rowIdx: -1, rowIsNew: false, rowDraft: null, isCopy: false };
 var expDraft = null, expDraftIdx = -1, expDraftIsNew = false, expRowSel = new Set();
 var expRowPending = {};
@@ -3854,6 +3854,185 @@ function restorePendingRows() {
     rec.targets.forEach(function(i, pos) { paintPendingRow(rec, i, false, pos); });
   });
 }
+function mdAttrEsc(s) { return String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/"/g, '\\"'); }
+function mdFindStackByKey(host, key) {
+  if (!host) return null;
+  var arr = host.querySelectorAll(".card-stack");
+  for (var i = 0; i < arr.length; i++) if (arr[i].getAttribute("data-stack-key") === key) return arr[i];
+  return null;
+}
+function mdMakeStack(grid, key) {
+  var st = document.createElement("div");
+  st.className = "card-stack expanded stack-n1";
+  st.setAttribute("data-stack-key", key);
+  var body = document.createElement("div"); body.className = "stack-body";
+  st.appendChild(body);
+  grid.appendChild(st);
+  return st;
+}
+function mdSoftRefreshAfterCommit() {
+  try {
+    if (typeof saveUiTransition === "function") saveUiTransition();
+    else renderCurrentTab();
+  } catch (e) { try { renderCurrentTab(); } catch (e2) {} }
+}
+function mdRelocateAllCardDom(w, ch) {
+  var it = ch && ch.item; if (!w || !it) return true;
+  var prev = ch.prev || {};
+  var oldDt = parseRuDate(prev.ДатаВыполнения !== undefined ? prev.ДатаВыполнения : it.ДатаВыполнения);
+  var newDt = parseRuDate(it.ДатаВыполнения);
+  var oldSt = prev.СтатусДела !== undefined ? prev.СтатусДела : it.СтатусДела;
+  var newSt = it.СтатусДела;
+  var oldEmp = String((prev.Исполнитель !== undefined ? prev.Исполнитель : it.Исполнитель) || "Без сотрудника").trim();
+  var emp = String(it.Исполнитель || "Без сотрудника").trim();
+  var oldCat = String((prev.Категория !== undefined ? prev.Категория : it.Категория) || "").trim() || "Без категории";
+  var cat = String(it.Категория || "").trim() || "Без категории";
+  var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  function gkey(d, st) {
+    if (!d) return "nodate";
+    var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    var active = st !== "Выполнено" && st !== "Отменено";
+    if (d0 < t0 && active) return "overdue";
+    return toInD(d);
+  }
+  var oldGk = gkey(oldDt, oldSt), gk = gkey(newDt, newSt);
+  if (oldGk === gk && oldEmp === emp && oldCat === cat) return true;
+  var area = document.getElementById("contentArea"); if (!area) return false;
+  var dateWrap = null, dws = area.querySelectorAll(".grp-date-wrap[data-gk]");
+  for (var i = 0; i < dws.length; i++) if (dws[i].getAttribute("data-gk") === gk) { dateWrap = dws[i]; break; }
+  if (!dateWrap) return false;
+  var oldDateWrap = w.closest ? w.closest(".grp-date-wrap") : null;
+  var oldEmpWrap = w.closest ? w.closest(".grp-emp-wrap") : null;
+  var oldStack = w.closest ? w.closest(".card-stack") : null;
+  var empWrap = null, ews = dateWrap.querySelectorAll(".grp-emp-wrap");
+  for (var j = 0; j < ews.length; j++) if ((ews[j].getAttribute("data-emp") || "") === emp) { empWrap = ews[j]; break; }
+  if (!empWrap) {
+    var hostEmp = null, bodyEl = dateWrap.children[1];
+    hostEmp = bodyEl ? bodyEl.querySelector(".grp-body-in") : null;
+    if (!hostEmp) return false;
+    empWrap = document.createElement("div");
+    empWrap.className = "grp-emp-wrap";
+    empWrap.setAttribute("data-emp", emp);
+    var ek = "e:" + gk + ":" + emp;
+    empWrap.innerHTML = '<div class="grp-emp" onclick="toggleGroupCollapse(\'' + esc(ek).replace(/'/g, "\\'") + '\',this)"><span>' + esc(emp) + '</span></div><div class="grp-body"><div class="grp-body-in"><div class="grid"></div></div></div>';
+    hostEmp.appendChild(empWrap);
+  }
+  var grid = empWrap.querySelector(".grp-body .grp-body-in .grid");
+  if (!grid) return false;
+  var stackKey = "All|" + gk + "|" + emp + "|" + cat;
+  var stack = mdFindStackByKey(grid, stackKey);
+  if (!stack) stack = mdMakeStack(grid, stackKey);
+  var body = stack.querySelector(".stack-body") || stack;
+  body.appendChild(w);
+  if (oldStack && oldStack !== stack) {
+    var ob = oldStack.querySelector(".stack-body");
+    if (ob && !ob.querySelector(".sw-wrap")) oldStack.remove();
+  }
+  if (oldEmpWrap && oldEmpWrap !== empWrap && !oldEmpWrap.querySelector(".sw-wrap")) oldEmpWrap.remove();
+  if (oldDateWrap && oldDateWrap !== dateWrap) {
+    if (!oldDateWrap.querySelector(".sw-wrap")) oldDateWrap.remove();
+    else {
+      var oc = oldDateWrap.querySelector(".grp-date-count");
+      if (oc) oc.textContent = String(oldDateWrap.querySelectorAll(".sw-wrap").length);
+    }
+  }
+  var nc = dateWrap.querySelector(".grp-date-count");
+  if (nc) nc.textContent = String(dateWrap.querySelectorAll(".sw-wrap").length);
+  return true;
+}
+function mdRelocateBuyCardDom(w, ch) {
+  var it = ch && ch.item; if (!w || !it) return true;
+  var prev = ch.prev || {};
+  var oldD = parseRuDate(prev.Дата !== undefined ? prev.Дата : it.Дата);
+  var newD = parseRuDate(it.Дата);
+  var now = getTZNow(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  function secKey(d) {
+    if (!d) return "general";
+    var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    return d0 === t0 ? "today" : (d0 > t0 ? "future" : "past");
+  }
+  var oldSec = secKey(oldD), newSec = secKey(newD);
+  var oldDk = oldD ? toInD(oldD) : "nodate", newDk = newD ? toInD(newD) : "nodate";
+  if (oldSec === newSec && oldDk === newDk) return true;
+  var sec = null, sel = newSec === "today" ? "#contentArea .buy-today" : newSec === "future" ? "#contentArea section.exp-future" : newSec === "past" ? "#contentArea section.exp-past" : "#contentArea section.exp-general";
+  sec = document.querySelector(sel);
+  if (!sec) return false;
+  var grid = sec.querySelector(".exp-today-grid") || sec.querySelector(".grid");
+  if (!grid) return false;
+  var oldStack = w.closest ? w.closest(".card-stack") : null;
+  var oldSecEl = w.closest ? w.closest("section") : null;
+  var stackKey = "Buy|day|" + newDk;
+  var stack = mdFindStackByKey(grid, stackKey);
+  if (!stack) stack = mdMakeStack(grid, stackKey);
+  (stack.querySelector(".stack-body") || stack).appendChild(w);
+  if (oldStack && oldStack !== stack) {
+    var ob = oldStack.querySelector(".stack-body");
+    if (ob && !ob.querySelector(".sw-wrap")) oldStack.remove();
+  }
+  var todaySec = document.querySelector("#contentArea .buy-today .exp-rows-cnt");
+  if (todaySec) { var tb = document.querySelector("#contentArea .buy-today"); todaySec.textContent = String(tb ? tb.querySelectorAll(".sw-wrap").length : 0); }
+  var secs = document.querySelectorAll("#contentArea section.exp-group");
+  for (var s = 0; s < secs.length; s++) {
+    var c = secs[s].querySelector(".grp-date-wrap .exp-group-count");
+    if (c) c.textContent = String(secs[s].querySelectorAll(".sw-wrap").length);
+  }
+  if (oldSecEl && oldSecEl !== sec && oldSecEl.classList.contains("buy-today")) {
+    var ts = oldSecEl.querySelector(".exp-rows-cnt");
+    if (ts) ts.textContent = String(oldSecEl.querySelectorAll(".sw-wrap").length);
+  }
+  return true;
+}
+function mdRelocateTodayCardDom(w, ch) {
+  var it = ch && ch.item; if (!w || !it) return true;
+  var now = getTZNow(), tKey = todayKeyOf(now);
+  var d = parseRuDate(it.ДатаВыполнения), dk = d ? todayKeyOf(d) : "";
+  var dayEl = w.closest ? w.closest(".tcal-day") : null;
+  if (dayEl) {
+    var oldKey = dayEl.getAttribute("data-day") || "";
+    if (!d || dk !== oldKey) {
+      var cnt = dayEl.querySelector(".tcal-date .grp-date-count");
+      w.remove();
+      if (cnt) cnt.textContent = String(Math.max(0, (parseInt(cnt.textContent, 10) || 1) - 1));
+      return true;
+    }
+    var sb = tcalSchedBounds(), hh = TCAL_HOUR_H, lane = dayEl.querySelector(".tcal-lane");
+    var laneH = lane ? lane.offsetHeight : (sb.to - sb.from) * hh;
+    var mins = d.getHours() * 60 + d.getMinutes();
+    var top = tcalMinsTop(mins, sb.from, hh, laneH);
+    if (w.parentNode && w.parentNode.classList && w.parentNode.classList.contains("tcal-task-wrap")) w.parentNode.style.top = top + "px";
+    var tmEl = w.querySelector(".tcal-task-time");
+    if (tmEl) tmEl.textContent = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    return true;
+  }
+  var dVal = d ? todayKeyOf(d) : "";
+  if (dVal !== tKey) {
+    var bento = w.closest ? w.closest(".bento-tasks") : null;
+    w.remove();
+    if (bento) {
+      var badge = bento.querySelector(".bento-badge");
+      if (badge) {
+        var left = Math.max(0, (parseInt(badge.textContent, 10) || 1) - 1);
+        if (left > 0) badge.textContent = String(left); else badge.remove();
+      }
+    }
+    return true;
+  }
+  return true;
+}
+function mdRelocateCommittedCard(rec, ch, w) {
+  if (!ch || !ch.item || !w || !w.isConnected) return true;
+  if (rec.tabAt === "All") {
+    if (currentTab === "Today") return mdRelocateTodayCardDom(w, ch);
+    if (currentTab === "All") return mdRelocateAllCardDom(w, ch);
+    return true;
+  }
+  if (rec.tabAt === "Buy") {
+    if (currentTab === "Buy") return mdRelocateBuyCardDom(w, ch);
+    return true;
+  }
+  if (rec.tabAt === "Expenses" && currentTab === "Expenses") return false;
+  return true;
+}
 function commitPendingSwipe(rec) {
   if (!rec || rec.done) return;
   rec.done = true;
@@ -3893,6 +4072,19 @@ function commitPendingSwipe(rec) {
     }
   } else {
     restorePendingCards(rec, true);
+    if (rec.changes && rec.changes.length) {
+      var needFallback = false;
+      (rec.targets || []).forEach(function(i, pos) {
+        var w = rec.uids ? pendingWrapForRec(rec, pos, i) : pendingWrapFor(rec.tabAt, i, rec.scope);
+        if (!w || !w.isConnected) return;
+        var item = appData[rec.tabAt] && appData[rec.tabAt][i];
+        var ch = null;
+        for (var k = 0; k < rec.changes.length; k++) if (rec.changes[k] && rec.changes[k].item === item) { ch = rec.changes[k]; break; }
+        if (!ch) ch = rec.changes[pos];
+        if (!mdRelocateCommittedCard(rec, ch, w)) needFallback = true;
+      });
+      if (needFallback) mdSoftRefreshAfterCommit();
+    }
   }
 }
 function restorePendingCards(rec, keepInPlace) {
@@ -4019,7 +4211,9 @@ function execSwipe(act, idx, ev, srcWrap) {
   targets.forEach(function(i) {
     var ch = null;
     if (act === "postpone") {
-      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+      var curTask = appData.All && appData.All[i];
+      var origD = curTask ? parseRuDate(curTask.ДатаВыполнения) : null;
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), origD ? origD.getHours() : 0, origD ? origD.getMinutes() : 0, 0);
       if (now.getHours() >= 12) d.setDate(d.getDate() + 1);
       ch = applySwipeProps("All", appData.All[i], false, { "ДатаВыполнения": fmtRuDT(d) });
     } else if (act === "done" || act === "cancel") {
@@ -4169,7 +4363,7 @@ function openReschedModal(targets, tab, scope) {
   var now = getTZNow(), today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), btns = "", tStr = esc(JSON.stringify(targets));
   var firstItem = appData[tab] && appData[tab][targets && targets[0]];
   var firstDate = firstItem ? parseRuDate(tab === "All" ? firstItem.ДатаВыполнения : firstItem.Дата) : null;
-  var defTime = firstDate && (firstDate.getHours() || firstDate.getMinutes()) ? (pad2(firstDate.getHours()) + ":" + pad2(firstDate.getMinutes())) : "09:00";
+  var defTime = firstDate ? (pad2(firstDate.getHours()) + ":" + pad2(firstDate.getMinutes())) : "09:00";
   var defDate = firstDate ? toInD(firstDate) : toInD(today0);
   for (var off = 0; off <= 7; off++) {
     if (off === 6) continue;
@@ -4425,7 +4619,6 @@ function renderSettings(area) {
     '<div class="fg"><label>Исполнитель</label>' + buildSelect("s_emp", appendNewOpt(d.employees, "Новый исполнитель"), appSettings.defEmp, "onSettingsEmpSelect(value)", "", "employees") + '</div>' +
     '<div class="row2"><div class="fg"><label>Светлая тема с</label>' + buildSelect("s_theme_light", hourOpts, String(appSettings.themeLightFrom), "setThemeLightFrom(value)") + '</div><div class="fg"><label>Тёмная тема с</label>' + buildSelect("s_theme_dark", hourOpts, String(appSettings.themeDarkFrom), "setThemeDarkFrom(value)") + '</div></div>' +
     '<div class="settings-note">Работает в режиме «Авто»: светлая тема действует от времени начала до времени начала тёмной.</div>' +
-    '<div class="fg"><label class="chk-row"><input type="checkbox" id="s_bw" ' + (appSettings.bwMode ? 'checked' : '') + ' onchange="setBwMode(this.checked)" /> Чёрно-белый режим (светлая тема)</label></div>' +
     '<div class="row2"><div class="fg"><label>Расписание с</label>' + buildSelect("s_sched_from", hourOpts, String(appSettings.schedFrom), "setSchedFrom(value)") + '</div><div class="fg"><label>Расписание до</label>' + buildSelect("s_sched_to", toHourOpts, String(appSettings.schedTo), "setSchedTo(value)") + '</div></div>' +
     '<div class="settings-note">Показываемый период расписания. По умолчанию 7:00–23:00.</div></div>' +
     '<div class="card settings-card"><h3>Транспорт</h3>' +
@@ -4581,8 +4774,10 @@ function openEdit(sh, idx, isNewFlag) {
   var panelCloseTag = '</div></div>';
   var cardOpen = '<div class="form-card">' + summary;
   if (sh === "All") {
-    m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новое дело" : "Дело") + '</h2>' + headActs + '</div>' +
+    var allHeadActs = '<div class="m-head-acts"><span id="taskSwitchSlot">' + (isNewFlag ? "" : taskSwitchBtnHtml(it.Идентификатор)) + '</span>' + cardShareBtn + copyBtn + advBtn + '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div>';
+    m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новое дело" : "Дело") + '</h2>' + allHeadActs + '</div>' +
       cardOpen +
+      '<div class="link-line" id="taskLinkedLine">' + (isNewFlag ? "" : taskLinkedLineHtml(it.Идентификатор)) + '</div>' +
       '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело..." oninput="autoGrow(this)">' + esc(it.ТекстДела || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span></div>' +
       panelOpenTag +
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
@@ -4612,7 +4807,7 @@ function openEdit(sh, idx, isNewFlag) {
       panelCloseTag + '</div>' +
       '<div class="m-foot"><button type="button" class="btn btn-pri" onclick="saveVac(' + idx + ')">' + saveLbl + '</button></div>';
   }
-  m.classList.remove("list-modal"); m.classList.add("form-modal");
+  m.classList.remove("list-modal", "buy-modal", "buy-item-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "exp-chart-modal", "vac-stats-modal", "rem-modal"); m.classList.add("form-modal");
   document.body.classList.add("form-open");
   refreshFormSummary();
   openModalSheet();
@@ -4934,15 +5129,74 @@ function openLinkedBuyListById(id, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
   id = String(id || "");
   var arr = appData.Buy || [];
-  for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === id) { closeAllSwipes(); openBuyList(i, false); return; }
-  showToast("Список не найден");
+  var found = -1;
+  for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === id) { found = i; break; }
+  if (found < 0) { showToast("Список не найден"); return; }
+  var wasOpen = document.body.classList.contains("modal-open");
+  if (wasOpen && modalCtx && modalCtx.sh === "All" && cardDirty && !modalCtx.isNew && typeof saveTask === "function") {
+    saveTask(modalCtx.idx);
+    setTimeout(function() { closeAllSwipes(); openBuyList(found, false); }, 420);
+    return;
+  }
+  if (wasOpen && modalCtx && modalCtx.sh === "Buy" && buyCtx && buyCtx.draft && typeof autoSaveBuyListDraft === "function") {
+    try { autoSaveBuyListDraft(); } catch (e) {}
+    buyCtx.mode = null;
+  }
+  closeAllSwipes(); openBuyList(found, false);
 }
 function openLinkedTaskById(id, ev) {
   if (ev) { ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); }
   id = String(id || "");
   var arr = appData.All || [];
-  for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === id) { closeAllSwipes(); openEdit("All", i); return; }
-  showToast("Дело не найдено");
+  var found = -1;
+  for (var i = 0; i < arr.length; i++) if (arr[i] && String(arr[i].Идентификатор || "") === id) { found = i; break; }
+  if (found < 0) { showToast("Дело не найдено"); return; }
+  var wasOpen = document.body.classList.contains("modal-open");
+  if (wasOpen && modalCtx && (modalCtx.sh === "Buy" || (buyCtx && buyCtx.mode === "list" && buyCtx.draft))) {
+    try { syncBuyDraftFields(); autoSaveBuyListDraft(); } catch (e) {}
+    buyCtx.mode = null;
+  }
+  if (wasOpen && modalCtx && modalCtx.sh === "All" && cardDirty && !modalCtx.isNew && found !== modalCtx.idx && typeof saveTask === "function") {
+    saveTask(modalCtx.idx);
+    setTimeout(function() { closeAllSwipes(); openEdit("All", found); }, 420);
+    return;
+  }
+  closeAllSwipes(); openEdit("All", found);
+}
+function taskLinkedLineFromIds(ids) {
+  var listIds = normalizeLinkIds(ids);
+  if (!listIds.length) return "";
+  return listIds.map(function(id) {
+    var l = findBuyListById(id);
+    if (!l) return "";
+    var lid = String(l.Идентификатор || "");
+    return '<button type="button" class="link-hyper" onclick="openLinkedBuyListById(\'' + esc(lid) + '\',event)" title="Открыть список">📋 ' + esc(listTitle(l)) + '</button>';
+  }).join("");
+}
+function taskLinkedLineHtml(taskId) {
+  return taskLinkedLineFromIds(linkedListsForTask(taskId).map(function(l) { return l.Идентификатор; }));
+}
+function refreshTaskLinkedLine() {
+  var host = document.getElementById("taskLinkedLine");
+  if (!host || !modalCtx || modalCtx.sh !== "All") return;
+  host.innerHTML = taskLinkedLineFromIds(taskListDraft);
+}
+function taskSwitchBtnHtmlFromIds(ids) {
+  var listIds = normalizeLinkIds(ids);
+  if (!listIds.length) return "";
+  var first = findBuyListById(listIds[0]);
+  if (!first) return "";
+  var lid = String(first.Идентификатор || "");
+  var ico = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></svg>';
+  return '<button type="button" class="close-round link-switch-btn" title="Открыть список" aria-label="Открыть список" onclick="openLinkedBuyListById(\'' + esc(lid) + '\',event)">' + ico + '</button>';
+}
+function taskSwitchBtnHtml(taskId) {
+  return taskSwitchBtnHtmlFromIds(linkedListsForTask(taskId).map(function(l) { return l.Идентификатор; }));
+}
+function refreshTaskSwitchBtn() {
+  var slot = document.getElementById("taskSwitchSlot");
+  if (!slot || !modalCtx || modalCtx.sh !== "All") return;
+  slot.innerHTML = taskSwitchBtnHtmlFromIds(taskListDraft);
 }
 function taskStatusToBuyStatus(st) { return st === "Выполнено" ? "Завершен" : st === "Отменено" ? "Отменен" : "В работе"; }
 function buyStatusToTaskStatus(st, curTaskStatus) {
@@ -5036,10 +5290,14 @@ function taskListsFieldHtml() {
 function refreshTaskListsField() {
   var host = document.getElementById("taskListsField");
   if (host) host.innerHTML = taskListsFieldHtml();
+  refreshTaskLinkedLine();
+  refreshTaskSwitchBtn();
 }
 function refreshTaskListChips() {
   var host = document.getElementById("taskListsChips");
   if (host) host.innerHTML = taskListChipsHtml(taskListDraft);
+  refreshTaskLinkedLine();
+  refreshTaskSwitchBtn();
 }
 function toggleTaskListDraft(listId, selected) {
   listId = String(listId || "");
@@ -5120,7 +5378,7 @@ function refreshBuyTaskChips() {
 function buyLinkedLineInnerHtml(list) {
   var ids = normalizeLinkIds(list && list.Дела);
   if (!ids.length) return "";
-  return linkChipsHtml(ids, function(id) { var t = findTaskById(id); return t ? taskTitle(t) : "Дело не найдено"; }, "");
+  return linkChipsHtml(ids, function(id) { var t = findTaskById(id); return t ? taskTitle(t) : "Дело не найдено"; }, "", "openLinkedTaskById");
 }
 function refreshBuyLinkedLine() {
   var host = document.getElementById("buyLinkedLine");
@@ -5398,8 +5656,15 @@ function renderBuyListModal(animate, focusQuick) {
   var bRemOn = !!d.Напоминание;
   var bDateVal = d.Дата ? toInD(d.Дата) : "";
   var bDtVal = bRemOn ? toInDT(d.Напоминание || d.Дата || fmtRuDT(getTZNow())) : ((bDateVal || toInD(getTZNow())) + "T09:00");
+  var buyLinkIds = normalizeLinkIds(d.Дела), buySwitchBtn = "";
+  for (var bli = 0; bli < buyLinkIds.length; bli++) {
+    if (findTaskById(buyLinkIds[bli])) {
+      buySwitchBtn = '<button type="button" class="close-round link-switch-btn" title="Открыть дело" aria-label="Открыть дело" onclick="openLinkedTaskById(\'' + esc(buyLinkIds[bli]) + '\',event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></svg></button>';
+      break;
+    }
+  }
   m.innerHTML = '<div class="m-head"><h2 class="buy-title-edit" onclick="renameBuyListFromTitle()" title="Нажмите, чтобы изменить название">' + esc(d.Название || "Новый список") + '</h2><div class="m-head-acts">' +
-      selBtn + delBtn + shareCardHtml() +
+      selBtn + delBtn + shareCardHtml() + buySwitchBtn +
       '<button type="button" class="close-round adv-toggle" title="Дополнительно" aria-label="Дополнительно" onclick="toggleAdvPanel()">' + advIco + '</button>' +
       '<button type="button" class="close-round" title="Закрыть" onclick="attemptCloseModal()">' + X_SVG + '</button></div></div>' +
     '<div class="form-card buy-card">' +
