@@ -602,7 +602,6 @@ function onSearchInput(v) {
   searchQuery = v.trim().toLowerCase();
   document.getElementById("searchClr").style.display = v ? "flex" : "none";
   if (typeof updateViewportVars === "function") updateViewportVars();
-  if (currentTab === "Today" && searchQuery) { switchTab("All"); return; }
   animateListChange(function() { renderCurrentTab(); });
 }
 function clearSearch() {
@@ -705,6 +704,11 @@ function switchTab(tab, idx, opts) {
   if (window.__mdDayBack && tab !== window.__mdDayBack.tab && tab !== "Today") mdClearDayBack();
   currentTab = tab; clearSelection();
   quickFilter = [];
+  if (searchQuery) {
+    searchQuery = "";
+    var siS = document.getElementById("searchIn"); if (siS) siS.value = "";
+    var scS = document.getElementById("searchClr"); if (scS) scS.style.display = "none";
+  }
   syncTabUI(tab);
   if (!pageArea || reducePageMotion) {
     renderCurrentTab(); window.scrollTo(0, 0); return;
@@ -1077,9 +1081,35 @@ function todayCalDayHtml(day) {
     var nowTop = Math.round(((nowMins - fromH * 60) / 60) * hh);
     if (nowTop >= 0 && nowTop <= laneH) html += '<div class="tcal-now" style="top:' + nowTop + 'px"><span>сейчас</span></div>';
   }
-  day.timed.forEach(function(rec, i) {
+  var timedRects = (day.timed || []).map(function(rec) {
     var d = rec.d, it = rec.it, mins = d.getHours() * 60 + d.getMinutes();
     var top = tcalMinsTop(mins, fromH, hh, laneH);
+    var hasEnd = false, height = null;
+    if (rec.kind !== "Buy" && it && it.ДатаОкончания) {
+      var endD = parseRuDate(it.ДатаОкончания);
+      if (endD && endD.getTime() > d.getTime() && endD.getFullYear() === d.getFullYear() && endD.getMonth() === d.getMonth() && endD.getDate() === d.getDate()) {
+        var endMins = endD.getHours() * 60 + endD.getMinutes();
+        if (endMins > mins) {
+          var endTop = tcalMinsTop(endMins, fromH, hh, laneH);
+          height = Math.max(30, endTop - top);
+          hasEnd = true;
+        }
+      }
+    }
+    var effH = height != null ? height : 48;
+    return { rec: rec, d: d, it: it, top: top, height: height, hasEnd: hasEnd, effEnd: top + effH, overlap: false };
+  });
+  timedRects.forEach(function(a, i) {
+    for (var j = 0; j < timedRects.length; j++) {
+      if (i === j) continue;
+      var b = timedRects[j];
+      if (a.top < b.effEnd - 2 && b.top < a.top + (a.height != null ? a.height : 48) - 2) { a.overlap = true; break; }
+    }
+  });
+  timedRects.forEach(function(rect, i) {
+    var rec = rect.rec, d = rect.d, it = rect.it, top = rect.top;
+    var wrapCls = "tcal-task-wrap" + (rect.hasEnd ? " tcal-has-end" : "") + (rect.overlap ? " tcal-overlap" : "");
+    var wrapStyle = "top:" + top + "px;" + (rect.height != null ? "height:" + rect.height + "px;" : "") + "z-index:" + (10 + i);
     if (rec.kind === "Buy") {
       var bGoods = it.Товары || [], bBought = 0;
       bGoods.forEach(function(g) { if (g && g.Куплено && !g.Отменено) bBought++; });
@@ -1090,13 +1120,13 @@ function todayCalDayHtml(day) {
         '</span>' +
         '<span class="tcal-task-title">' + esc(it.Название || "Новый список") + '</span>' +
       '</button>';
-      html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(bBtn, "Buy", rec.idx, false, selectedSet.has(rec.idx), "tcal-card tcal-buy-card") + '</div>';
+      html += '<div class="' + wrapCls + '" style="' + wrapStyle + '">' + wrapSwipe(bBtn, "Buy", rec.idx, false, selectedSet.has(rec.idx), "tcal-card tcal-buy-card") + '</div>';
       return;
     }
     var pCls = it.Приоритет === "Высокий" ? "prio-high" : it.Приоритет === "Низкий" ? "prio-low" : "prio-mid";
     var working = it.СтатусДела === "В работе";
     var tcat = String(it.Категория || "").trim();
-    var tBtn = '<button type="button" class="tcal-task ' + pCls + (working ? ' is-working' : '') + '">' +
+    var tBtn = '<button type="button" class="tcal-task ' + pCls + (working ? ' is-working' : '') + (rect.hasEnd ? ' has-end' : '') + '">' +
       '<span class="tcal-task-top">' +
         '<span class="tcal-task-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>' +
         (tcat ? '<span class="tcal-task-cat">' + esc(tcat) + '</span>' : '') +
@@ -1104,7 +1134,7 @@ function todayCalDayHtml(day) {
       '<span class="tcal-task-title">' + esc(it.ТекстДела || "Без названия") + '</span>' +
       (working ? '<span class="prio-dot"></span>' : '') +
     '</button>';
-    html += '<div class="tcal-task-wrap" style="top:' + top + 'px;z-index:' + (10 + i) + '">' + wrapSwipe(tBtn, "All", rec.idx, false, selectedSet.has(rec.idx), "tcal-card") + '</div>';
+    html += '<div class="' + wrapCls + '" style="' + wrapStyle + '">' + wrapSwipe(tBtn, "All", rec.idx, false, selectedSet.has(rec.idx), "tcal-card") + '</div>';
   });
   html += '</div></div>';
   html += '</div></section>';
@@ -1698,16 +1728,128 @@ function renderTodayPage(area) {
   notesHtml += '</section>';
 
   var calHtml = renderTodayCalHtml();
-  area.innerHTML = '<div class="today-bento">' + expHtml + listsHtml + vacHtml + notesHtml + tasksHtml + '</div>' + calHtml;
+  var ovBannerHtml = overdueBannerHtml();
+  area.innerHTML = ovBannerHtml + '<div class="today-bento">' + expHtml + listsHtml + vacHtml + notesHtml + tasksHtml + '</div>' + calHtml;
   bindCards(area);
   requestAnimationFrame(function() { if (typeof maybeLoadMoreTodayCal === "function") maybeLoadMoreTodayCal(); });
+}
+function globalSearchHay(tab, it) {
+  if (tab === "Expenses") return expDocSearchText(it) + " " + String(it.Дата || "") + " " + String(it.Содержание || "");
+  if (tab === "Buy") {
+    return [it.Название || "", it.Дата || "", it.Статус || "", it.Напоминание || ""].join(" ") + " " + linkedTasksForList(it).map(function(t) { return [t.ТекстДела || "", t.Категория || "", t.Исполнитель || ""].join(" "); }).join(" ");
+  }
+  if (tab === "Notes") return [it.ТекстЗаписи || "", it.Период || "", it.Дата || ""].join(" ");
+  if (tab === "Vacations") return [it.Сотрудник || "", it.Комментарий || "", it.Статус || "", it.ДатаНачала || "", it.ДатаОкончания || ""].join(" ");
+  return [it.ТекстДела || "", it.Категория || "", it.Исполнитель || "", it.Приоритет || "", it.СтатусДела || "", it.ДатаВыполнения || "", it.ДатаОкончания || "", it.Повтор || "", it.Напоминание || ""].join(" ");
+}
+function renderGlobalSearch(area) {
+  var q = searchQuery;
+  var sections = [
+    { tab: "All", title: "Дела", empty: "Дел не найдено" },
+    { tab: "Buy", title: "Списки", empty: "Списков не найдено" },
+    { tab: "Notes", title: "Блокнот", empty: "Заметок не найдено" },
+    { tab: "Vacations", title: "Отпуска", empty: "Отпусков не найдено" },
+    { tab: "Expenses", title: "Расходы", empty: "Расходов не найдено" }
+  ];
+  var html = "", total = 0;
+  sections.forEach(function(sec) {
+    var tab = sec.tab, raw = appData[tab] || [], rows = [];
+    for (var i = 0; i < raw.length; i++) {
+      var it = raw[i];
+      if (!it || it.Удалена) continue;
+      if (String(globalSearchHay(tab, it)).toLowerCase().indexOf(q) === -1) continue;
+      rows.push({ it: it, i: i });
+    }
+    if (!rows.length) return;
+    total += rows.length;
+    var cards = rows.map(function(r) {
+      var obj = Object.assign({ _i: r.i }, r.it);
+      if (tab === "All") return cardTask(obj);
+      if (tab === "Buy") return cardBuy(obj);
+      if (tab === "Notes") return cardNote(obj);
+      if (tab === "Vacations") return cardVac(obj);
+      if (tab === "Expenses") { obj.ВидРасхода = expDocTypeNames(r.it); return cardExp(obj); }
+      return "";
+    }).join("");
+    html += '<section class="gsearch-section" data-gs-tab="' + tab + '"><div class="gsearch-head"><span class="gsearch-title">' + sec.title + '</span><span class="gsearch-count">' + rows.length + '</span></div><div class="grid gsearch-grid">' + cards + '</div></section>';
+  });
+  document.body.classList.remove("empty-list");
+  document.body.classList.remove("list-long");
+  document.body.classList.toggle("gsearch-mode", true);
+  if (!total) {
+    document.body.classList.add("empty-list");
+    area.innerHTML = '<div class="empty-card"><div class="empty-title">Ничего не найдено</div><div class="empty-sub">Поиск идёт по всем разделам. Попробуйте изменить запрос.</div></div>';
+  } else {
+    area.innerHTML = '<div class="gsearch-wrap"><div class="gsearch-summary">Найдено: ' + total + ' по запросу «' + esc(q) + '»</div>' + html + '</div>';
+  }
+  updateHeaderHeight();
+  bindCards(area);
+  restorePendingRows();
+  if (typeof animateCounters === "function") { try { animateCounters(area); } catch (e) {} }
+}
+function overdueList() {
+  var out = [];
+  (appData.All || []).forEach(function(it, i) {
+    if (!it || it.Удалена) return;
+    if (isTaskActive(it) && getTaskDayState(it) === "overdue") out.push({ it: it, idx: i });
+  });
+  return out;
+}
+function overdueBannerHtml() {
+  var list = overdueList();
+  if (!list.length) return "";
+  var active = quickFilter.indexOf("overdue") !== -1;
+  return '<div class="overdue-banner' + (active ? ' active' : '') + '">' +
+    '<button type="button" class="ovb-main" onclick="toggleQuickFilter(\'overdue\')"><span class="ovb-ico">🔥</span><span class="ovb-txt">Просрочено <b>' + list.length + '</b></span><span class="ovb-sub">' + (active ? 'показать все' : 'показать только') + '</span></button>' +
+    '<button type="button" class="ovb-move" onclick="moveOverdueToToday()">На сегодня</button>' +
+  '</div>';
+}
+function moveOverdueToToday() {
+  var list = overdueList();
+  if (!list.length) { showToast("Просроченных дел нет"); return; }
+  var now = getTZNow();
+  var todayKey = todayKeyOf(now);
+  var moved = 0;
+  list.forEach(function(rec) {
+    var it = rec.it;
+    var d = parseRuDate(it.ДатаВыполнения);
+    var h = d ? d.getHours() : 9, m = d ? d.getMinutes() : 0;
+    if (h === 0 && m === 0) h = 9;
+    var nd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
+    var oldVal = it.ДатаВыполнения;
+    var newVal = fmtRuDT(nd);
+    if (it.ДатаОкончания) {
+      var shifted = shiftTaskEndAfterDateChange(oldVal, it.ДатаОкончания, newVal);
+      it.ДатаОкончания = shifted || "";
+    }
+    it.ДатаВыполнения = newVal;
+    if (it.Напоминание) {
+      var oldRem = parseRuDate(it.Напоминание);
+      var od = parseRuDate(oldVal);
+      if (oldRem && od) {
+        var delta = oldRem.getTime() - od.getTime();
+        it.Напоминание = fmtRuDT(new Date(nd.getTime() + (delta > 0 ? delta : 0)));
+      } else it.Напоминание = newVal;
+      it.НапоминаниеОтправлено = false;
+    }
+    moved++;
+    saveSt();
+    queueSheetUpsert("All", it);
+  });
+  if (quickFilter.indexOf("overdue") !== -1) quickFilter = quickFilter.filter(function(x) { return x !== "overdue"; });
+  if (typeof updateReminderBadge === "function") updateReminderBadge();
+  if (typeof checkDueReminders === "function") checkDueReminders();
+  showToast("Перенесено на сегодня: " + moved);
+  animateListChange(function() { renderCurrentTab(); });
 }
 function renderCurrentTab() {
   renderActiveFilterChips();
   renderQuickBar();
   var area = document.getElementById("contentArea");
   if (currentTab !== "All") allLazy = null;
-  if (currentTab === "Settings") { document.body.classList.remove("empty-list"); renderActiveFilterChips(); renderSettings(area); return; }
+  if (currentTab === "Settings") { document.body.classList.remove("empty-list"); document.body.classList.remove("gsearch-mode"); renderActiveFilterChips(); renderSettings(area); return; }
+  if (searchQuery) { renderGlobalSearch(area); return; }
+  document.body.classList.remove("gsearch-mode");
   if (currentTab === "Today") {
     shareListCache = [];
     document.body.classList.remove("empty-list");
@@ -1801,7 +1943,7 @@ function renderCurrentTab() {
     var de = (appSettings.defEmp || "").trim();
     allLazy = { groups: groups, gOrder: gOrder, idx: 0, de: de };
     var initialHtml = buildAllGroupsChunk(60);
-    area.innerHTML = '<div id="allLazyHost"><div class="all-lazy-list">' + initialHtml + '</div><div id="allLazySentinel" class="lazy-sentinel" aria-hidden="true"></div></div>';
+    area.innerHTML = overdueBannerHtml() + '<div id="allLazyHost"><div class="all-lazy-list">' + initialHtml + '</div><div id="allLazySentinel" class="lazy-sentinel" aria-hidden="true"></div></div>';
   } else if (currentTab === "Notes") area.innerHTML = '<div class="grid">' + list.map(cardNote).join("") + '</div>';
   else if (currentTab === "Vacations") {
     var vmOrder = [], vmMap = {};
@@ -3400,6 +3542,13 @@ function tcalDragEnd(ev) {
   } catch (e) {}
 }
 var EDGE_ZONE = 22, EDGE_NAV_DIST = 64, edgeNavPid = null, edgeBackPid = null;
+function focusTcalWrap(wrap) {
+  if (!wrap) return;
+  document.querySelectorAll(".tcal-task-wrap.tcal-focused").forEach(function(w) { if (w !== wrap) w.classList.remove("tcal-focused"); });
+  wrap.classList.add("tcal-focused");
+  try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
+  try { wrap.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e2) {}
+}
 function bindCards(root) {
   (root || document).querySelectorAll(".sw-wrap").forEach(function(wrap) {
     if (wrap._swBound) return;
@@ -3711,6 +3860,12 @@ function bindCards(root) {
         else {
           if (e) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
           var stCol = wrap.closest(".card-stack.collapsed");
+          if (schedTaskWrap && schedTaskWrap.classList.contains("tcal-overlap") && !schedTaskWrap.classList.contains("tcal-focused")) {
+            focusTcalWrap(schedTaskWrap);
+            suppressClickUntil = Date.now() + 280;
+            sx = 0; sy = 0; dragging = false; moved = false; vx = 0;
+            return;
+          }
           if (stCol && isStackTopWrap) {
             setStackExpanded(stCol.getAttribute("data-stack-key") || "", true);
           } else if (tab === "Expenses") openExpenseDoc(idx, false);
@@ -4286,9 +4441,16 @@ function execSwipe(act, idx, ev, srcWrap) {
       var origD = curTask ? parseRuDate(curTask.ДатаВыполнения) : null;
       var d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), origD ? origD.getHours() : 0, origD ? origD.getMinutes() : 0, 0);
       if (now.getHours() >= 12) d.setDate(d.getDate() + 1);
-      ch = applySwipeProps("All", appData.All[i], false, { "ДатаВыполнения": fmtRuDT(d) });
+      var oldEx = appData.All[i] ? appData.All[i].ДатаВыполнения : "";
+      var oldEnd = appData.All[i] ? appData.All[i].ДатаОкончания : "";
+      var newEx = fmtRuDT(d);
+      var pp2 = { "ДатаВыполнения": newEx };
+      if (oldEnd) pp2["ДатаОкончания"] = shiftTaskEndAfterDateChange(oldEx, oldEnd, newEx);
+      ch = applySwipeProps("All", appData.All[i], false, pp2);
     } else if (act === "done" || act === "cancel") {
+      var oldStDone = appData.All[i] ? appData.All[i].СтатусДела : "";
       ch = applySwipeProps("All", appData.All[i], false, { "СтатусДела": act === "done" ? "Выполнено" : "Отменено" });
+      if (ch && act === "done" && oldStDone !== "Выполнено" && typeof spawnNextRecurringForTask === "function") { try { spawnNextRecurringForTask(ch.item); } catch (eR) {} }
     } else if (act === "delNote") {
       ch = applySwipeProps("Notes", appData.Notes[i], true, { "Удалена": true });
     } else if (act === "approveVac" || act === "cancelVac") {
@@ -4407,6 +4569,7 @@ function closeModal(force) {
         var ovEl = document.getElementById("mOv"); if (ovEl) { ovEl.style.opacity = ""; ovEl.style.transition = ""; ovEl.style.removeProperty("--modal-blur"); }
         unlockBodyScroll();
         document.body.classList.remove("form-open", "quick-input-active");
+        if (appSettings.pushEnabled && typeof schedulePushSync === "function") { try { schedulePushSync(); } catch (eSP) {} }
         resetKeyboardLayoutForModal();
         if (modalCtx.sh === "Expenses") { clearExpRowPending(false); expCtx.mode = null; expDraft = null; expRowSel.clear(); }
         if (modalCtx.sh === "Buy") { clearBuyPendingTimers(); buyCtx.mode = null; buyCtx.draft = null; buyCtx.itemDraft = null; buyRowSel.clear(); }
@@ -4469,7 +4632,10 @@ function applyResched(targets, directVal, tab) {
     } else if (tab === "Buy") {
       changes.push(applySwipeProps(tab, item, false, { Дата:newStr }));
     } else {
-      changes.push(applySwipeProps("All", item, false, { ДатаВыполнения:newStr }));
+      var oldExR = item.ДатаВыполнения, oldEndR = item.ДатаОкончания;
+      var prR = { ДатаВыполнения:newStr };
+      if (oldEndR) prR["ДатаОкончания"] = shiftTaskEndAfterDateChange(oldExR, oldEndR, newStr);
+      changes.push(applySwipeProps("All", item, false, prR));
     }
   });
   if (tab === "All" || tab === "Buy") {
@@ -4702,13 +4868,153 @@ function renderSettings(area) {
     '<button type="button" class="btn btn-del btn-sm settings-clear-right" onclick="clearAll()">Очистить кэш</button></div></div></div>';
   updateTaskStatusNote();
 }
+function clearTaskEnd() {
+  var el = document.getElementById("f_end"); if (el) el.value = "";
+  cardDirty = true; refreshFormSummary();
+}
+function taskParseAddDays(base, n) {
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + n);
+}
+function parseTaskTextIntoForm(text) {
+  var hintEl = document.getElementById("taskParseHint");
+  var fd = document.getElementById("f_d");
+  if (!fd) return;
+  var src = String(text || "");
+  var low = src.toLowerCase().replace(/ё/g, "е");
+  var now = getTZNow();
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var dateFound = null, dateLabel = "";
+  var m;
+  if ((m = /(^|\s)послезавтра(?=$|[\s,.!?;:])/.exec(low))) { dateFound = taskParseAddDays(today, 2); dateLabel = "послезавтра"; }
+  else if ((m = /(^|\s)завтра(?=$|[\s,.!?;:])/.exec(low))) { dateFound = taskParseAddDays(today, 1); dateLabel = "завтра"; }
+  else if ((m = /(^|\s)сегодня(?=$|[\s,.!?;:])/.exec(low))) { dateFound = today; dateLabel = "сегодня"; }
+  else if ((m = /(^|\s)через\s+неделю(?=$|[\s,.!?;:])/.exec(low))) { dateFound = taskParseAddDays(today, 7); dateLabel = "через неделю"; }
+  else if ((m = /(^|\s)через\s+(\d{1,2})\s+(?:день|дня|дней)(?=$|[\s,.!?;:])/.exec(low))) { dateFound = taskParseAddDays(today, Math.min(365, Number(m[2]) || 1)); dateLabel = "через " + m[2] + " дн."; }
+  var wdMap = { "понедельник": 1, "вторник": 2, "среда": 3, "среду": 3, "четверг": 4, "пятница": 5, "пятницу": 5, "суббота": 6, "субботу": 6, "воскресенье": 0, "воскресение": 0 };
+  if (!dateFound && (m = /(^|\s)(?:в|во|на)\s+(понедельник|вторник|среду|среда|четверг|пятницу|пятница|субботу|суббота|воскресенье|воскресение)(?=$|[\s,.!?;:])/.exec(low))) {
+    var wd = wdMap[m[2]];
+    if (wd !== undefined) {
+      var diff = (wd - today.getDay() + 7) % 7;
+      dateFound = taskParseAddDays(today, diff);
+      dateLabel = m[2];
+    }
+  }
+  if (!dateFound && (m = /(^|\s)(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?=$|[\s,.!?;:])/.exec(low))) {
+    var dd = Number(m[2]), mm = Number(m[3]), yy = m[4] ? Number(m[4]) : today.getFullYear();
+    if (yy < 100) yy += 2000;
+    if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
+      var cand = new Date(yy, mm - 1, dd);
+      if (cand.getDate() === dd && cand.getMonth() === mm - 1) {
+        if (!m[4] && cand.getTime() < today.getTime()) cand = new Date(yy + 1, mm - 1, dd);
+        dateFound = cand;
+        dateLabel = pad2(dd) + "." + pad2(mm) + (m[4] ? "." + yy : "");
+      }
+    }
+  }
+  var timeFound = null, timeLabel = "";
+  if ((m = /(^|\s)(?:в|к)\s+(\d{1,2}):(\d{2})(?=$|[\s,.!?;:])/.exec(low)) || (m = /(^|\s)(\d{1,2}):(\d{2})(?=$|[\s,.!?;:])/.exec(low))) {
+    var hh = Number(m[2]), mi = Number(m[3]);
+    if (hh >= 0 && hh <= 23 && mi >= 0 && mi <= 59) { timeFound = [hh, mi]; timeLabel = pad2(hh) + ":" + pad2(mi); }
+  } else if ((m = /(^|\s)(?:в|к)\s+(\d{1,2})\s*(?:час|часа|часов|ч\.?)(?=$|[\s,.!?;:])/.exec(low)) || (m = /(^|\s)(?:в|к)\s+(\d{1,2})(?=$|[\s,.!?;:])/.exec(low))) {
+    var hh2 = Number(m[2]);
+    if (hh2 >= 0 && hh2 <= 23) { timeFound = [hh2, 0]; timeLabel = pad2(hh2) + ":00"; }
+  }
+  if (!dateFound && !timeFound) {
+    if (hintEl) { hintEl.textContent = ""; hintEl.classList.remove("show"); }
+    return;
+  }
+  var cur = parseRuDate(fromInDT(fd.value)) || parseRuDate(fmtRuDT(now));
+  var res = new Date(cur.getTime());
+  if (dateFound) { res.setFullYear(dateFound.getFullYear(), dateFound.getMonth(), dateFound.getDate()); }
+  if (timeFound) { res.setHours(timeFound[0], timeFound[1], 0, 0); }
+  else if (dateFound && !timeFound) {
+    var oldCur = parseRuDate(fromInDT(fd.value));
+    if (!oldCur) res.setHours(now.getHours(), now.getMinutes(), 0, 0);
+  }
+  var newIn = toInDT(fmtRuDT(res));
+  if (fd.value !== newIn) {
+    fd.value = newIn;
+    cardDirty = true;
+    refreshFormSummary();
+  }
+  if (hintEl) {
+    var parts = [];
+    if (dateLabel) parts.push("📅 " + dateLabel);
+    if (timeLabel) parts.push("🕒 " + timeLabel);
+    hintEl.textContent = "Распознано: " + parts.join(", ") + " — дата и время подставлены";
+    hintEl.classList.add("show");
+  }
+}
+function updateHashCategorySuggest(el) {
+  var box = document.getElementById("hashSugg");
+  if (!box || !el) return;
+  var pos = (el.selectionStart !== null && el.selectionStart !== undefined) ? el.selectionStart : el.value.length;
+  var before = String(el.value || "").slice(0, pos);
+  var m = /(^|\s)#([^\s#]*)$/.exec(before);
+  if (!m) { box.classList.remove("open"); box.innerHTML = ""; box._ctx = null; return; }
+  var q = String(m[2] || "").toLowerCase();
+  var cats = getDicts().categories.filter(function(c) { return !q || c.toLowerCase().indexOf(q) !== -1; });
+  var exact = cats.some(function(c) { return c.toLowerCase() === q; });
+  box._ctx = { start: pos - m[2].length - 1, end: pos, query: m[2] };
+  var html = cats.slice(0, 8).map(function(c) {
+    var safe = String(c).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    return '<button type="button" class="hash-sugg-item" onmousedown="event.preventDefault()" onclick="pickHashCategory(\'' + safe + '\')"><span class="hash-sugg-hash">#</span>' + esc(c) + '</button>';
+  }).join("");
+  if (q && !exact) {
+    var safeQ = String(m[2]).trim().replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    html += '<button type="button" class="hash-sugg-item hash-sugg-new" onmousedown="event.preventDefault()" onclick="pickHashCategory(null)">+ Создать категорию «' + esc(m[2].trim()) + '»</button>';
+  }
+  if (!html) { box.classList.remove("open"); box.innerHTML = ""; return; }
+  box.innerHTML = html;
+  box.classList.add("open");
+}
+function onTaskTextInput(el) {
+  autoGrow(el);
+  parseTaskTextIntoForm(el.value);
+  updateHashCategorySuggest(el);
+}
+function pickHashCategory(name) {
+  var ta = document.getElementById("f_t"), box = document.getElementById("hashSugg");
+  if (!ta || !box) return;
+  var ctx = box._ctx;
+  var chosen = name || (ctx ? String(ctx.query || "").trim() : "");
+  if (ctx) {
+    var val = String(ta.value || "");
+    var before = val.slice(0, ctx.start), after = val.slice(ctx.end);
+    ta.value = (before + after).replace(/[ \t]{2,}/g, " ").replace(/\s+([,.!?;:])/g, "$1").trim();
+    try { ta.focus(); ta.setSelectionRange(ctx.start, ctx.start); } catch (e) {}
+  }
+  if (chosen) {
+    var exists = getDicts().categories.some(function(c) { return c.toLowerCase() === chosen.toLowerCase(); });
+    if (!exists) { try { addDictValue("categories", chosen); } catch (e2) {} }
+    setSelectValue("f_c", chosen);
+    cardDirty = true;
+  }
+  box.classList.remove("open"); box.innerHTML = ""; box._ctx = null;
+  autoGrow(ta);
+  refreshFormSummary();
+}
+document.addEventListener("pointerdown", function(e) {
+  if (!e.target || !e.target.closest) return;
+  if (e.target.closest(".hash-sugg")) return;
+  var box = document.getElementById("hashSugg");
+  if (box && box.classList.contains("open")) { box.classList.remove("open"); box.innerHTML = ""; box._ctx = null; }
+}, true);
 function refreshFormSummary() {
   var s = document.getElementById("formSummary"); if (!s) return;
   function val(id) { var el = document.getElementById(id); return el ? el.value : ""; }
   var parts = [];
   if (modalCtx.sh === "All") {
-    var st = val("f_s"), pr = val("f_p"), cat = val("f_c"), emp = val("f_e"), dt = val("f_d");
-    if (dt) parts.push(fmtDateCompact(fromInDT(dt), true));
+    var st = val("f_s"), pr = val("f_p"), cat = val("f_c"), emp = val("f_e"), dt = val("f_d"), endDt = val("f_end"), rep = val("f_rep");
+    if (dt) {
+      var dtTxt = fmtDateCompact(fromInDT(dt), true);
+      if (endDt) {
+        var edObj = parseRuDate(fromInDT(endDt));
+        if (edObj) dtTxt += "–" + pad2(edObj.getHours()) + ":" + pad2(edObj.getMinutes());
+      }
+      parts.push(dtTxt);
+    }
+    if (rep) parts.push("🔁 " + rep);
     if (cat) parts.push(cat);
     if (Array.isArray(taskListDraft) && taskListDraft.length) {
       var lnames = taskListDraft.map(function(id) { var l = findBuyListById(id); return l ? listTitle(l) : ""; }).filter(function(x) { return !!x; });
@@ -4811,6 +5117,8 @@ function duplicateModalItem() {
     copy.СтатусДела = document.getElementById("f_s").value; copy.Приоритет = document.getElementById("f_p").value;
     copy.Категория = document.getElementById("f_c").value; copy.Исполнитель = document.getElementById("f_e").value;
     copy.ДатаВыполнения = fromInDT(document.getElementById("f_d").value);
+    copy.ДатаОкончания = fromInDT((document.getElementById("f_end") || {}).value || "");
+    copy.Повтор = (document.getElementById("f_rep") || {}).value || "";
   } else if (sh === "Notes") {
     var dtEl = document.getElementById("f_nd");
     copy.Период = dtEl && dtEl.value ? fromInDT(dtEl.value) : now;
@@ -4849,12 +5157,14 @@ function openEdit(sh, idx, isNewFlag) {
     m.innerHTML = '<div class="m-head"><h2>' + (isNewFlag ? "Новое дело" : "Дело") + '</h2>' + allHeadActs + '</div>' +
       cardOpen +
       '<div class="link-line" id="taskLinkedLine">' + (isNewFlag ? "" : taskLinkedLineHtml(it.Идентификатор)) + '</div>' +
-      '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело..." oninput="autoGrow(this)">' + esc(it.ТекстДела || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span></div>' +
+      '<div class="ta-wrap"><textarea class="fc" id="f_t" maxlength="1000" placeholder="Опишите дело... Например: завтра в 10:00 позвонить врачу #Работа" oninput="onTaskTextInput(this)">' + esc(it.ТекстДела || "") + '</textarea><span class="ta-count" id="charCnt">' + (it.ТекстДела || "").length + ' / 1000</span><div class="task-parse-hint" id="taskParseHint"></div><div class="hash-sugg" id="hashSugg"></div></div>' +
       panelOpenTag +
       '<div class="row2"><div class="fg"><label>Статус</label>' + buildSelect("f_s", ENUMS.СтатусыДела, it.СтатусДела || "Не начато", "cardDirty=true;refreshFormSummary()") + '</div><div class="fg"><label>Приоритет</label>' + buildSelect("f_p", ENUMS.ПриоритетыДела, it.Приоритет || "Средний", "cardDirty=true;refreshFormSummary()") + '</div></div>' +
       '<div class="fg"><label>Категория</label>' + buildSelect("f_c", appendNewOpt(d.categories, "Новая категория"), it.Категория || "Общее", "onTaskCategorySelect(value)", "", "categories") + '</div>' +
       '<div class="fg"><label>Исполнитель</label>' + taskEmpFieldHtml("f_e", it.Исполнитель, d) + '</div>' +
       '<div class="fg"><label>Дата и время</label><input type="datetime-local" class="fc" id="f_d" value="' + toInDT(it.ДатаВыполнения) + '" oninput="cardDirty=true;refreshFormSummary()" />' + taskQuickDateRowHtml("f_d") + '</div>' +
+      '<div class="fg"><label>Окончание (необязательно)</label><div class="task-end-row"><input type="datetime-local" class="fc" id="f_end" value="' + toInDT(it.ДатаОкончания) + '" oninput="cardDirty=true;refreshFormSummary()" /><button type="button" class="qd-chip task-end-clear" onclick="clearTaskEnd()">Без окончания</button></div></div>' +
+      '<div class="fg"><label>Повтор</label>' + buildSelect("f_rep", (typeof REPEAT_OPTIONS !== "undefined" ? REPEAT_OPTIONS : ["", "Ежедневно", "По будням", "Еженедельно", "Ежемесячно", "Ежегодно"]).map(function(v) { return { v: v, l: (typeof repeatLabel === "function" ? repeatLabel(v) : (v || "Не повторять")) }; }), it.Повтор || "", "cardDirty=true;refreshFormSummary()") + '</div>' +
       '<div class="fg"><label>Списки</label><div id="taskListsField">' + taskListsFieldHtml() + '</div></div>' +
       '<div class="fg"><label class="chk-row rem-chk"><input type="checkbox" id="f_rem_on" ' + (it.Напоминание ? 'checked' : '') + ' onchange="toggleRemField(this.checked);cardDirty=true;refreshFormSummary()" /> 🔔 Уведомление в дату и время выполнения</label></div></div>' +
       panelCloseTag + '</div>' +
@@ -4950,7 +5260,7 @@ function openCreateModal() {
   closeAllSwipes();
   var d = getDicts(), tzNow = getTZNow(), now = fmtRuDT(tzNow), newId = genUUID();
   var dayStart = fmtRuDT(new Date(tzNow.getFullYear(), tzNow.getMonth(), tzNow.getDate(), 0, 0, 0));
-  if (currentTab === "All" || currentTab === "Today") appData.All.unshift({ Дата: now, ДатаВыполнения: dayStart, Категория: "Общее", Исполнитель: appSettings.defEmp || DEFAULT_EMP, ТекстДела: "", Приоритет: "Средний", СтатусДела: "Не начато", Идентификатор: newId });
+  if (currentTab === "All" || currentTab === "Today") appData.All.unshift({ Дата: now, ДатаВыполнения: dayStart, ДатаОкончания: "", Категория: "Общее", Исполнитель: appSettings.defEmp || DEFAULT_EMP, ТекстДела: "", Приоритет: "Средний", СтатусДела: "Не начато", Повтор: "", Идентификатор: newId });
   else if (currentTab === "Notes") appData.Notes.unshift({ Период: now, ТекстЗаписи: "", Идентификатор: newId });
   else if (currentTab === "Vacations") { var t = toInD(tzNow); appData.Vacations.unshift({ Дата: now, ДатаНачала: fromInD(t), ДатаОкончания: fromInD(t), Сотрудник: appSettings.defEmp || DEFAULT_EMP, КоличествоДней: 1, Статус: "Черновик", Комментарий: "", Идентификатор: newId }); }
   openEdit(currentTab === "Today" ? "All" : currentTab, 0, true);
@@ -4969,8 +5279,17 @@ function saveTask(i) {
     it.Напоминание = ""; it.НапоминаниеОтправлено = false;
   }
   var taskId = it.Идентификатор || genUUID();
+  var oldTaskStatus = it.СтатусДела || "";
   var newTaskStatus = document.getElementById("f_s").value;
-  Object.assign(it, { ДатаВыполнения: execVal, Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim().slice(0, 1000), Приоритет: document.getElementById("f_p").value, СтатусДела: newTaskStatus, Идентификатор: taskId });
+  var endEl = document.getElementById("f_end");
+  var endVal = endEl && endEl.value ? fromInDT(endEl.value) : "";
+  if (endVal && execVal) {
+    var exD = parseRuDate(execVal), enD = parseRuDate(endVal);
+    if (exD && enD && enD.getTime() <= exD.getTime()) endVal = "";
+  }
+  var repEl = document.getElementById("f_rep");
+  var repVal = repEl ? String(repEl.value || "") : "";
+  Object.assign(it, { ДатаВыполнения: execVal, ДатаОкончания: endVal, Повтор: repVal, Категория: document.getElementById("f_c").value, Исполнитель: document.getElementById("f_e").value, ТекстДела: document.getElementById("f_t").value.trim().slice(0, 1000), Приоритет: document.getElementById("f_p").value, СтатусДела: newTaskStatus, Идентификатор: taskId });
   applyTaskListLinks(taskId, taskListDraft || []);
   taskListDraft = [];
   try { syncLinkedFromTask(it); } catch (e0) {}
@@ -4986,6 +5305,9 @@ function saveTask(i) {
   queueSheetUpsert("All", it);
   deletedNotes.forEach(function(nt) { if (nt && nt.Идентификатор) queueSheetDelete("Notes", nt); });
   if (typeof updateReminderBadge === "function") updateReminderBadge();
+  if (newTaskStatus === "Выполнено" && oldTaskStatus !== "Выполнено" && it.Повтор && typeof spawnNextRecurringForTask === "function") {
+    try { spawnNextRecurringForTask(it); } catch (eRep) {}
+  }
   if (typeof checkDueReminders === "function") checkDueReminders();
   if (newTaskStatus === "Выполнено" && typeof uxCelebrateFrom === "function") { try { uxCelebrateFrom(document.querySelector("#mSheet .m-foot .btn-pri")); } catch (e) {} }
   if (newTaskStatus === "Выполнено" && typeof completeDailyTask === "function") completeDailyTask(taskId);
@@ -5304,9 +5626,11 @@ function syncLinkedFromList(listOrId) {
     if (!t || ids.indexOf(String(t.Идентификатор || "")) < 0) return;
     var ch = false;
     if (list.Дата && t.ДатаВыполнения !== list.Дата) { t.ДатаВыполнения = list.Дата; ch = true; }
+    var oldTsLink = t.СтатусДела;
     var ts = buyStatusToTaskStatus(list.Статус, t.СтатусДела);
     if (t.СтатусДела !== ts) { t.СтатусДела = ts; ch = true; }
     if (ch) { changed++; queueSheetUpsert("All", t); }
+    if (oldTsLink !== "Выполнено" && ts === "Выполнено" && t.Повтор && typeof spawnNextRecurringForTask === "function") { try { spawnNextRecurringForTask(t); } catch (eRS) {} }
   });
   if (changed) saveSt();
   return changed;
@@ -7227,6 +7551,8 @@ function reminderCommit(action, dateVal) {
       var oldExec = parseRuDate(item.ДатаВыполнения) || parseRuDate(item.Напоминание);
       var eh = hasTime ? Number(m[4]) : (oldExec ? oldExec.getHours() : 9), em = hasTime ? Number(m[5]) : (oldExec ? oldExec.getMinutes() : 0);
       var newTaskVal = fmtRuDT(new Date(y, mo, day, eh, em, 0));
+      var oldTaskVal = item.ДатаВыполнения;
+      if (item.ДатаОкончания) item.ДатаОкончания = shiftTaskEndAfterDateChange(oldTaskVal, item.ДатаОкончания, newTaskVal) || "";
       item.ДатаВыполнения = newTaskVal;
       item.Напоминание = newTaskVal; item.НапоминаниеОтправлено = false;
       queueSheetUpsert("All", item);
@@ -7240,6 +7566,7 @@ function reminderCommit(action, dateVal) {
       item.СтатусДела = action === "done" ? "Выполнено" : "Отменено";
       item.Напоминание = ""; item.НапоминаниеОтправлено = false;
       queueSheetUpsert("All", item);
+      if (action === "done" && item.Повтор && typeof spawnNextRecurringForTask === "function") { try { spawnNextRecurringForTask(item); } catch (eRR) {} }
     }
   }
   saveSt();

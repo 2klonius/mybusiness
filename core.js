@@ -111,7 +111,7 @@ var themeMode = localStorage.getItem("md_theme_mode") || "auto";
 var currentTab = "Today", searchQuery = "", quickFilter = [];
 var selectedSet = new Set(), collapsedGroups = new Set();
 var modalCtx = { sh: null, idx: -1, isNew: false }, cardDirty = false;
-var APP_VER = "20261231f";
+var APP_VER = "20261232a";
 var onlineMode = false, syncBusy = false, activeSyncPromise = null, bgSyncFailTs = 0;
 var netWeak = false, netProbePromise = null, lastNetProbeAt = 0;
 
@@ -123,7 +123,7 @@ var ENUMS = {
 };
 
 var FIELDS_MAP = {
-  All: ["ТекстДела", "ДатаВыполнения", "Категория", "Исполнитель", "Приоритет", "СтатусДела"],
+  All: ["ТекстДела", "ДатаВыполнения", "ДатаОкончания", "Категория", "Исполнитель", "Приоритет", "СтатусДела", "Повтор"],
   Notes: ["ТекстЗаписи", "Период"],
   Vacations: ["Сотрудник", "ДатаНачала", "ДатаОкончания", "КоличествоДней", "Статус", "Комментарий"],
   Expenses: ["Содержание", "Дата", "Сумма", "Номер", "ВидРасхода"],
@@ -1632,7 +1632,7 @@ function fetchSimple(url, opts, ms) {
 function readGsQueue() { try { return JSON.parse(localStorage.getItem("md_gs_queue") || "[]") || []; } catch (e) { return []; } }
 function writeGsQueue(q) { localStorage.setItem("md_gs_queue", JSON.stringify(q || [])); }
 var GS_PATCH_FIELDS = {
-  All: ["ДатаВыполнения", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Напоминание", "НапоминаниеОтправлено", "Дата"],
+  All: ["ДатаВыполнения", "ДатаОкончания", "Категория", "Исполнитель", "ТекстДела", "Приоритет", "СтатусДела", "Напоминание", "НапоминаниеОтправлено", "Повтор", "Дата"],
   Notes: ["Период", "ТекстЗаписи"],
   Vacations: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"]
 };
@@ -1740,6 +1740,7 @@ function sheetItemFor(kind, it) {
   return {
     Идентификатор: it.Идентификатор || genUUID(),
     ДатаВыполнения: it.ДатаВыполнения || fmtRuDT(getTZNow()),
+    ДатаОкончания: it.ДатаОкончания || "",
     Категория: it.Категория || "Общее",
     Исполнитель: it.Исполнитель || "",
     ТекстДела: String(it.ТекстДела || "").slice(0, 1000),
@@ -1747,6 +1748,7 @@ function sheetItemFor(kind, it) {
     СтатусДела: it.СтатусДела || "Не начато",
     Напоминание: it.Напоминание || "",
     НапоминаниеОтправлено: it.НапоминаниеОтправлено ? "1" : "0",
+    Повтор: it.Повтор || "",
     Дата: it.Дата || fmtRuDT(getTZNow())
   };
 }
@@ -2090,7 +2092,7 @@ function mapGSheetAll(table) {
   var col = sheetIndexer(rows, hasHeader);
   var iDate = col("ДатаВыполнения", 0), iCat = col("Категория", 1), iEmp = col("Исполнитель", 2),
       iTxt = col("ТекстДела", 3), iPrio = col("Приоритет", 4), iStat = col("СтатусДела", 5), iId = col("Идентификатор", 6),
-      iRem = col("Напоминание", -1), iRemSent = col("НапоминаниеОтправлено", -1), iCreated = col("Дата", -1);
+      iRem = col("Напоминание", -1), iRemSent = col("НапоминаниеОтправлено", -1), iCreated = col("Дата", -1), iEnd = col("ДатаОкончания", -1), iRep = col("Повтор", -1);
   var out = [], seen = {};
   for (var i = hasHeader ? 1 : 0; i < rows.length; i++) {
     var row = rows[i];
@@ -2119,6 +2121,8 @@ function mapGSheetAll(table) {
     var remSent = !!remVal && iRemSent >= 0 && /^(1|true|да|yes|t|истина)$/i.test(String(row[iRemSent] || "").trim());
     var createdStr = dateStr;
     if (iCreated >= 0 && row[iCreated]) { var cd = parseRuDate(row[iCreated]); createdStr = cd ? fmtRuDT(cd) : row[iCreated]; }
+    var endStr = "";
+    if (iEnd >= 0 && row[iEnd]) { var ed = parseRuDate(row[iEnd]); endStr = ed ? fmtRuDT(ed) : row[iEnd]; }
     out.push({
       Идентификатор: id,
       Дата: createdStr,
@@ -2129,6 +2133,8 @@ function mapGSheetAll(table) {
       ИсполнительИд: "",
       ТекстДела: row[iTxt] || "",
       ДатаВыполнения: dateStr,
+      ДатаОкончания: endStr,
+      Повтор: iRep >= 0 ? String(row[iRep] || "").trim() : "",
       Приоритет: prio,
       СтатусДела: status,
       ДляВсех: false,
@@ -2464,7 +2470,7 @@ function removeIdsFromArray(arr, ids) {
 }
 var SHEET_CONFLICTS_KEY = "md_conflicts";
 var CONFLICT_FIELDS = {
-  All: ["ТекстДела", "ДатаВыполнения", "Категория", "Исполнитель", "Приоритет", "СтатусДела", "Напоминание"],
+  All: ["ТекстДела", "ДатаВыполнения", "ДатаОкончания", "Категория", "Исполнитель", "Приоритет", "СтатусДела", "Напоминание", "Повтор"],
   Notes: ["ТекстЗаписи", "Период"],
   Vacations: ["ДатаНачала", "ДатаОкончания", "Сотрудник", "КоличествоДней", "Статус", "Комментарий"],
   Expenses: ["Содержание", "Дата", "Сумма", "Номер"],
@@ -2918,6 +2924,7 @@ async function syncSheetDataImpl(manual) {
     if (typeof updateTaskStatusNote === "function") updateTaskStatusNote();
     if (typeof updateReminderBadge === "function") updateReminderBadge();
     if (typeof checkDueReminders === "function") checkDueReminders();
+    if (appSettings.pushEnabled && typeof schedulePushSync === "function") schedulePushSync();
     if (!isUiBusyForBackground()) {
       if (currentTab === "Today" && typeof refreshTodayBackground === "function") refreshTodayBackground();
       else if (["Today", "All", "Notes", "Vacations", "Expenses", "Buy"].indexOf(currentTab) !== -1) renderCurrentTab();
@@ -3046,6 +3053,93 @@ function startSyncLoop() {
     var eff = resolveEffectiveTheme();
     if (document.documentElement.getAttribute("data-theme") !== eff) applyThemeDynamic(false);
   }, 30000);
+}
+// ---------- Повторяющиеся дела и дата окончания ----------
+var REPEAT_OPTIONS = ["", "Ежедневно", "По будням", "Еженедельно", "Ежемесячно", "Ежегодно"];
+function shiftTaskEndAfterDateChange(oldExec, oldEnd, newExec) {
+  if (!oldEnd || !oldExec || !newExec) return "";
+  var oe = parseRuDate(oldExec), ee = parseRuDate(oldEnd), ne = parseRuDate(newExec);
+  if (!oe || !ee || !ne) return "";
+  var dur = ee.getTime() - oe.getTime();
+  if (!(dur > 0)) return "";
+  return fmtRuDT(new Date(ne.getTime() + dur));
+}
+function repeatLabel(v) {
+  v = String(v || "").trim();
+  return v || "Не повторять";
+}
+function nextRepeatDateStr(srcStr, repeat) {
+  repeat = String(repeat || "").trim();
+  if (!repeat) return "";
+  var d = parseRuDate(srcStr) || getTZNow();
+  var next = new Date(d.getTime());
+  if (repeat === "Ежедневно") next.setDate(next.getDate() + 1);
+  else if (repeat === "По будням") {
+    do { next.setDate(next.getDate() + 1); } while (next.getDay() === 0 || next.getDay() === 6);
+  } else if (repeat === "Еженедельно") next.setDate(next.getDate() + 7);
+  else if (repeat === "Ежемесячно") {
+    var day = next.getDate();
+    next.setDate(1); next.setMonth(next.getMonth() + 1);
+    var last = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+    next.setDate(Math.min(day, last));
+  } else if (repeat === "Ежегодно") {
+    var dayY = next.getDate(), monY = next.getMonth();
+    next.setDate(1); next.setFullYear(next.getFullYear() + 1);
+    var lastY = new Date(next.getFullYear(), monY + 1, 0).getDate();
+    next.setMonth(monY); next.setDate(Math.min(dayY, lastY));
+  } else return "";
+  return fmtRuDT(next);
+}
+function createNextRecurringTask(src) {
+  if (!src || !String(src.Повтор || "").trim()) return null;
+  var nextVal = nextRepeatDateStr(src.ДатаВыполнения, src.Повтор);
+  if (!nextVal) return null;
+  var oldD = parseRuDate(src.ДатаВыполнения), newD = parseRuDate(nextVal);
+  var oldTs = oldD ? oldD.getTime() : 0, newTs = newD ? newD.getTime() : 0;
+  var delta = (oldTs && newTs) ? (newTs - oldTs) : 0;
+  var nextEnd = "";
+  if (src.ДатаОкончания) {
+    var oldE = parseRuDate(src.ДатаОкончания);
+    if (oldE) {
+      var dur = oldE.getTime() - oldTs;
+      var newE = new Date(newTs + (dur > 0 ? dur : 0));
+      nextEnd = fmtRuDT(newE);
+    }
+  }
+  var nextRem = "";
+  if (src.Напоминание) {
+    var oldR = parseRuDate(src.Напоминание);
+    nextRem = oldR && delta ? fmtRuDT(new Date(oldR.getTime() + delta)) : nextVal;
+  }
+  var now = getTZNow();
+  var copy = {
+    Идентификатор: genUUID(),
+    Дата: fmtRuDT(now),
+    ДатаВыполнения: nextVal,
+    ДатаОкончания: nextEnd,
+    Категория: src.Категория || "Общее",
+    Исполнитель: src.Исполнитель || "",
+    ТекстДела: String(src.ТекстДела || "").slice(0, 1000),
+    Приоритет: src.Приоритет || "Средний",
+    СтатусДела: "Не начато",
+    Повтор: src.Повтор || "",
+    Напоминание: nextRem,
+    НапоминаниеОтправлено: false
+  };
+  if (!Array.isArray(appData.All)) appData.All = [];
+  appData.All.push(copy);
+  return copy;
+}
+function spawnNextRecurringForTask(item) {
+  if (!item || !String(item.Повтор || "").trim()) return null;
+  if (item.СтатусДела !== "Выполнено") return null;
+  var next = createNextRecurringTask(item);
+  if (next) {
+    try { saveSt(); } catch (e) {}
+    try { if (typeof queueSheetUpsert === "function") queueSheetUpsert("All", next); } catch (e2) {}
+    try { if (typeof checkDueReminders === "function") checkDueReminders(); } catch (e3) {}
+  }
+  return next;
 }
 // ---------- Уведомления и бейдж иконки ----------
 function reminderDateStr(v) {
@@ -3228,20 +3322,29 @@ function schedulePushSync() {
     };
     if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3000 });
     else setTimeout(run, 0);
-  }, 4000);
+  }, 1500);
 }
 async function pushSyncNow() {
   if (isSyncPaused()) return false;
   if (!appSettings.pushEnabled) return false;
   var req = buildPushRequest();
   if (!req.base) return false;
+  try {
+    var vapidStored = "";
+    try { vapidStored = localStorage.getItem("md_push_vapid") || ""; } catch (eV) {}
+    if (vapidStored) {
+      var pcfg = await caches.open("md-push-config");
+      await pcfg.put("./__push_cfg__", new Response(JSON.stringify({ base: req.base, clientId: req.clientId, vapid: vapidStored, timezone: req.timezone, ua: navigator.userAgent }), { headers: { "Content-Type": "application/json" } }));
+    }
+  } catch (eCfg2) {}
   if (req.sig === pushGetSyncedSig()) return true;
   if (pushSyncInFlight) { pushSyncPending = true; return false; }
   pushSyncInFlight = true;
   try {
     var res = await fetch(req.base + "/reminders", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ clientId: req.clientId, timezone: req.timezone, reminders: req.reminders, updatedAt: Date.now() })
+      body: JSON.stringify({ clientId: req.clientId, timezone: req.timezone, reminders: req.reminders, updatedAt: Date.now() }),
+      keepalive: true
     });
     if (res && res.ok) { pushSetSyncedSig(req.sig); return true; }
     return false;
@@ -3273,6 +3376,10 @@ async function enablePushNotifications() {
     var sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToU8(keyB64) });
     var req = buildPushRequest();
+    try {
+      var ccfg = await caches.open("md-push-config");
+      await ccfg.put("./__push_cfg__", new Response(JSON.stringify({ base: base, clientId: req.clientId, vapid: keyB64, timezone: req.timezone, ua: navigator.userAgent }), { headers: { "Content-Type": "application/json" } }));
+    } catch (eCfg) {}
     var res = await fetch(base + "/subscribe", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ clientId: req.clientId, subscription: sub, timezone: req.timezone, reminders: req.reminders, ua: navigator.userAgent })

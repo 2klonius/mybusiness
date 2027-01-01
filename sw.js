@@ -1,5 +1,5 @@
 ﻿// Service worker приложения «Мои дела»: офлайн-кэш, уведомления и фоновое обновление.
-var MD_SW_VER = "20261231f";
+var MD_SW_VER = "20261232a";
 var MD_CACHE = "md-static-" + MD_SW_VER;
 var MD_PRECACHE = [
   "./",
@@ -138,10 +138,38 @@ self.addEventListener("push", function (e) {
   })());
 });
 
+function mdB64uToU8(base64) {
+  var pad = "=".repeat((4 - (String(base64 || "").length % 4)) % 4);
+  var b64 = String(base64 || "").replace(/-/g, "+").replace(/_/g, "/") + pad;
+  var raw = atob(b64), out = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
 self.addEventListener("pushsubscriptionchange", function (e) {
-  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (cs) {
-    cs.forEach(function (c) { try { c.postMessage({ type: "pushsubscriptionchange" }); } catch (err) {} });
-  }));
+  e.waitUntil((async function () {
+    var clients = [];
+    try { clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true }); } catch (err) {}
+    if (clients && clients.length) {
+      clients.forEach(function (c) { try { c.postMessage({ type: "pushsubscriptionchange" }); } catch (err) {} });
+      return;
+    }
+    try {
+      var cache = await caches.open("md-push-config");
+      var res = await cache.match("./__push_cfg__");
+      if (!res) return;
+      var cfg = await res.json();
+      if (!cfg || !cfg.base || !cfg.clientId || !cfg.vapid) return;
+      var sub = e.newSubscription;
+      if (!sub) {
+        sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: mdB64uToU8(cfg.vapid) });
+      }
+      var subJson = sub && typeof sub.toJSON === "function" ? sub.toJSON() : sub;
+      await fetch(String(cfg.base).replace(/\/+$/, "") + "/subscribe", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: cfg.clientId, subscription: subJson, timezone: cfg.timezone || 3, ua: cfg.ua || "" })
+      });
+    } catch (err) {}
+  })());
 });
 
 self.addEventListener("periodicsync", function (e) {

@@ -4011,3 +4011,51 @@ body.app-hidden .conn-btn.state-loading .conn-ico svg { animation-play-state: pa
 .exp-future .card.exp-item .exp-card-title,
 .exp-future .card.exp-item .exp-card-amount { color: var(--muted); }
 .exp-future .card.exp-item .exp-date-pill { background: rgba(120, 128, 140, .22); color: var(--muted); }
+
+/* ================= 20261232a: глобальный поиск, просроченные, парсер текста, окончание дел, повтор ================= */
+.gsearch-wrap { display: flex; flex-direction: column; gap: 14px; }
+.gsearch-summary { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 2px; }
+.gsearch-section { display: flex; flex-direction: column; gap: 8px; }
+.gsearch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+.gsearch-title { font-size: 13px; font-weight: 850; color: var(--txt); letter-spacing: .1px; }
+.gsearch-count { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--pill-bg); color: var(--muted); font-size: 11px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.gsearch-grid { display: flex; flex-direction: column; gap: 8px; }
+
+.overdue-banner { display: flex; align-items: stretch; gap: 8px; margin: 0 0 10px; padding: 8px; border-radius: 16px; background: rgba(255, 69, 58, .12); border: 1px solid rgba(255, 69, 58, .28); }
+.overdue-banner.active { background: rgba(255, 69, 58, .20); border-color: rgba(255, 69, 58, .45); }
+.ovb-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; border: 0; background: transparent; padding: 4px 6px; border-radius: 10px; color: var(--txt); font: inherit; text-align: left; cursor: pointer; }
+.ovb-main:active { opacity: .72; }
+.ovb-ico { font-size: 15px; line-height: 1; }
+.ovb-txt { font-size: 13px; font-weight: 800; white-space: nowrap; }
+.ovb-txt b { font-variant-numeric: tabular-nums; color: #ff453a; }
+.ovb-sub { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.ovb-move { flex: 0 0 auto; border: 0; border-radius: 10px; padding: 0 12px; background: rgba(255, 69, 58, .22); color: #ff6b61; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+.ovb-move:active { transform: scale(.97); }
+html[data-theme="light"] .overdue-banner { background: rgba(224, 50, 40, .08); border-color: rgba(224, 50, 40, .22); }
+html[data-theme="light"] .ovb-txt b, html[data-theme="light"] .ovb-move { color: #c8372d; }
+html[data-theme="light"] .ovb-move { background: rgba(224, 50, 40, .12); }
+
+.ta-wrap { position: relative; }
+.task-parse-hint { display: none; margin-top: 4px; padding: 4px 8px; border-radius: 9px; background: rgba(48, 209, 88, .12); color: #2fbf5a; font-size: 11.5px; font-weight: 750; line-height: 1.3; }
+.task-parse-hint.show { display: block; }
+.hash-sugg { display: none; position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; z-index: 60; flex-direction: column; gap: 2px; padding: 5px; border-radius: 13px; background: var(--dd-bg, var(--card-solid, #1c1c1e)); border: 1px solid var(--card-line); box-shadow: 0 10px 26px rgba(0, 0, 0, .28); max-height: 220px; overflow-y: auto; }
+.hash-sugg.open { display: flex; }
+.hash-sugg-item { display: flex; align-items: center; gap: 5px; width: 100%; border: 0; background: transparent; padding: 8px 10px; border-radius: 9px; color: var(--txt); font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
+.hash-sugg-item:active, .hash-sugg-item:hover { background: var(--pill-bg); }
+.hash-sugg-hash { color: var(--acc); font-weight: 850; }
+.hash-sugg-new { color: var(--acc); }
+.task-end-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.task-end-row .fc { flex: 1 1 170px; min-width: 0; }
+.task-end-clear { flex: 0 0 auto; }
+
+/* Расписание: без окончания низ плавно растворяется, с окончанием — сплошной блок с чётким краем */
+.tcal-task { overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0, 0, 0, .35) 88%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0, 0, 0, .35) 88%, transparent 100%); }
+.tcal-task.has-end { -webkit-mask-image: none; mask-image: none; background: rgba(var(--tcal-rgb), .18) !important; border-bottom: 2px solid var(--tcal-c, var(--acc)) !important; border-radius: 8px 10px 4px 4px; box-shadow: inset 0 0 0 1px rgba(var(--tcal-rgb), .18), 0 1px 3px rgba(0, 0, 0, .10) !important; }
+html[data-theme="light"] .tcal-task.has-end { background: rgba(var(--tcal-rgb), .14) !important; }
+.tcal-task-wrap.tcal-has-end .card.tcal-card,
+.tcal-task-wrap.tcal-has-end .tcal-task { height: 100%; }
+.tcal-task-wrap.tcal-overlap .tcal-task { box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 1px rgba(var(--tcal-rgb), .16); }
+.tcal-task-wrap.tcal-focused { z-index: 820 !important; }
+.tcal-task-wrap.tcal-focused .tcal-task { -webkit-mask-image: none; mask-image: none; overflow: visible; height: auto !important; min-height: 48px; background: var(--card-solid, #1c1c1e) !important; box-shadow: 0 8px 22px rgba(0, 0, 0, .30), 0 0 0 1.5px var(--tcal-c, var(--acc)) !important; }
+.tcal-task-wrap.tcal-focused .tcal-task-title { display: block !important; -webkit-line-clamp: unset; overflow: visible; white-space: normal; }
+body.tcal-dragging .tcal-task-wrap.tcal-focused { z-index: 820 !important; }
