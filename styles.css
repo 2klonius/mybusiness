@@ -3977,3 +3977,37 @@ body.app-hidden .conn-btn.state-loading .conn-ico svg { animation-play-state: pa
 #taskSwitchSlot { display: inline-flex; align-items: center; }
 .link-switch-btn svg { width: 21px; height: 21px; }
 .m-head-acts .link-switch-btn { background: var(--acc-s); }
+
+/* 20261231f: стопки дел в «Мой день», календарь расходов, серые будущие расходы */
+.today-bento .bento-tasks .bento-task-list { gap: 8px; }
+.today-bento .bento-tasks .card-stack { min-width: 0; }
+.today-bento .bento-tasks .card-stack.collapsed.stack-n2 { padding-bottom: 8px; }
+.today-bento .bento-tasks .card-stack.collapsed.stack-n3 { padding-bottom: 13px; }
+
+.exp-cal-months { display: flex; flex-direction: column; gap: 14px; }
+.exp-cal-month-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 800; color: var(--txt); margin-bottom: 5px; }
+.exp-cal-month-sum { font-size: 12px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.exp-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.exp-cal-wd { text-align: center; font-size: 10px; font-weight: 700; color: var(--muted); }
+.exp-cal-cell { min-height: 46px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 3px 1px; border-radius: 12px; background: var(--pill-bg); color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; }
+.exp-cal-blank { visibility: hidden; }
+.exp-cal-day { font-size: 11.5px; font-weight: 800; line-height: 1.05; }
+.exp-cal-sum { font-size: 8.5px; font-weight: 750; line-height: 1.05; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exp-cal-cell.colored .exp-cal-day { color: var(--txt); }
+.exp-cal-cell.colored.exp-cal-lv-green { background: rgba(48, 209, 88, .20); }
+.exp-cal-cell.colored.exp-cal-lv-green .exp-cal-sum { color: #2fbf5a; }
+.exp-cal-cell.colored.exp-cal-lv-yellow { background: rgba(255, 204, 0, .22); }
+.exp-cal-cell.colored.exp-cal-lv-yellow .exp-cal-sum { color: #d9a400; }
+.exp-cal-cell.colored.exp-cal-lv-red { background: rgba(255, 69, 58, .20); }
+.exp-cal-cell.colored.exp-cal-lv-red .exp-cal-sum { color: var(--err); }
+.exp-cal-cell.colored.exp-cal-lv-over { background: rgba(255, 69, 58, .34); box-shadow: inset 0 0 0 1.5px rgba(255, 69, 58, .55); }
+.exp-cal-cell.colored.exp-cal-lv-over .exp-cal-sum { color: var(--err); font-weight: 850; }
+.exp-cal-cell.future { background: rgba(120, 128, 140, .18); color: var(--muted); opacity: .72; }
+.exp-cal-cell.future .exp-cal-day, .exp-cal-cell.future .exp-cal-sum { color: var(--muted); }
+.exp-cal-cell.today { box-shadow: 0 0 0 2px var(--acc); }
+
+.exp-future .card.exp-item { background: linear-gradient(0deg, rgba(120, 128, 140, .38), rgba(120, 128, 140, .38)), var(--card-solid) !important; }
+.exp-future .card.exp-item::before { display: none; }
+.exp-future .card.exp-item .exp-card-title,
+.exp-future .card.exp-item .exp-card-amount { color: var(--muted); }
+.exp-future .card.exp-item .exp-date-pill { background: rgba(120, 128, 140, .22); color: var(--muted); }

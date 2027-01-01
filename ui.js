@@ -385,7 +385,8 @@ function renderQuickBar() {
   }
   if (currentTab === "Expenses") {
     if (quickFilter.length) quickFilter = quickFilter.filter(function(x) { return x !== "expFuture" && x !== "expPast"; });
-    qb.innerHTML = '<button type="button" class="icon-btn q-btn exp-stats-btn" onclick="openExpenseStats()" title="Сводная статистика" aria-label="Сводная статистика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>' +
+    qb.innerHTML = '<button type="button" class="icon-btn q-btn exp-cal-btn" onclick="openExpenseCalendar()" title="Календарь расходов" aria-label="Календарь расходов"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="8" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="15" r="1.2" fill="currentColor" stroke="none"/></svg></button>' +
+      '<button type="button" class="icon-btn q-btn exp-stats-btn" onclick="openExpenseStats()" title="Сводная статистика" aria-label="Сводная статистика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>' +
       '';
     updateHeaderHeight();
     return;
@@ -1476,15 +1477,75 @@ function openTodayHeroModal() {
     return html;
   }
   var streakWord = pluralRu(info.streak, ['день', 'дня', 'дней']);
-  var prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  var monthSet = {};
+  Object.keys(visitSet).forEach(function(k) {
+    var mm = String(k).match(/^(\d{4})-(\d{2})-\d{2}$/);
+    if (mm) monthSet[mm[1] + "-" + mm[2]] = { y: +mm[1], m: +mm[2] - 1 };
+  });
+  monthSet[tKey.slice(0, 7)] = { y: now.getFullYear(), m: now.getMonth() };
+  var monthKeys = Object.keys(monthSet).sort().reverse();
+  var monthsHtml = monthKeys.map(function(mk) { return monthHtml(monthSet[mk].y, monthSet[mk].m); }).join("");
   var m = document.getElementById("mSheet"); if (!m) return;
   document.body.classList.remove("form-open");
-  m.classList.remove("form-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden");
+  m.classList.remove("form-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden", "exp-cal-modal");
   m.classList.add("list-modal", "hero-info-modal");
   m.innerHTML = '<div class="m-head"><h2>Мой день</h2><button type="button" class="close-round" onclick="closeModal(true)" title="Закрыть" aria-label="Закрыть">' + X_SVG + '</button></div>' +
     '<div class="modal-body">' +
       '<div class="hero-info-streak-big"><b>' + info.streak + '</b><span>' + streakWord + ' без пропусков</span></div>' +
-      '<div class="hero-cal-months">' + monthHtml(prev.getFullYear(), prev.getMonth()) + monthHtml(now.getFullYear(), now.getMonth()) + '</div>' +
+      '<div class="hero-cal-months">' + monthsHtml + '</div>' +
+    '</div>';
+  openModalSheet();
+}
+function openExpenseCalendar() {
+  var now = getTZNow(), tKey = todayKeyOf(now);
+  var wd = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+  var dayTotals = {};
+  (appData.Expenses || []).forEach(function(doc) {
+    if (!doc || doc.Удалена) return;
+    var d = parseRuDate(doc.Дата); if (!d) return;
+    var k = todayKeyOf(d), s = expenseTotal(doc);
+    dayTotals[k] = round2((dayTotals[k] || 0) + s);
+  });
+  var monthSet = {};
+  Object.keys(dayTotals).forEach(function(k) {
+    var p = String(k).split("-");
+    if (p.length === 3) monthSet[p[0] + "-" + p[1]] = { y: +p[0], m: +p[1] - 1 };
+  });
+  monthSet[tKey.slice(0, 7)] = { y: now.getFullYear(), m: now.getMonth() };
+  var monthKeys = Object.keys(monthSet).sort().reverse();
+  function shortMoney(v) { return expMoney(v).replace(/\s*₽$/, ""); }
+  function monthHtml(y, m) {
+    var first = new Date(y, m, 1);
+    var daysInMonth = new Date(y, m + 1, 0).getDate();
+    var startCol = (first.getDay() + 6) % 7;
+    var mTotal = 0;
+    for (var d0 = 1; d0 <= daysInMonth; d0++) { var k0 = y + "-" + pad2(m + 1) + "-" + pad2(d0); if (dayTotals[k0]) mTotal = round2(mTotal + dayTotals[k0]); }
+    var html = '<div class="exp-cal-month"><div class="exp-cal-month-title">' + (MONTHS_NOM_RU[m] || MONTHS_RU[m]) + (y !== now.getFullYear() ? ' ' + y : '') + '<span class="exp-cal-month-sum">' + esc(shortMoney(mTotal)) + ' ₽</span></div><div class="exp-cal-grid">';
+    wd.forEach(function(w) { html += '<div class="exp-cal-wd">' + w + '</div>'; });
+    for (var i = 0; i < startCol; i++) html += '<div class="exp-cal-cell exp-cal-blank"></div>';
+    for (var d = 1; d <= daysInMonth; d++) {
+      var dt = new Date(y, m, d), k = todayKeyOf(dt), total = dayTotals[k] || 0;
+      var cls = "exp-cal-cell", tip = d + ' ' + MONTHS_RU[m];
+      if (k > tKey) cls += " future";
+      if (total > 0) {
+        var lvl = total <= 5000 ? "lv-green" : total <= 10000 ? "lv-yellow" : total <= 20000 ? "lv-red" : "lv-over";
+        cls += " has-sum exp-cal-" + lvl;
+        if (!(k > tKey)) cls += " colored";
+        tip += ' — ' + fmtMoney(total);
+      }
+      if (k === tKey) cls += " today";
+      html += '<div class="' + cls + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '"><span class="exp-cal-day">' + d + '</span>' + (total > 0 ? '<span class="exp-cal-sum">' + esc(shortMoney(total)) + '</span>' : '') + '</div>';
+    }
+    html += '</div></div>';
+    return html;
+  }
+  var m = document.getElementById("mSheet"); if (!m) return;
+  document.body.classList.remove("form-open");
+  m.classList.remove("form-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "buy-modal", "buy-item-modal", "vac-stats-modal", "rem-modal", "stats-filters-hidden", "hero-info-modal");
+  m.classList.add("list-modal", "exp-cal-modal");
+  m.innerHTML = '<div class="m-head"><h2>Календарь расходов</h2><button type="button" class="close-round" onclick="closeModal(true)" title="Закрыть" aria-label="Закрыть">' + X_SVG + '</button></div>' +
+    '<div class="modal-body">' +
+      '<div class="hero-cal-months exp-cal-months">' + monthKeys.map(function(mk) { return monthHtml(monthSet[mk].y, monthSet[mk].m); }).join("") + '</div>' +
     '</div>';
   openModalSheet();
 }
@@ -1569,10 +1630,20 @@ function renderTodayPage(area) {
   noteRows.sort(function(a, b) { return (parseRuDate(b.it.Период) || 0) - (parseRuDate(a.it.Период) || 0); });
   noteRows = noteRows.slice(0, 2);
 
+  var displayTasks = dueToday.concat(overdue);
   var tasksHtml = '<section class="bento-card bento-tasks"><div class="bento-head"><h3>Дела на сегодня' + (taskRows.length ? ' <span class="bento-badge">' + taskRows.length + '</span>' : '') + '</h3><button type="button" class="bento-link" onclick="switchTab(\'All\')">Все дела →</button></div>';
-  if (shownTasks.length) {
-    tasksHtml += '<div class="bento-task-list">' + shownTasks.map(function(r) {
-      return todayCardHtml(r, overdue.indexOf(r) !== -1);
+  if (displayTasks.length) {
+    var tMap = {}, tOrder = [];
+    displayTasks.forEach(function(r) {
+      var cat = String(r.it.Категория || "").trim() || "Без категории";
+      if (!tMap[cat]) { tMap[cat] = []; tOrder.push(cat); }
+      tMap[cat].push(r);
+    });
+    tOrder.sort(function(a, b) { return a.localeCompare(b, "ru"); });
+    tasksHtml += '<div class="bento-task-list">' + tOrder.map(function(cat) {
+      var arr = tMap[cat];
+      var itemsHtml = arr.map(function(r) { return todayCardHtml(r, overdue.indexOf(r) !== -1); });
+      return cardStackHtml("Today|" + cat, cat, arr.length, itemsHtml, "task-stack");
     }).join('') + '</div>';
   } else {
     tasksHtml += '<div class="bento-empty">' + (notifyOnly ? 'Дел с напоминанием нет' : 'На сегодня дел нет') + '</div>';
@@ -1627,7 +1698,7 @@ function renderTodayPage(area) {
   notesHtml += '</section>';
 
   var calHtml = renderTodayCalHtml();
-  area.innerHTML = '<div class="today-bento">' + tasksHtml + expHtml + listsHtml + vacHtml + notesHtml + '</div>' + calHtml;
+  area.innerHTML = '<div class="today-bento">' + expHtml + listsHtml + vacHtml + notesHtml + tasksHtml + '</div>' + calHtml;
   bindCards(area);
   requestAnimationFrame(function() { if (typeof maybeLoadMoreTodayCal === "function") maybeLoadMoreTodayCal(); });
 }
@@ -4328,7 +4399,7 @@ function closeModal(force) {
     ov.classList.remove("show");
     setTimeout(function() {
       if (m && !ov.classList.contains("show")) {
-        m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "exp-chart-modal", "vac-stats-modal", "buy-modal", "buy-item-modal", "modal-dragging", "rem-modal", "stats-filters-hidden");
+        m.classList.remove("form-modal", "list-modal", "exp-doc-modal", "exp-row-modal", "exp-stats-modal", "exp-chart-modal", "vac-stats-modal", "buy-modal", "buy-item-modal", "modal-dragging", "rem-modal", "stats-filters-hidden", "hero-info-modal", "exp-cal-modal");
         m.querySelectorAll(".adv-panel.open").forEach(function(p) { p.classList.remove("open"); });
         m.querySelectorAll(".csel.open").forEach(function(el) { el.classList.remove("open", "drop-up"); if (typeof cselResetSearch === "function") cselResetSearch(el); });
         if (typeof resetReminderCtx === "function") resetReminderCtx();
